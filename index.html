@@ -73,7 +73,8 @@
       linear-gradient(90deg, rgba(18, 15, 46, .95) 0%, rgba(18, 15, 46, .82) 30%, rgba(18, 15, 46, .3) 62%, rgba(18, 15, 46, 0) 86%),
       linear-gradient(0deg, rgba(18, 15, 46, .6), rgba(18, 15, 46, 0) 32%); }
     .menu { align-self: end; }
-    .games { margin: 0 0 1.75rem; font-size: clamp(4rem, 8.2vw, 8.5rem); }
+    /* Four names have to fit above the text on one screen, so the size follows the height as well as the width. */
+    .games { margin: 0 0 1.75rem; font-size: clamp(3rem, min(8.2vw, (100svh - 30rem) / 4.56), 8.5rem); }
     footer { margin-top: 2.5rem; }
   }
 
