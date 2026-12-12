@@ -25,6 +25,9 @@ const B = 'http://localhost:8123/';
 
 const page = await open(B);
 await W(page, 1500); await shot(page, '01-lobby');
+const h2a = await page.textContent('#card h2'); await page.click('#langbtn'); const h2b = await page.textContent('#card h2');
+assert(h2a && h2b && h2a !== h2b && /Tidsdriften|Chrono-Drift/.test(h2a + h2b), `language switch changes the lobby text (${h2a} -> ${h2b})`);
+await page.click('#langbtn');
 await page.click('#solo'); await W(page, 1200); await shot(page, '02-cockpit-frost');
 for (const k of ['1', '2', '3']) { await page.keyboard.press(k); await W(page, 500); }
 assert(await ev(page, () => __aetheris.skiff.ignition) === 3, 'three switches ignite the skiff');

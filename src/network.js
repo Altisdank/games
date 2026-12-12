@@ -7,6 +7,7 @@
 //
 // Add ?net=local to the URL to swap WebRTC for a BroadcastChannel — two tabs of the
 // same browser can then test all sync logic with no internet at all.
+import { tr } from './i18n.js';
 const PREFIX = 'aetheris-cd-v1-';
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
 export const makeRoomCode = () => Array.from({ length: 4 }, () => ALPHABET[Math.floor(Math.random() * ALPHABET.length)]).join('');
@@ -36,16 +37,16 @@ export class Net {
       return Promise.resolve(code);
     }
     return new Promise((resolve, reject) => {
-      if (!window.Peer) return reject(new Error('PeerJS failed to load.'));
+      if (!window.Peer) return reject(new Error(tr('Nätverksbiblioteket kunde inte laddas.', 'The network library failed to load.')));
       let settled = false;
-      const fail = (msg) => { if (!settled) { settled = true; this.close(); reject(new Error(msg)); } };
-      const timer = setTimeout(() => fail('Timed out reaching the matchmaking broker. Check your connection.'), 15000);
+      const fail = (msg, inUse = false) => { if (!settled) { settled = true; this.close(); const err = new Error(msg); err.inUse = inUse; reject(err); } };
+      const timer = setTimeout(() => fail(tr('Fick inget svar från kopplingstjänsten. Kontrollera din uppkoppling.', 'No answer from the matchmaking service. Check your connection.')), 15000);
       const done = () => { if (!settled) { settled = true; clearTimeout(timer); this.connected = true; resolve(code); } };
       const peer = this.peer = host ? new window.Peer(PREFIX + code) : new window.Peer();
       peer.on('error', (e) => {
-        if (e.type === 'unavailable-id') fail('That room code is already in use — try again.');
-        else if (e.type === 'peer-unavailable') fail(`No room "${code}" found. Is your friend still hosting?`);
-        else if (!settled) fail('Network error: ' + (e.type || e.message));
+        if (e.type === 'unavailable-id') fail(tr('Rumskoden används redan, försök igen.', 'That room code is already in use, try again.'), true);
+        else if (e.type === 'peer-unavailable') fail(tr(`Hittade inget rum ${code}. Har din vän fortfarande rummet öppet?`, `No room ${code} found. Is your friend still hosting?`));
+        else if (!settled) fail(tr('Nätverksfel: ', 'Network error: ') + (e.type || e.message));
       });
       if (host) {
         this.id = 'host';

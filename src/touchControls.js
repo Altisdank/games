@@ -2,6 +2,7 @@
 // Left half: floating virtual joystick. Right half: drag to look (on foot), tap to press cockpit switches.
 // Buttons: SONIC, SCAN, FLOW/SPRINT, DRIFT/JUMP, TORCH, EXIT/ENTER.
 import { input } from './input.js';
+import { tr } from './i18n.js';
 
 export const isTouchDevice = () => new URLSearchParams(location.search).has('touch') || 'ontouchstart' in window || navigator.maxTouchPoints > 0;
 
@@ -10,12 +11,12 @@ export function initTouchControls(canvas, root) {
   root.innerHTML = `
     <div id="stick"><div id="knob"></div></div>
     <div id="tbtns">
-      <button data-a="exit"  class="tb small" id="tb-exit">EXIT</button>
-      <button data-a="torch" class="tb small" id="tb-torch">TORCH</button>
-      <button data-h="drift" class="tb" id="tb-drift">DRIFT</button>
-      <button data-a="scan"  class="tb" id="tb-scan">SCAN</button>
-      <button data-h="boost" class="tb" id="tb-boost">FLOW</button>
-      <button data-a="sonic" class="tb big" id="tb-sonic">SONIC</button>
+      <button data-a="exit"  class="tb small" id="tb-exit">${tr('Kliv ut', 'Exit')}</button>
+      <button data-a="torch" class="tb small" id="tb-torch">${tr('Fackla', 'Torch')}</button>
+      <button data-h="drift" class="tb" id="tb-drift">${tr('Drifta', 'Drift')}</button>
+      <button data-a="scan"  class="tb" id="tb-scan">${tr('Skanna', 'Scan')}</button>
+      <button data-h="boost" class="tb" id="tb-boost">${tr('Flöde', 'Flow')}</button>
+      <button data-a="sonic" class="tb big" id="tb-sonic">${tr('Ljudstöt', 'Sonic')}</button>
     </div>`;
   const stick = root.querySelector('#stick'), knob = root.querySelector('#knob');
   const R = 58;
@@ -68,11 +69,12 @@ export function initTouchControls(canvas, root) {
   return {
     setPhase(phase, nearSkiff) {
       const q = (id) => root.querySelector(id);
-      q('#tb-exit').textContent = phase === 'foot' ? 'BOARD' : 'EXIT';
+      q('#tb-exit').textContent = phase === 'foot' ? tr('Ombord', 'Board') : tr('Kliv ut', 'Exit');
       q('#tb-exit').style.opacity = phase === 'foot' && !nearSkiff ? 0.35 : 1;
-      q('#tb-drift').textContent = phase === 'foot' ? 'JUMP' : 'DRIFT';
-      q('#tb-boost').textContent = phase === 'foot' ? 'RUN' : 'FLOW';
+      q('#tb-drift').textContent = phase === 'foot' ? tr('Hoppa', 'Jump') : tr('Drifta', 'Drift');
+      q('#tb-boost').textContent = phase === 'foot' ? tr('Spring', 'Run') : tr('Flöde', 'Flow');
       q('#tb-torch').style.display = phase === 'foot' ? '' : 'none';
+      q('#tb-torch').textContent = tr('Fackla', 'Torch'); q('#tb-scan').textContent = tr('Skanna', 'Scan'); q('#tb-sonic').textContent = tr('Ljudstöt', 'Sonic');
       root.style.display = phase === 'lobby' ? 'none' : '';
     },
   };

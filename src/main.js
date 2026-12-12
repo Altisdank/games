@@ -16,6 +16,7 @@ import { input, initInput } from './input.js';
 import { initTouchControls, isTouchDevice } from './touchControls.js';
 import { Hud } from './hud.js';
 import { clamp, damp } from './util.js';
+import { tr, applyLang, setLang, getLang } from './i18n.js';
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('game');
@@ -88,43 +89,46 @@ for (const b of document.querySelectorAll('.mode')) b.addEventListener('click', 
   document.querySelectorAll('.mode').forEach((m) => m.classList.toggle('sel', m === b));
 });
 if (params.get('room')) $('code').value = cleanCode(params.get('room'));
+applyLang();
+const muteLabel = () => { $('mute').textContent = audio.muted ? tr('Ljud av', 'Sound off') : tr('Ljud på', 'Sound on'); $('room').title = tr('Kopiera inbjudan', 'Copy invite link'); };
+$('langbtn').onclick = () => { setLang(getLang() === 'sv' ? 'en' : 'sv'); muteLabel(); };
 
 function begin() {
   lobby.classList.add('hide'); document.body.dataset.phase = 'cockpit';
   G.phase = 'cockpit'; G.name = ($('name').value || 'Drifter').slice(0, 14);
   audio.start(); hud.say('wake');
-  hud.objective('Wake the Aether-Skiff');
+  hud.objective(tr('Väck svävaren', 'Wake the Aether-Skiff'));
 }
 $('solo').onclick = () => { G.mode = 'solo'; begin(); };
 $('create').onclick = async () => {
-  audio.start(); lobbyMsg.textContent = 'Opening a room…';
+  audio.start(); lobbyMsg.textContent = tr('Öppnar ett rum …', 'Opening a room …');
   for (let tries = 0; tries < 3; tries++) {
     try { await net.host(makeRoomCode()); G.mode = mode; wireNet(); begin(); showShare(); return; }
-    catch (e) { lobbyMsg.textContent = e.message; if (!/in use/.test(e.message)) return; }
+    catch (e) { lobbyMsg.textContent = e.message; if (!e.inUse) return; }
   }
 };
 $('join').onclick = async () => {
   const code = cleanCode($('code').value);
-  if (code.length !== 4) { lobbyMsg.textContent = 'Enter the 4-letter room code your friend sent.'; return; }
-  audio.start(); lobbyMsg.textContent = `Joining ${code}…`;
+  if (code.length !== 4) { lobbyMsg.textContent = tr('Skriv rumskoden på fyra bokstäver som din vän skickade.', 'Enter the four-letter room code your friend sent.'); return; }
+  audio.start(); lobbyMsg.textContent = tr(`Går med i ${code} …`, `Joining ${code} …`);
   try { await net.join(code); G.mode = 'coop'; wireNet(); begin(); net.send({ k: 'hello', c: myColor, n: G.name }); }
   catch (e) { lobbyMsg.textContent = e.message; }
 };
 function shareUrl() { const u = new URL(location.href); u.searchParams.set('room', net.room); return u.toString(); }
 function showShare() {
-  hud.toast(`Room ${net.room} is open — share the code or tap the room tag to copy an invite link`);
+  hud.toast(tr(`Rum ${net.room} är öppet. Dela koden, eller tryck på rumsnamnet uppe till höger för att kopiera en inbjudan.`, `Room ${net.room} is open. Share the code, or tap the room name at the top right to copy an invite link.`));
 }
-$('room').onclick = () => { if (!net.room) return; const t = location.protocol === 'file:' ? net.room : shareUrl(); navigator.clipboard?.writeText(t).then(() => hud.toast('Invite copied: ' + t), () => hud.toast(t)); };
-$('mute').onclick = () => { audio.setMuted(!audio.muted); $('mute').textContent = audio.muted ? 'SOUND OFF' : 'SOUND ON'; };
+$('room').onclick = () => { if (!net.room) return; const t = location.protocol === 'file:' ? net.room : shareUrl(); navigator.clipboard?.writeText(t).then(() => hud.toast(tr('Inbjudan kopierad: ', 'Invite copied: ') + t), () => hud.toast(t)); };
+$('mute').onclick = () => { audio.setMuted(!audio.muted); muteLabel(); };
 
 // ------------------------------------------------------------------ networking glue
-const MODE_NAMES = { coop: 'CO-OP EXPEDITION', clash: 'DRIFT & CLASH', hunted: 'HUNTED SURVIVAL', solo: 'SOLO' };
+const modeName = (m) => ({ coop: tr('Samarbete', 'Co-op expedition'), clash: tr('Drift och duell', 'Drift and clash'), hunted: tr('Jagad', 'Hunted survival'), solo: tr('Ensam', 'Solo') })[m];
 function wireNet() {
-  net.onClosed = () => { hud.toast('Host left — you are drifting solo now.'); for (const id of [...remotes.map.keys()]) remotes.remove(id); };
+  net.onClosed = () => { hud.toast(tr('Värden gick. Du flyger ensam nu.', 'The host left. You are flying solo now.')); for (const id of [...remotes.map.keys()]) remotes.remove(id); };
   net.onMessage = (d) => {
     switch (d.k) {
       case 'hello':
-        if (!remotes.map.has(d.id)) hud.toast(`${d.n || 'A drifter'} joined the expedition`);
+        if (!remotes.map.has(d.id)) hud.toast(tr(`${d.n || 'En flygare'} är med i expeditionen`, `${d.n || 'A drifter'} joined the expedition`));
         remotes.ensure(d.id, d.c).name = d.n || 'Drifter';
         if (!d.re) net.send({ k: 'hello', re: 1, c: myColor, n: G.name });
         if (net.isHost) net.send({
@@ -133,7 +137,7 @@ function wireNet() {
         });
         break;
       case 'welcome':
-        G.mode = d.mode; hud.toast('Joined: ' + MODE_NAMES[d.mode]);
+        G.mode = d.mode; hud.toast(tr('Du är med: ', 'Joined: ') + modeName(d.mode));
         d.shattered.forEach((id) => world.shatter(world.crystals[id]));
         d.revealed.forEach((id) => world.reveal(world.hiddens[id]));
         d.taken.forEach((id) => world.takeHidden(world.hiddens[id]));
@@ -148,7 +152,7 @@ function wireNet() {
         if (G.mode === 'clash' && G.phase === 'drive') {
           const along = v3.copy(skiff.pos).sub(o).dot(dir);
           if (along > 0 && along < 80 && v3.copy(skiff.pos).sub(o).addScaledVector(dir, -along).length() < 7 + along * 0.12) {
-            skiff.addImpulse(v3.copy(dir).multiplyScalar(34 / (1 + along / 40))); shake = 1; hud.toast('Sonic hit!');
+            skiff.addImpulse(v3.copy(dir).multiplyScalar(34 / (1 + along / 40))); shake = 1; hud.toast(tr('Träffad av en ljudstöt!', 'Hit by a sonic pulse!'));
           }
         }
         break;
@@ -156,7 +160,7 @@ function wireNet() {
       case 'shatter': tools.shatterById(d.i); break;
       case 'take': { const h = world.hiddens[d.i]; if (h && !h.taken) { world.takeHidden(h); G.beacons++; audio.pickup(); } break; }
       case 'relic': if (!world.relic.taken) finish(false); break;
-      case 'bye': { const r = remotes.map.get(d.id); if (r) hud.toast(`${r.name} left`); remotes.remove(d.id); break; }
+      case 'bye': { const r = remotes.map.get(d.id); if (r) hud.toast(tr(`${r.name} gick`, `${r.name} left`)); remotes.remove(d.id); break; }
     }
   };
   tools.onShatter = (id) => net.send({ k: 'shatter', i: id });
@@ -177,18 +181,18 @@ function flipSwitch(i) {
   if (!sw || sw.userData.on) return;
   sw.userData.on = true; sw.material.color.setHex(0x4be3ff); sw.position.y += 0.03;
   skiff.ignition++; audio.click(true); audio.ignite(skiff.ignition);
-  if (skiff.ignition >= 3) { world.openDoor(); hud.say('ignite'); G.phase = 'drive'; hud.objective('Launch — follow the canyon toward the sun'); }
+  if (skiff.ignition >= 3) { world.openDoor(); hud.say('ignite'); G.phase = 'drive'; hud.objective(tr('Starta och följ kanjonen mot solen', 'Launch and follow the canyon toward the sun')); }
 }
 
 function exitSkiff() {
-  if (skiff.speed > 9) { hud.toast('Slow down to step out'); return; }
+  if (skiff.speed > 9) { hud.toast(tr('Sakta ner för att kliva ut', 'Slow down to step out')); return; }
   const side = skiff.yaw + Math.PI / 2;
   let x = skiff.pos.x - Math.sin(side) * 3.2, z = skiff.pos.z - Math.cos(side) * 3.2;
   if (world.wallFactor(x, z) > 0.25) { x = skiff.pos.x + Math.sin(side) * 3.2; z = skiff.pos.z + Math.cos(side) * 3.2; }
   skiff.occupied = false; G.phase = 'foot'; G.cam = 'foot';
   foot.enter(x, z, skiff.yaw); foot.pos.y = world.groundAt(x, z, skiff.pos.y + 1);
   camera.fov = 72; camera.updateProjectionMatrix();
-  if (!mobile) hud.toast('Click to look around · F torch · E board');
+  if (!mobile) hud.toast(tr('Klicka för att se dig om. F tänder facklan, E tar dig ombord.', 'Click to look around. F lights the torch, E takes you aboard.'));
 }
 function boardSkiff() {
   if (foot.pos.distanceTo(skiff.pos) > 7) return;
@@ -213,7 +217,7 @@ function doSonic() {
 function finish(mine) {
   world.takeRelic(); audio.relic(); hud.say('relic'); G.done = true;
   if (mine) net.send({ k: 'relic' });
-  hud.objective('Anchor Shard recovered');
+  hud.objective(tr('Ankarskärvan är räddad', 'Anchor Shard recovered'));
   setTimeout(() => $('endcard').classList.add('show'), 9000);
 }
 $('endcard').onclick = () => $('endcard').classList.remove('show');
@@ -255,7 +259,7 @@ function frame() {
   if (skiff.hit > 0.15 && G.time - lastHit > 0.3) { audio.thud(skiff.hit); shake = Math.max(shake, skiff.hit); lastHit = G.time; }
   skiff.hit = 0;
   if (G.phase === 'foot') foot.update(dt, G.time, input);
-  if (foot.fell) hud.toast('The fissure spat you back out.');
+  if (foot.fell) hud.toast(tr('Klyftan spottade ut dig igen.', 'The fissure spat you back out.'));
 
   // ---- gates / pickups / story triggers
   if (G.phase === 'drive') {
@@ -268,17 +272,17 @@ function frame() {
   }
   const me = G.phase === 'foot' ? foot.pos : skiff.pos;
   for (const h of world.hiddens) if (h.kind === 'beacon' && h.revealed && !h.taken && h.mesh.position.distanceTo(me) < 3.2) {
-    world.takeHidden(h); G.beacons++; audio.pickup(); net.send({ k: 'take', i: h.id }); hud.toast(`Memory beacon ${G.beacons}/4 — a voice from before the Sundering`);
+    world.takeHidden(h); G.beacons++; audio.pickup(); net.send({ k: 'take', i: h.id }); hud.toast(tr(`Minnesfyr ${G.beacons} av 4: en röst från tiden före Klyvningen`, `Memory beacon ${G.beacons} of 4: a voice from before the Sundering`));
   }
   if (!world.relic.taken && G.phase === 'foot' && foot.pos.distanceTo(world.relic.pos) < 4.5) finish(true);
   if (playing) {
     const z = me.z;
-    if (G.cam === 'cockpit' && skiff.pos.z < world.deck.minZ - 3) { G.cam = 'chase'; camPos.copy(camera.position); hud.say('launch'); hud.objective('Thread the resonance gates · reach the trench'); }
+    if (G.cam === 'cockpit' && skiff.pos.z < world.deck.minZ - 3) { G.cam = 'chase'; camPos.copy(camera.position); hud.say('launch'); hud.objective(tr('Flyg genom resonansportarna och nå graven', 'Thread the resonance gates and reach the trench')); }
     if (z < -185) hud.say('crystal');
     if (z < -270) hud.say('salt');
-    if (z < -540) { hud.say('descent'); hud.objective('Descend. Stay quiet.'); }
+    if (z < -540) { hud.say('descent'); hud.objective(tr('Sjunk ner. Var tyst.', 'Descend. Stay quiet.')); }
     if (z < -790) hud.say('trench');
-    if (z < STALL_Z - 6) { hud.say('stall'); if (!G.done) hud.objective('On foot: find the Anchor Shard in the drowned city'); }
+    if (z < STALL_Z - 6) { hud.say('stall'); if (!G.done) hud.objective(tr('Till fots: hitta ankarskärvan i den dränkta staden', 'On foot: find the Anchor Shard in the drowned city')); }
     if (G.phase === 'foot' && z < FISSURE_Z + 26) hud.say('fissure');
   }
 
@@ -314,22 +318,22 @@ function frame() {
   const noise = G.phase === 'foot' ? foot.noise : skiff.noise;
   audio.update(dt, { speed: G.phase === 'foot' ? 0 : skiff.speed, flow: skiff.flow, boost: skiff.boostT, abyss: world.state.abyss, power: skiff.power, engine: skiff.power * (G.phase === 'foot' ? clamp(1 - foot.pos.distanceTo(skiff.pos) / 40, 0, 1) : 1) });
   let prompt = '';
-  if (G.phase === 'cockpit') prompt = mobile ? 'Tap the three holo-switches' : 'Flip the holo-switches — click them or press <b>1</b> <b>2</b> <b>3</b>';
+  if (G.phase === 'cockpit') prompt = mobile ? tr('Tryck på de tre hologramknapparna', 'Tap the three holo-switches') : tr('Slå på hologramknapparna: klicka på dem eller tryck <b>1</b> <b>2</b> <b>3</b>', 'Flip the holo-switches: click them or press <b>1</b> <b>2</b> <b>3</b>');
   else if (G.phase === 'drive') {
-    if (G.cam === 'cockpit') prompt = mobile ? 'Push the stick forward to launch' : 'Hold <b>W</b> to launch';
-    else if (skiff.stalled && skiff.speed < 9) prompt = mobile ? 'EM fog — drive stalled. Tap <b>EXIT</b>' : 'EM fog — drive stalled. Press <b>E</b> to step out';
-    else if (G.time < 60 && skiff.pos.z > -200) prompt = mobile ? 'DRIFT through bends · FLOW to boost · SONIC breaks crystal' : '<b>WASD</b> fly · <b>Space</b> drift · <b>Shift</b> Flow boost · <b>Q</b> scan · <b>Click</b>/<b>X</b> sonic · <b>E</b> exit';
+    if (G.cam === 'cockpit') prompt = mobile ? tr('För spaken framåt för att starta', 'Push the stick forward to launch') : tr('Håll in <b>W</b> för att starta', 'Hold <b>W</b> to launch');
+    else if (skiff.stalled && skiff.speed < 9) prompt = mobile ? tr('Magnetdimman har stoppat motorn. Tryck på <b>Kliv ut</b>', 'The EM fog has stalled the drive. Tap <b>Exit</b>') : tr('Magnetdimman har stoppat motorn. Tryck <b>E</b> för att kliva ut', 'The EM fog has stalled the drive. Press <b>E</b> to step out');
+    else if (G.time < 60 && skiff.pos.z > -200) prompt = mobile ? tr('Drifta i kurvorna, flöde ger fart, ljudstöten krossar kristall', 'Drift through bends, Flow boosts, the sonic pulse breaks crystal') : tr('<b>WASD</b> flyg, <b>mellanslag</b> drifta, <b>skift</b> flöde, <b>Q</b> skanna, <b>klick</b> eller <b>X</b> ljudstöt, <b>E</b> kliv ut', '<b>WASD</b> fly, <b>space</b> drift, <b>shift</b> Flow boost, <b>Q</b> scan, <b>click</b> or <b>X</b> sonic pulse, <b>E</b> step out');
   } else if (G.phase === 'foot') {
-    if (foot.pos.distanceTo(skiff.pos) < 7) prompt = mobile ? 'Tap <b>BOARD</b> to re-enter the skiff' : 'Press <b>E</b> to board the skiff';
+    if (foot.pos.distanceTo(skiff.pos) < 7) prompt = mobile ? tr('Tryck på <b>Ombord</b> för att kliva in', 'Tap <b>Board</b> to get back in') : tr('Tryck <b>E</b> för att kliva ombord', 'Press <b>E</b> to board the skiff');
   }
   hud.prompt(prompt);
   const others = remotes.count;
-  let stats = `GATES ${G.gates}/${world.gates.length} · BEACONS ${G.beacons}/4`;
-  if (G.mode === 'clash' && others) stats += ' · RIVALS ' + [...remotes.map.values()].map((r) => `${r.name} ${r.gates}`).join(', ');
+  let stats = tr(`Portar ${G.gates} av ${world.gates.length}, fyrar ${G.beacons} av 4`, `Gates ${G.gates} of ${world.gates.length}, beacons ${G.beacons} of 4`);
+  if (G.mode === 'clash' && others) stats += tr('. Rivaler: ', '. Rivals: ') + [...remotes.map.values()].map((r) => `${r.name} ${r.gates}`).join(', ');
   hud.update(dt, {
     speed: G.phase === 'foot' ? 0 : skiff.speed, flow: skiff.flow, boost: skiff.boostT, noise, abyss: world.state.abyss,
     scanCd: tools.scanCd / 3.5, sonicCd: tools.sonicCd / 0.9, frost: G.phase === 'lobby' ? 1 : 1 - skiff.ignition / 3, phase: G.phase,
-    room: net.room ? `${MODE_NAMES[G.mode]} · ROOM ${net.room} · ${others + 1} online` : '', stats,
+    room: net.room ? tr(`${modeName(G.mode)}, rum ${net.room}, ${others + 1} uppkopplade`, `${modeName(G.mode)}, room ${net.room}, ${others + 1} online`) : '', stats,
   });
   if (touch) touch.setPhase(G.phase, G.phase === 'foot' && foot.pos.distanceTo(skiff.pos) < 7);
   document.body.dataset.phase = G.phase;
