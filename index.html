@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="sv" data-lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Välj ett spel</title>
+<meta name="description" content="Tre spel att spela direkt i webbläsaren, på dator eller mobil: Vinga 3D, Vinga och Orbit Bloom.">
+<meta property="og:title" content="Välj ett spel">
+<meta property="og:description" content="Vinga 3D, Vinga och Orbit Bloom. Spela direkt i webbläsaren, på dator eller mobil.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://altisdank.github.io/spel/">
+<meta property="og:image" content="https://altisdank.github.io/spel/bilder/delning.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#120f2e">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23120f2e'/%3E%3Cpath d='M16 5l7 11-7 11-7-11z' fill='%23ffd84d'/%3E%3C/svg%3E">
+<link rel="preload" as="image" href="bilder/vinga-3d.webp">
+<style>
+  /* The page is a start menu: the names of the games are the menu, and the picture behind
+     them is the game that is picked. On a narrow screen the picture sits above the names. */
+  :root {
+    --ink: #120f2e;
+    --ink-soft: #1d1947;
+    --ivory: #fff6e6;
+    --gold: #ffd84d;
+    --pad: clamp(1.25rem, 4vw, 3.5rem);
+    --type: Bahnschrift, "DIN Alternate", "Avenir Next Condensed", "Roboto Condensed", sans-serif-condensed, "Arial Narrow", sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html { background: var(--ink); color: var(--ivory); font-family: var(--type); -webkit-text-size-adjust: 100%; }
+  body { margin: 0; }
+  html[data-lang="sv"] [lang="en"], html[data-lang="en"] [lang="sv"] { display: none; }
+
+  .page { position: relative; z-index: 1; min-height: 100svh; padding: 0 var(--pad) 2rem; }
+
+  .top { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding-block: 1rem; }
+  h1 { margin: 0; font-size: 1.125rem; font-weight: 600; }
+  .lang { font: inherit; font-size: 1rem; color: var(--ivory); background: rgba(18, 15, 46, .45); border: 1.5px solid rgba(255, 246, 230, .4);
+    border-radius: 999px; padding: .5rem 1.05rem; cursor: pointer; }
+  .lang:hover { border-color: var(--ivory); }
+  .lang:focus-visible, .play:focus-visible { outline: 3px solid var(--ivory); outline-offset: 3px; }
+
+  .stage { position: relative; aspect-ratio: 16 / 9; margin-inline: calc(-1 * var(--pad)); overflow: hidden; background: var(--ink-soft); }
+  .stage img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transform: scale(1.05);
+    transition: opacity .45s ease, transform 1.2s cubic-bezier(.2, .7, .2, 1); }
+  .stage img.is-active { opacity: 1; transform: none; }
+  .stage::after { content: ""; position: absolute; inset: 0; background: linear-gradient(0deg, var(--ink), rgba(18, 15, 46, 0) 40%); }
+
+  .games { display: grid; justify-items: start; margin: 1.25rem 0 1.5rem; font-size: clamp(2.9rem, 13.5vw, 4.6rem); }
+  .game { color: rgba(255, 246, 230, .42); text-decoration: none; font-weight: 700; font-stretch: 85%; line-height: 1; letter-spacing: -.01em;
+    padding-block: .07em; transition: color .25s ease; }
+  .game:hover, .game.is-active { color: var(--ivory); }
+  .game:focus-visible { outline: 3px solid var(--gold); outline-offset: .1em; border-radius: .08em; }
+
+  .details { display: grid; }
+  .details article { grid-area: 1 / 1; max-width: 34rem; visibility: hidden; opacity: 0; transition: opacity .3s ease, visibility .3s; }
+  .details article.is-active { visibility: visible; opacity: 1; }
+  .pitch { margin: 0 0 .6rem; font-size: 1.3rem; line-height: 1.4; text-wrap: pretty; }
+  .keys { margin: 0 0 1.4rem; font-size: 1.05rem; line-height: 1.45; color: rgba(255, 246, 230, .74); text-wrap: pretty; }
+  .play { display: inline-block; background: var(--gold); color: var(--ink); font-size: 1.25rem; font-weight: 700; text-decoration: none;
+    padding: .85rem 1.6rem; border-radius: 999px; }
+  .play:hover { background: #ffe88a; }
+
+  footer { margin-top: 3rem; max-width: 38rem; font-size: .98rem; line-height: 1.5; color: rgba(255, 246, 230, .62); }
+  footer p { margin: 0 0 .4rem; }
+  footer a { color: inherit; }
+  footer a:hover { color: var(--ivory); }
+
+  @media (min-width: 60rem) {
+    .page { display: grid; grid-template-rows: auto 1fr auto; padding-bottom: 2.25rem; }
+    .stage { position: fixed; inset: 0; z-index: -1; aspect-ratio: auto; margin: 0; }
+    .stage::after { background:
+      radial-gradient(ellipse 34% 26% at 0 0, var(--ink) 35%, rgba(18, 15, 46, 0) 100%),
+      linear-gradient(90deg, rgba(18, 15, 46, .95) 0%, rgba(18, 15, 46, .82) 30%, rgba(18, 15, 46, .3) 62%, rgba(18, 15, 46, 0) 86%),
+      linear-gradient(0deg, rgba(18, 15, 46, .6), rgba(18, 15, 46, 0) 32%); }
+    .menu { align-self: end; }
+    .games { margin: 0 0 1.75rem; font-size: clamp(4rem, 8.2vw, 8.5rem); }
+    footer { margin-top: 2.5rem; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .stage img, .game, .details article { transition: none; }
+    .stage img { transform: none; }
+  }
+</style>
+</head>
+<body>
+<div class="page">
+  <header class="top">
+    <h1><span lang="sv">Välj ett spel</span><span lang="en">Pick a game</span></h1>
+    <button class="lang" type="button"><span lang="sv">English</span><span lang="en">Svenska</span></button>
+  </header>
+
+  <div class="stage" aria-hidden="true">
+    <img class="is-active" data-game="vinga-3d" src="bilder/vinga-3d.webp" alt="" width="1600" height="900">
+    <img data-game="vinga" src="bilder/vinga.webp" alt="" width="1600" height="900">
+    <img data-game="orbit-bloom" src="bilder/orbit-bloom.webp" alt="" width="1600" height="900">
+  </div>
+
+  <main class="menu">
+    <nav class="games" aria-label="Spel">
+      <a class="game is-active" data-game="vinga-3d" href="vinga-3d/" aria-describedby="om-vinga-3d">Vinga 3D</a>
+      <a class="game" data-game="vinga" href="vinga/" aria-describedby="om-vinga">Vinga</a>
+      <a class="game" data-game="orbit-bloom" href="orbit-bloom/" aria-describedby="om-orbit-bloom">Orbit Bloom</a>
+    </nav>
+
+    <section class="details">
+      <article class="is-active" data-game="vinga-3d" id="om-vinga-3d">
+        <p class="pitch">
+          <span lang="sv">Spring, slå med vingarna och glid mellan öar i skyn. Fem banor, från gryning till åskväder.</span>
+          <span lang="en">Run, beat your wings and glide between islands in the sky. Five levels, from dawn to thunderstorm.</span>
+        </p>
+        <p class="keys">
+          <span lang="sv">Piltangenter eller WASD, mellanslag och skift. Handkontroll och mobil går också.</span>
+          <span lang="en">Arrow keys or WASD, space and shift. A gamepad or a phone works too.</span>
+        </p>
+        <a class="play" href="vinga-3d/"><span lang="sv">Spela Vinga 3D</span><span lang="en">Play Vinga 3D</span></a>
+      </article>
+
+      <article data-game="vinga" id="om-vinga">
+        <p class="pitch">
+          <span lang="sv">Samma hjälte, sedd från sidan. Sex banor med vindar, öar som rasar och skuggor att rusa igenom.</span>
+          <span lang="en">The same hero, seen from the side. Six levels with winds, crumbling islands and shadows to dash through.</span>
+        </p>
+        <p class="keys">
+          <span lang="sv">Piltangenter, mellanslag och skift. Handkontroll och mobil går också.</span>
+          <span lang="en">Arrow keys, space and shift. A gamepad or a phone works too.</span>
+        </p>
+        <a class="play" href="vinga/"><span lang="sv">Spela Vinga</span><span lang="en">Play Vinga</span></a>
+      </article>
+
+      <article data-game="orbit-bloom" id="om-orbit-bloom">
+        <p class="pitch">
+          <span lang="sv">Ett frö kretsar kring en värld. Släpp taget i rätt ögonblick, få nästa värld att blomma och håll dig före frosten.</span>
+          <span lang="en">A seed circles a world. Let go at the right moment, make the next world bloom and stay ahead of the frost.</span>
+        </p>
+        <p class="keys">
+          <span lang="sv">En enda knapp: mellanslag, ett klick eller ett tryck på skärmen.</span>
+          <span lang="en">One button: space, a click or a tap on the screen.</span>
+        </p>
+        <a class="play" href="orbit-bloom/"><span lang="sv">Spela Orbit Bloom</span><span lang="en">Play Orbit Bloom</span></a>
+      </article>
+    </section>
+  </main>
+
+  <footer>
+    <p>
+      <span lang="sv">Spelen är byggda i kod från början till slut: varje form är ritad och varje ljud är framräknat.</span>
+      <span lang="en">The games are built in code from start to finish: every shape is drawn and every sound is calculated.</span>
+    </p>
+    <p>
+      <a href="https://github.com/Altisdank/spel"><span lang="sv">Sidan på GitHub</span><span lang="en">The site on GitHub</span></a>
+    </p>
+  </footer>
+</div>
+
+<script>
+(() => {
+  const root = document.documentElement;
+  const titles = { sv: 'Välj ett spel', en: 'Pick a game' };
+  const nav = document.querySelector('.games');
+  const setLang = (lang) => {
+    root.dataset.lang = lang; root.lang = lang; document.title = titles[lang];
+    nav.setAttribute('aria-label', lang === 'sv' ? 'Spel' : 'Games');
+  };
+  let lang = (navigator.language || 'sv').toLowerCase().startsWith('sv') ? 'sv' : 'en';
+  try { lang = localStorage.getItem('spel-lang') || lang; } catch (e) {}
+  setLang(lang === 'en' ? 'en' : 'sv');
+  document.querySelector('.lang').addEventListener('click', () => {
+    const next = root.dataset.lang === 'sv' ? 'en' : 'sv';
+    setLang(next);
+    try { localStorage.setItem('spel-lang', next); } catch (e) {}
+  });
+
+  // Picking a game shows its picture and its words. With a mouse, pointing at a name picks it and
+  // a click starts it. With a finger, the first tap picks and the second tap (or the button) starts.
+  const games = [...document.querySelectorAll('.game')];
+  const parts = [...document.querySelectorAll('[data-game]')];
+  const pick = (id) => parts.forEach((el) => el.classList.toggle('is-active', el.dataset.game === id));
+  games.forEach((link, i) => {
+    link.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') pick(link.dataset.game); });
+    link.addEventListener('focus', () => { if (link.matches(':focus-visible')) pick(link.dataset.game); });
+    link.addEventListener('click', (e) => {
+      if (!link.classList.contains('is-active')) { e.preventDefault(); pick(link.dataset.game); }
+    });
+    link.addEventListener('keydown', (e) => {
+      const step = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0;
+      if (step) { e.preventDefault(); games[(i + step + games.length) % games.length].focus(); }
+    });
+  });
+})();
+</script>
+</body>
+</html>

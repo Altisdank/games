@@ -1,0 +1,260 @@
+:root {
+  --cream: #fff4d6;
+  --night: #140e2a;
+  --u: 1px;          /* one playfield unit in pixels; set by main.js */
+  --col-w: 100vw;    /* width of the playfield column; set by main.js */
+  --condensed: "Bahnschrift", "DIN Alternate", "Avenir Next Condensed", "Roboto Condensed", "Arial Narrow", system-ui, sans-serif;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  background: var(--night);
+  color: var(--cream);
+  font-family: var(--condensed);
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+#stage {
+  position: fixed;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* Everything the player reads sits in a column that matches the playfield. */
+.frame {
+  position: fixed;
+  top: env(safe-area-inset-top, 0px);       /* clear of a phone's notch */
+  bottom: env(safe-area-inset-bottom, 0px);
+  left: 50%;
+  width: var(--col-w);
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.frame p,
+.frame h1,
+.frame h2 {
+  margin: 0;
+}
+
+/* ---------- during a run ---------- */
+
+.score {
+  position: absolute;
+  top: calc(var(--u) * 18);
+  left: calc(var(--u) * 26);
+  font-size: calc(var(--u) * 76);
+  font-weight: 700;
+  font-stretch: 75%;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  text-shadow: 0 2px 18px rgba(20, 14, 42, 0.6);
+  transform-origin: left center;
+}
+
+.score.bump {
+  animation: bump 0.32s cubic-bezier(0.2, 0.9, 0.3, 1.4);
+}
+
+@keyframes bump {
+  from { transform: scale(1.28); }
+  to { transform: scale(1); }
+}
+
+.best {
+  position: absolute;
+  top: calc(var(--u) * 98);
+  left: calc(var(--u) * 28);
+  font-size: max(13px, calc(var(--u) * 17));
+  opacity: 0.72;
+}
+
+.score,
+.best {
+  transition: opacity 0.25s;
+}
+
+body:not([data-mode="playing"]) .score,
+body:not([data-mode="playing"]) .best {
+  opacity: 0;
+}
+
+.sound {
+  position: absolute;
+  top: calc(var(--u) * 18);
+  right: calc(var(--u) * 18);
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(255, 244, 214, 0.1);
+  color: var(--cream);
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.sound:hover {
+  background: rgba(255, 244, 214, 0.2);
+}
+
+.sound:focus-visible {
+  outline: 2px solid var(--cream);
+  outline-offset: 3px;
+}
+
+.sound[aria-pressed="true"] .cross,
+.sound[aria-pressed="false"] .waves {
+  display: none;
+}
+
+.sound[aria-pressed="false"] {
+  opacity: 0.7;
+}
+
+.hint,
+.prompt {
+  position: absolute;
+  right: 0;
+  bottom: calc(var(--u) * 34);
+  left: 0;
+  padding: 0 calc(var(--u) * 26);
+  font-size: max(15px, calc(var(--u) * 20));
+  text-align: center;
+  text-shadow: 0 1px 10px rgba(20, 14, 42, 0.85);   /* stays readable over the frost */
+}
+
+.hint {
+  opacity: 0;
+  transition: opacity 0.3s;
+}
+
+body[data-mode="playing"][data-hops="none"][data-paused="no"] .hint {
+  opacity: 0.9;
+}
+
+/* ---------- title, game over and pause ---------- */
+
+.panel {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.2s, visibility 0s 0.2s;
+}
+
+body[data-mode="title"] #start,
+body[data-mode="dead"] #over,
+body[data-paused="yes"] #paused {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 0.35s;
+}
+
+body[data-mode="dead"] #over {
+  transition-delay: 0.35s;
+}
+
+.title {
+  padding: calc(var(--u) * 58) 0 0 calc(var(--u) * 26);
+  font-size: calc(var(--u) * 108);
+  font-weight: 700;
+  font-stretch: 75%;
+  line-height: 0.86;
+  letter-spacing: -0.01em;
+}
+
+.title span {
+  display: block;
+}
+
+.tagline {
+  max-width: 11.5em;
+  padding: calc(var(--u) * 20) 0 0 calc(var(--u) * 28);
+  font-size: max(15px, calc(var(--u) * 21));
+  line-height: 1.35;
+  opacity: 0.86;
+}
+
+.start-best {
+  padding: calc(var(--u) * 12) 0 0 calc(var(--u) * 28);
+  font-size: max(13px, calc(var(--u) * 17));
+  opacity: 0.72;
+}
+
+.prompt {
+  animation: breathe 2.6s ease-in-out infinite;
+}
+
+@keyframes breathe {
+  50% { opacity: 0.45; }
+}
+
+.over-title {
+  padding: calc(var(--u) * 62) calc(var(--u) * 84) 0 calc(var(--u) * 26);
+  font-size: calc(var(--u) * 64);
+  font-weight: 700;
+  font-stretch: 75%;
+  line-height: 0.95;
+}
+
+.over-score {
+  padding: calc(var(--u) * 18) 0 0 calc(var(--u) * 28);
+  font-size: max(17px, calc(var(--u) * 27));
+}
+
+.over-best {
+  padding: calc(var(--u) * 6) 0 0 calc(var(--u) * 28);
+  font-size: max(13px, calc(var(--u) * 18));
+  opacity: 0.72;
+}
+
+#paused {
+  display: grid;
+  place-content: center;
+  gap: calc(var(--u) * 10);
+  background: rgba(16, 10, 34, 0.6);
+  text-align: center;
+}
+
+.paused-title {
+  font-size: calc(var(--u) * 56);
+  font-weight: 700;
+  font-stretch: 75%;
+  line-height: 1;
+}
+
+.paused-prompt {
+  padding: 0 calc(var(--u) * 26);
+  font-size: max(15px, calc(var(--u) * 20));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .prompt,
+  .score.bump {
+    animation: none;
+  }
+
+  .panel,
+  .score,
+  .best,
+  .hint {
+    transition: none;
+  }
+}

@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <title>Orbit Bloom</title>
+  <meta name="description" content="A one-button game: sling a seed from world to world, bring each one into bloom and stay ahead of the frost.">
+  <meta name="theme-color" content="#140e2a">
+  <!-- Lets a phone add the game to its home screen and run it full screen. -->
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Orbit Bloom">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body data-mode="title" data-paused="no" data-hops="none">
+  <canvas id="stage" role="img" aria-label="Orbit Bloom playfield"></canvas>
+
+  <div class="frame">
+    <p class="score" id="score" role="status">0</p>
+    <p class="best" id="best"></p>
+
+    <button class="sound" id="sound" type="button" aria-pressed="true" aria-label="Sound is on. Turn sound off">
+      <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+        <path d="M4 9.5h3.2L12 5.5v13l-4.8-4H4z" fill="currentColor"/>
+        <path class="waves" d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.8 7.8 0 0 1 0 11" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+        <path class="cross" d="M16 9.5l5 5m0-5l-5 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+      </svg>
+    </button>
+
+    <p class="hint" id="hint"></p>
+
+    <section class="panel" id="start">
+      <h1 class="title"><span>Orbit</span><span>Bloom</span></h1>
+      <p class="tagline" id="tagline"></p>
+      <p class="start-best" id="start-best"></p>
+      <p class="prompt" id="start-prompt"></p>
+    </section>
+
+    <section class="panel" id="over" aria-live="polite">
+      <h2 class="over-title" id="over-title"></h2>
+      <p class="over-score" id="over-score"></p>
+      <p class="over-best" id="over-best"></p>
+      <p class="prompt" id="over-prompt"></p>
+    </section>
+
+    <section class="panel" id="paused">
+      <h2 class="paused-title" id="paused-title"></h2>
+      <p class="paused-prompt" id="paused-prompt"></p>
+    </section>
+  </div>
+
+  <!-- Plain scripts in load order, so the game also runs straight from a double-click. -->
+  <script src="src/config.js"></script>
+  <script src="src/text.js"></script>
+  <script src="src/audio.js"></script>
+  <script src="src/world.js"></script>
+  <script src="src/render.js"></script>
+  <script src="src/main.js"></script>
+</body>
+</html>

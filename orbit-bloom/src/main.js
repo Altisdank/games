@@ -1,0 +1,555 @@
+'use strict';
+
+// Orbit Bloom: game state, rules, input and the frame loop.
+// Needs config.js, text.js, audio.js, world.js and render.js first.
+(() => {
+  const BEST_KEY = 'orbit-bloom-best';
+  const canvas = document.getElementById('stage');
+  const ctx = canvas.getContext('2d');
+  const ui = {
+    score: document.getElementById('score'),
+    best: document.getElementById('best'),
+    sound: document.getElementById('sound'),
+    hint: document.getElementById('hint'),
+    tagline: document.getElementById('tagline'),
+    startBest: document.getElementById('start-best'),
+    startPrompt: document.getElementById('start-prompt'),
+    overTitle: document.getElementById('over-title'),
+    overScore: document.getElementById('over-score'),
+    overBest: document.getElementById('over-best'),
+    overPrompt: document.getElementById('over-prompt'),
+    pausedTitle: document.getElementById('paused-title'),
+    pausedPrompt: document.getElementById('paused-prompt'),
+  };
+  const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  // How the 480-unit playfield maps onto the window.
+  const view = {
+    cw: 0,
+    ch: 0,
+    dpr: 1,
+    scale: 1,
+    offsetX: 0,
+    height: CFG.viewWidth * CFG.minAspect,
+  };
+
+  const state = {
+    mode: 'title',       // 'title' | 'playing' | 'dead'
+    paused: false,
+    time: 0,
+    score: 0,
+    best: loadBest(),
+    newBest: false,
+    hops: 0,
+    cause: '',
+    deadFor: 0,
+    worlds: [],
+    motes: [],
+    particles: [],
+    ship: null,
+    anchor: null,        // the world the camera rests on
+    aim: null,           // where the seed would fly if released now
+    camY: 0,             // world y at the top of the view
+    frostY: 0,
+    frostFlash: 0,
+    shake: 0,
+    scrim: 1,
+  };
+
+  function loadBest() {
+    try {
+      return Math.max(0, parseInt(localStorage.getItem(BEST_KEY), 10) || 0);
+    } catch (err) {
+      return 0;
+    }
+  }
+
+  function saveBest(value) {
+    try {
+      localStorage.setItem(BEST_KEY, String(value));
+    } catch (err) {
+      // Storage can be blocked; the best score then lasts for this visit only.
+    }
+  }
+
+  // ---------- setting up a run ----------
+
+  function newRun() {
+    const home = createHomeWorld();
+    state.score = 0;
+    state.hops = 0;
+    state.newBest = false;
+    state.cause = '';
+    state.deadFor = 0;
+    state.worlds = [home];
+    state.motes = [];
+    state.particles = [];
+    state.anchor = home;
+    state.aim = null;
+    state.shake = 0;
+    state.frostFlash = 0;
+    state.ship = {
+      x: 0,
+      y: 0,
+      vx: 0,
+      vy: 0,
+      world: home,       // the world it is circling, or null while flying
+      ignore: null,      // the world it just left, so it is not caught again at once
+      angle: Math.PI * 0.75,
+      dir: 1,            // 1 = clockwise on screen, -1 = anticlockwise
+      dist: home.orbitR,
+      alive: true,
+      trail: [],
+    };
+    state.camY = home.y - view.height * CFG.anchor;
+    state.frostY = state.camY + view.height + CFG.frostStartGap;
+    placeOnOrbit();
+    fillWorlds();
+    showScore();
+  }
+
+  function fillWorlds() {
+    let top = state.worlds[state.worlds.length - 1];
+    while (top.y > state.camY - CFG.spawnAhead) {
+      const next = createNextWorld(top);
+      const mote = createMote(top, next);
+      if (mote) state.motes.push(mote);
+      state.worlds.push(next);
+      top = next;
+    }
+
+    const floor = state.camY + view.height + CFG.cullBelow;
+    while (
+      state.worlds.length > 3 &&
+      state.worlds[0].y > floor &&
+      state.worlds[0] !== state.ship.world &&
+      state.worlds[0] !== state.anchor
+    ) {
+      state.worlds.shift();
+    }
+    if (state.motes.length && (state.motes[0].taken || state.motes[0].y > floor)) {
+      state.motes.shift();
+    }
+  }
+
+  // ---------- the seed ----------
+
+  function orbitSpeed() {
+    return lerp(CFG.orbitSpeedStart, CFG.orbitSpeedEnd, difficulty(state.score));
+  }
+
+  function placeOnOrbit() {
+    const ship = state.ship;
+    ship.x = ship.world.x + Math.cos(ship.angle) * ship.dist;
+    ship.y = ship.world.y + Math.sin(ship.angle) * ship.dist;
+  }
+
+  function orbit(dt) {
+    const ship = state.ship;
+    ship.angle += ship.dir * orbitSpeed() * dt;
+    ship.dist += (ship.world.orbitR - ship.dist) * Math.min(1, dt * 12);
+    placeOnOrbit();
+  }
+
+  // Which way the seed would leave, and which world it would reach.
+  function aim() {
+    const ship = state.ship;
+    const tx = -Math.sin(ship.angle) * ship.dir;
+    const ty = Math.cos(ship.angle) * ship.dir;
+    const ceiling = state.camY - CFG.topMargin;
+    let target = null;
+    let nearest = Infinity;
+    for (const world of state.worlds) {
+      if (world === ship.world || world.y + world.orbitR < ceiling) continue;
+      const dx = world.x - ship.x;
+      const dy = world.y - ship.y;
+      const along = dx * tx + dy * ty;
+      if (along <= 0 || along >= nearest) continue;
+      const miss = Math.abs(dx * ty - dy * tx);
+      if (miss <= world.orbitR + CFG.captureSlack) {
+        target = world;
+        nearest = along;
+      }
+    }
+    return { tx, ty, world: target };
+  }
+
+  function release() {
+    const ship = state.ship;
+    const world = ship.world;
+    if (!world) return;
+    const tx = -Math.sin(ship.angle) * ship.dir;
+    const ty = Math.cos(ship.angle) * ship.dir;
+    ship.vx = tx * CFG.flightSpeed;
+    ship.vy = ty * CFG.flightSpeed;
+    ship.ignore = world;
+    ship.world = null;
+    state.aim = null;
+    state.hops += 1;
+    spray(ship.x, ship.y, 7, {
+      colours: ['#fff4d6', world.palette.petal],
+      heading: Math.atan2(-ty, -tx),
+      spread: 0.9,
+      speed: [40, 150],
+      life: [0.25, 0.55],
+      size: [1.5, 3],
+    });
+    Sound.launch();
+    syncDom();
+  }
+
+  function fly(dt) {
+    const ship = state.ship;
+    ship.x += ship.vx * dt;
+    ship.y += ship.vy * dt;
+
+    if (ship.ignore) {
+      const gone = Math.hypot(ship.x - ship.ignore.x, ship.y - ship.ignore.y);
+      if (gone > ship.ignore.orbitR + 14) ship.ignore = null;
+    }
+
+    for (const world of state.worlds) {
+      if (world === ship.ignore) continue;
+      const dx = ship.x - world.x;
+      const dy = ship.y - world.y;
+      const dist = Math.hypot(dx, dy);
+      if (dist <= world.orbitR + CFG.captureSlack) {
+        capture(world, dx, dy, dist);
+        return;
+      }
+    }
+
+    for (const mote of state.motes) {
+      if (mote.taken) continue;
+      if (Math.hypot(ship.x - mote.x, ship.y - mote.y) <= CFG.moteRadius + CFG.shipRadius) {
+        collect(mote);
+      }
+    }
+
+    const lost =
+      ship.x < -CFG.edgeMargin ||
+      ship.x > CFG.viewWidth + CFG.edgeMargin ||
+      ship.y < state.camY - CFG.topMargin ||
+      ship.y > state.camY + view.height + CFG.bottomMargin;
+    if (lost) die('space');
+  }
+
+  function capture(world, dx, dy, dist) {
+    const ship = state.ship;
+    // The side the seed comes in on decides which way round it circles.
+    ship.dir = dx * ship.vy - dy * ship.vx >= 0 ? 1 : -1;
+    ship.world = world;
+    ship.ignore = null;
+    ship.angle = Math.atan2(dy, dx);
+    ship.dist = dist;
+    ship.vx = 0;
+    ship.vy = 0;
+    state.anchor = world;
+
+    if (world.bloomed) {
+      Sound.settle();
+      return;
+    }
+
+    world.bloomed = true;
+    world.bloomAngle = ship.angle;
+    state.score += 1;
+    showScore();
+    bumpScore();
+    spray(ship.x, ship.y, 24, {
+      colours: [world.palette.light, world.palette.petal, world.palette.deep],
+      speed: [60, 230],
+      life: [0.5, 1.1],
+      size: [2, 4.5],
+    });
+    Sound.land(state.score);
+  }
+
+  function collect(mote) {
+    mote.taken = true;
+    state.frostY += CFG.motePushback;
+    state.frostFlash = 1;
+    spray(mote.x, mote.y, 14, {
+      colours: ['#ffc857', '#fff4d6'],
+      speed: [50, 190],
+      life: [0.35, 0.8],
+      size: [1.5, 3.5],
+    });
+    Sound.mote();
+  }
+
+  function die(cause) {
+    const ship = state.ship;
+    ship.alive = false;
+    ship.world = null;
+    state.mode = 'dead';
+    state.cause = cause;
+    state.deadFor = 0;
+    state.aim = null;
+    if (state.score > state.best) {
+      state.best = state.score;
+      state.newBest = true;
+      saveBest(state.best);
+    }
+    if (!calm) state.shake = 1;
+    spray(ship.x, ship.y, 26, {
+      colours: cause === 'frost' ? ['#cdeeff', '#ffffff', '#9fc6ee'] : ['#fff4d6', '#ffc857'],
+      speed: [80, 260],
+      life: [0.5, 1.2],
+      size: [2, 4.5],
+    });
+    Sound.lose();
+    ui.overTitle.textContent = cause === 'frost' ? TEXT.frozen : TEXT.lost;
+    ui.overScore.textContent = TEXT.worlds(state.score);
+    ui.overBest.textContent = state.newBest ? TEXT.newBest : TEXT.best(state.best);
+    syncDom();
+  }
+
+  // ---------- the world around it ----------
+
+  function advanceFrost(dt) {
+    // The frost waits until the first hop, so nobody is rushed on the home world.
+    if (state.hops > 0) {
+      state.frostY -= lerp(CFG.frostSpeedStart, CFG.frostSpeedEnd, difficulty(state.score)) * dt;
+    }
+    state.frostY = Math.min(state.frostY, state.camY + view.height + CFG.frostMaxLag);
+    if (state.ship.alive && state.ship.y + CFG.shipRadius > state.frostY) die('frost');
+  }
+
+  function moveCamera(dt) {
+    const ship = state.ship;
+    let target = state.anchor.y - view.height * CFG.anchor;
+    if (!ship.world && ship.alive) target += clamp((ship.y - state.anchor.y) * 0.3, -90, 50);
+    state.camY += (target - state.camY) * (1 - Math.exp(-dt * CFG.cameraEase));
+  }
+
+  function spray(x, y, count, options) {
+    const { colours, speed, life, size, heading = null, spread = TAU } = options;
+    const n = calm ? Math.ceil(count / 3) : count;
+    for (let i = 0; i < n; i++) {
+      const angle = heading === null ? rand(0, TAU) : heading + rand(-spread / 2, spread / 2);
+      const velocity = rand(speed[0], speed[1]);
+      const max = rand(life[0], life[1]);
+      state.particles.push({
+        x,
+        y,
+        vx: Math.cos(angle) * velocity,
+        vy: Math.sin(angle) * velocity,
+        life: max,
+        max,
+        size: rand(size[0], size[1]),
+        colour: colours[Math.floor(Math.random() * colours.length)],
+      });
+    }
+    if (state.particles.length > 400) state.particles.splice(0, state.particles.length - 400);
+  }
+
+  function updateParticles(dt) {
+    const drag = Math.exp(-dt * 2.6);
+    for (let i = state.particles.length - 1; i >= 0; i--) {
+      const p = state.particles[i];
+      p.life -= dt;
+      if (p.life <= 0) {
+        state.particles.splice(i, 1);
+        continue;
+      }
+      p.vx *= drag;
+      p.vy *= drag;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+    }
+  }
+
+  function updateTrail() {
+    const ship = state.ship;
+    if (ship.alive) {
+      ship.trail.push({ x: ship.x, y: ship.y });
+      if (ship.trail.length > 24) ship.trail.shift();
+    } else if (ship.trail.length) {
+      ship.trail.shift();
+    }
+  }
+
+  // ---------- one step of the game ----------
+
+  function update(dt) {
+    state.time += dt;
+    const ship = state.ship;
+
+    for (const world of state.worlds) {
+      if (world.swayAmp) {
+        world.x = world.baseX + Math.sin(state.time * world.swayRate + world.swayPhase) * world.swayAmp;
+      }
+      if (world.bloomed && world.bloom < 1) {
+        world.bloom = Math.min(1, world.bloom + dt / CFG.bloomTime);
+      }
+    }
+
+    if (state.mode === 'dead') state.deadFor += dt;
+    else if (ship.world) orbit(dt);
+    else fly(dt);
+
+    if (state.mode === 'playing') {
+      advanceFrost(dt);
+      state.aim = state.mode === 'playing' && ship.world ? aim() : null;
+    }
+
+    moveCamera(dt);
+    fillWorlds();
+    updateTrail();
+    updateParticles(dt);
+    state.shake = Math.max(0, state.shake - dt * 3);
+    state.frostFlash = Math.max(0, state.frostFlash - dt * 2);
+    state.scrim += ((state.mode === 'playing' ? 0 : 1) - state.scrim) * Math.min(1, dt * 6);
+  }
+
+  // ---------- page elements ----------
+
+  function syncDom() {
+    const body = document.body;
+    body.dataset.mode = state.mode;
+    body.dataset.paused = state.paused ? 'yes' : 'no';
+    body.dataset.hops = state.hops > 0 ? 'some' : 'none';
+  }
+
+  function showScore() {
+    ui.score.textContent = String(state.score);
+    const best = state.best > 0 ? TEXT.best(state.best) : '';
+    ui.best.textContent = best;
+    ui.startBest.textContent = best;
+  }
+
+  function bumpScore() {
+    ui.score.classList.remove('bump');
+    void ui.score.offsetWidth;   // restart the animation
+    ui.score.classList.add('bump');
+  }
+
+  function showSound() {
+    const muted = Sound.isMuted();
+    ui.sound.setAttribute('aria-pressed', String(!muted));
+    ui.sound.setAttribute('aria-label', muted ? TEXT.soundOff : TEXT.soundOn);
+  }
+
+  function toggleSound() {
+    Sound.unlock();
+    Sound.toggle();
+    showSound();
+  }
+
+  function setPaused(on) {
+    if (on && state.mode !== 'playing') return;
+    state.paused = on;
+    syncDom();
+  }
+
+  function fitToWindow() {
+    const cw = window.innerWidth;
+    const ch = window.innerHeight;
+    if (!cw || !ch) return;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const scale = Math.min(cw / CFG.viewWidth, ch / (CFG.viewWidth * CFG.minAspect));
+    view.cw = cw;
+    view.ch = ch;
+    view.dpr = dpr;
+    view.scale = scale;
+    view.offsetX = (cw - CFG.viewWidth * scale) / 2;
+    view.height = ch / scale;
+    canvas.width = Math.round(cw * dpr);
+    canvas.height = Math.round(ch * dpr);
+    const root = document.documentElement.style;
+    root.setProperty('--u', `${scale}px`);
+    root.setProperty('--col-w', `${CFG.viewWidth * scale}px`);
+  }
+
+  // ---------- input ----------
+
+  // One action does everything: start, let go, continue, try again.
+  function act() {
+    Sound.unlock();
+    if (state.paused) {
+      setPaused(false);
+      return;
+    }
+    if (state.mode === 'title') {
+      state.mode = 'playing';
+      syncDom();
+    } else if (state.mode === 'playing') {
+      release();
+    } else if (state.deadFor > CFG.restartDelay) {
+      newRun();
+      state.mode = 'playing';
+      syncDom();
+    }
+  }
+
+  window.addEventListener('pointerdown', (event) => {
+    if (event.target.closest('button')) return;
+    event.preventDefault();
+    act();
+  });
+
+  window.addEventListener('keydown', (event) => {
+    if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
+    if (event.code === 'Space' || event.code === 'Enter' || event.code === 'ArrowUp') {
+      event.preventDefault();
+      act();
+    } else if (event.code === 'KeyM') {
+      toggleSound();
+    } else if (event.code === 'KeyP' || event.code === 'Escape') {
+      setPaused(!state.paused);
+    }
+  });
+
+  ui.sound.addEventListener('click', () => {
+    toggleSound();
+    ui.sound.blur();   // hand Space back to the game
+  });
+
+  window.addEventListener('resize', fitToWindow);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) setPaused(true);
+  });
+
+  // ---------- start ----------
+
+  document.documentElement.lang = TEXT.lang;
+  canvas.setAttribute('aria-label', TEXT.stage);
+  ui.tagline.textContent = TEXT.tagline;
+  ui.startPrompt.textContent = TEXT.start;
+  ui.hint.textContent = TEXT.hint;
+  ui.overPrompt.textContent = TEXT.again;
+  ui.pausedTitle.textContent = TEXT.paused;
+  ui.pausedPrompt.textContent = TEXT.resume;
+
+  fitToWindow();
+  newRun();
+  showSound();
+  syncDom();
+
+  let last = performance.now();
+  function frame(now) {
+    const dt = Math.min(0.033, Math.max(0, (now - last) / 1000));
+    last = now;
+    if (!state.paused) update(dt);
+    Render.draw(ctx, view, state);
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+
+  // On a web server the game also works offline and can be installed as an app.
+  // (Not from a double-clicked file or the desktop app, where it is local anyway.)
+  if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+    const register = () => {
+      navigator.serviceWorker.register('sw.js').catch((err) => {
+        console.warn('Offline support is off: ' + err.message);
+      });
+    };
+    // Wait until the page has finished loading; registering earlier can be refused.
+    if (document.readyState === 'complete') register();
+    else window.addEventListener('load', register);
+  }
+
+  // Handle for playtesting from the browser console.
+  window.orbitBloom = { state, view, update, act, aim, release, newRun };
+})();
