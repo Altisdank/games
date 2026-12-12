@@ -1,7 +1,8 @@
-// Swedish / English. Shares the language choice with the games site (localStorage 'spel-lang').
-let lang = (navigator.language || 'sv').toLowerCase().startsWith('sv') ? 'sv' : 'en';
-try { lang = localStorage.getItem('spel-lang') || lang; } catch (e) { /* storage blocked */ }
-if (lang !== 'en') lang = 'sv';
+// English, with Swedish as a choice. The game starts in English whatever language the browser is set to,
+// and shares the choice made on the games site (localStorage 'games-lang').
+let lang = 'en';
+try { lang = localStorage.getItem('games-lang') || lang; } catch (e) { /* storage blocked */ }
+if (lang !== 'sv') lang = 'en';
 
 export const getLang = () => lang;
 // tr('svensk text', 'English text') -> the one for the current language.
@@ -15,7 +16,7 @@ export function applyLang() {
   document.title = tr('Aetheris: tidsdriften', 'Aetheris: the Chrono-Drift');
 }
 export function setLang(l) {
-  lang = l === 'en' ? 'en' : 'sv';
-  try { localStorage.setItem('spel-lang', lang); } catch (e) { /* storage blocked */ }
+  lang = l === 'sv' ? 'sv' : 'en';
+  try { localStorage.setItem('games-lang', lang); } catch (e) { /* storage blocked */ }
   applyLang();
 }

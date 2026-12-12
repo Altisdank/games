@@ -1,28 +1,29 @@
-# Spel
+# Games
 
-Fyra spel att spela direkt i webbläsaren, på dator eller mobil:
-**https://altisdank.github.io/spel/**
+Four games to play right in the browser, on a computer or a phone:
+**https://altisdank.github.io/games/**
 
-| Spel | Vad det är | Direktlänk |
-|------|------------|------------|
-| Vinga 3D | Spring, slå med vingarna och glid mellan öar i skyn. Fem banor. | https://altisdank.github.io/spel/vinga-3d/ |
-| Vinga | Samma hjälte, sedd från sidan. Sex banor. | https://altisdank.github.io/spel/vinga/ |
-| Orbit Bloom | Ett frö hoppar från värld till värld. En enda knapp. | https://altisdank.github.io/spel/orbit-bloom/ |
-| Aetheris | Drifta en svävare under havet i skyn, kliv ut med en fackla och spela med en vän. | https://altisdank.github.io/spel/aetheris/ |
+| Game | What it is | Direct link |
+|------|------------|-------------|
+| Vinga 3D | Run, beat your wings and glide between islands in the sky. Five levels. | https://altisdank.github.io/games/vinga-3d/ |
+| Vinga | The same hero, seen from the side. Six levels. | https://altisdank.github.io/games/vinga/ |
+| Orbit Bloom | A seed hops from world to world. One button. | https://altisdank.github.io/games/orbit-bloom/ |
+| Aetheris | Drift a hovercraft beneath the ocean in the sky, step out with a torch and play with a friend. | https://altisdank.github.io/games/aetheris/ |
 
-Allt är byggt i kod: varje form är ritad och varje ljud är framräknat. Här ligger bara de färdiga
-webbversionerna. Vinga och Vinga 3D är gjorda i Godot 4.7, Orbit Bloom i ren JavaScript och Aetheris i JavaScript med Three.js.
+Everything is built in code: every shape is drawn and every sound is calculated. This repository holds
+only the finished web versions. Vinga and Vinga 3D are made in Godot 4.7, Orbit Bloom in plain JavaScript
+and Aetheris in JavaScript with Three.js.
 
-## In English
+## Controls
 
-Four games that run in the browser, on a computer or a phone. Pick one at
-https://altisdank.github.io/spel/. This repository holds only the built web versions.
+- **Vinga 3D:** arrow keys or WASD, space to jump and to beat your wings (hold it to glide), shift to dash, Q and E turn the camera.
+- **Vinga:** arrow keys or A and D, space, shift.
+- **Orbit Bloom:** space, a click or a tap on the screen.
+- **Aetheris:** WASD to fly, space drifts, shift gives speed, Q scans, a click or X fires a sound pulse, E steps out and back in. Create a room and send the code to a friend to play together.
 
-## Styrning
+A gamepad works in the Vinga games, and all four can be played on a phone.
 
-- **Vinga 3D:** piltangenter eller WASD, mellanslag för hopp och vingslag (håll in för att glida), skift för att rusa, Q och E vrider kameran.
-- **Vinga:** piltangenter eller A och D, mellanslag, skift.
-- **Orbit Bloom:** mellanslag, ett klick eller ett tryck på skärmen.
-- **Aetheris:** WASD för att flyga, mellanslag driftar, skift ger fart, Q skannar, klick eller X skjuter en ljudstöt, E kliver ut och in. Skapa ett rum och skicka koden till en vän för att spela ihop.
+## Language
 
-Handkontroll fungerar i Vinga-spelen, och alla tre går att spela på en mobil.
+The games and this page are in English. Swedish can be chosen with the button on the start page and on
+the title screen of the Vinga games. Aetheris follows the choice made on the start page.

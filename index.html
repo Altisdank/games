@@ -1,19 +1,19 @@
 <!doctype html>
-<html lang="sv" data-lang="sv">
+<html lang="en" data-lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Välj ett spel</title>
-<meta name="description" content="Fyra spel att spela direkt i webbläsaren, på dator eller mobil: Vinga 3D, Vinga, Orbit Bloom och Aetheris.">
-<meta property="og:title" content="Välj ett spel">
-<meta property="og:description" content="Vinga 3D, Vinga, Orbit Bloom och Aetheris. Spela direkt i webbläsaren, på dator eller mobil.">
+<title>Pick a game</title>
+<meta name="description" content="Four games to play right in the browser, on a computer or a phone: Vinga 3D, Vinga, Orbit Bloom and Aetheris.">
+<meta property="og:title" content="Pick a game">
+<meta property="og:description" content="Vinga 3D, Vinga, Orbit Bloom and Aetheris. Play right in the browser, on a computer or a phone.">
 <meta property="og:type" content="website">
-<meta property="og:url" content="https://altisdank.github.io/spel/">
-<meta property="og:image" content="https://altisdank.github.io/spel/bilder/delning.jpg">
+<meta property="og:url" content="https://altisdank.github.io/games/">
+<meta property="og:image" content="https://altisdank.github.io/games/images/share.jpg">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#120f2e">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23120f2e'/%3E%3Cpath d='M16 5l7 11-7 11-7-11z' fill='%23ffd84d'/%3E%3C/svg%3E">
-<link rel="preload" as="image" href="bilder/vinga-3d.webp">
+<link rel="preload" as="image" href="images/vinga-3d.webp">
 <style>
   /* The page is a start menu: the names of the games are the menu, and the picture behind
      them is the game that is picked. On a narrow screen the picture sits above the names. */
@@ -91,22 +91,22 @@
   </header>
 
   <div class="stage" aria-hidden="true">
-    <img class="is-active" data-game="vinga-3d" src="bilder/vinga-3d.webp" alt="" width="1600" height="900">
-    <img data-game="vinga" src="bilder/vinga.webp" alt="" width="1600" height="900">
-    <img data-game="orbit-bloom" src="bilder/orbit-bloom.webp" alt="" width="1600" height="900">
-    <img data-game="aetheris" src="bilder/aetheris.webp" alt="" width="1600" height="900">
+    <img class="is-active" data-game="vinga-3d" src="images/vinga-3d.webp" alt="" width="1600" height="900">
+    <img data-game="vinga" src="images/vinga.webp" alt="" width="1600" height="900">
+    <img data-game="orbit-bloom" src="images/orbit-bloom.webp" alt="" width="1600" height="900">
+    <img data-game="aetheris" src="images/aetheris.webp" alt="" width="1600" height="900">
   </div>
 
   <main class="menu">
-    <nav class="games" aria-label="Spel">
-      <a class="game is-active" data-game="vinga-3d" href="vinga-3d/" aria-describedby="om-vinga-3d">Vinga 3D</a>
-      <a class="game" data-game="vinga" href="vinga/" aria-describedby="om-vinga">Vinga</a>
-      <a class="game" data-game="orbit-bloom" href="orbit-bloom/" aria-describedby="om-orbit-bloom">Orbit Bloom</a>
-      <a class="game" data-game="aetheris" href="aetheris/" aria-describedby="om-aetheris">Aetheris</a>
+    <nav class="games" aria-label="Games">
+      <a class="game is-active" data-game="vinga-3d" href="vinga-3d/" aria-describedby="about-vinga-3d">Vinga 3D</a>
+      <a class="game" data-game="vinga" href="vinga/" aria-describedby="about-vinga">Vinga</a>
+      <a class="game" data-game="orbit-bloom" href="orbit-bloom/" aria-describedby="about-orbit-bloom">Orbit Bloom</a>
+      <a class="game" data-game="aetheris" href="aetheris/" aria-describedby="about-aetheris">Aetheris</a>
     </nav>
 
     <section class="details">
-      <article class="is-active" data-game="vinga-3d" id="om-vinga-3d">
+      <article class="is-active" data-game="vinga-3d" id="about-vinga-3d">
         <p class="pitch">
           <span lang="sv">Spring, slå med vingarna och glid mellan öar i skyn. Fem banor, från gryning till åskväder.</span>
           <span lang="en">Run, beat your wings and glide between islands in the sky. Five levels, from dawn to thunderstorm.</span>
@@ -118,7 +118,7 @@
         <a class="play" href="vinga-3d/"><span lang="sv">Spela Vinga 3D</span><span lang="en">Play Vinga 3D</span></a>
       </article>
 
-      <article data-game="vinga" id="om-vinga">
+      <article data-game="vinga" id="about-vinga">
         <p class="pitch">
           <span lang="sv">Samma hjälte, sedd från sidan. Sex banor med vindar, öar som rasar och skuggor att rusa igenom.</span>
           <span lang="en">The same hero, seen from the side. Six levels with winds, crumbling islands and shadows to dash through.</span>
@@ -130,7 +130,7 @@
         <a class="play" href="vinga/"><span lang="sv">Spela Vinga</span><span lang="en">Play Vinga</span></a>
       </article>
 
-      <article data-game="orbit-bloom" id="om-orbit-bloom">
+      <article data-game="orbit-bloom" id="about-orbit-bloom">
         <p class="pitch">
           <span lang="sv">Ett frö kretsar kring en värld. Släpp taget i rätt ögonblick, få nästa värld att blomma och håll dig före frosten.</span>
           <span lang="en">A seed circles a world. Let go at the right moment, make the next world bloom and stay ahead of the frost.</span>
@@ -142,7 +142,7 @@
         <a class="play" href="orbit-bloom/"><span lang="sv">Spela Orbit Bloom</span><span lang="en">Play Orbit Bloom</span></a>
       </article>
 
-      <article data-game="aetheris" id="om-aetheris">
+      <article data-game="aetheris" id="about-aetheris">
         <p class="pitch">
           <span lang="sv">Haven svävar i skyn. Drifta en svävare genom solkanjoner, kliv ut med en fackla i den dränkta staden och flyg tillsammans med en vän.</span>
           <span lang="en">The oceans float in the sky. Drift a hovercraft through sunlit canyons, step out with a torch in the drowned city and fly with a friend.</span>
@@ -162,7 +162,7 @@
       <span lang="en">The games are built in code from start to finish: every shape is drawn and every sound is calculated.</span>
     </p>
     <p>
-      <a href="https://github.com/Altisdank/spel"><span lang="sv">Sidan på GitHub</span><span lang="en">The site on GitHub</span></a>
+      <a href="https://github.com/Altisdank/games"><span lang="sv">Sidan på GitHub</span><span lang="en">The site on GitHub</span></a>
     </p>
   </footer>
 </div>
@@ -175,14 +175,19 @@
   const setLang = (lang) => {
     root.dataset.lang = lang; root.lang = lang; document.title = titles[lang];
     nav.setAttribute('aria-label', lang === 'sv' ? 'Spel' : 'Games');
+    // Orbit Bloom reads its language from the address, so a visitor who chose Swedish here keeps it there.
+    document.querySelectorAll('a[href^="orbit-bloom/"]').forEach((a) => {
+      a.setAttribute('href', lang === 'sv' ? 'orbit-bloom/?lang=sv' : 'orbit-bloom/');
+    });
   };
-  let lang = (navigator.language || 'sv').toLowerCase().startsWith('sv') ? 'sv' : 'en';
-  try { lang = localStorage.getItem('spel-lang') || lang; } catch (e) {}
-  setLang(lang === 'en' ? 'en' : 'sv');
+  // The page is in English. Swedish is shown only to a visitor who has chosen it with the button.
+  let lang = 'en';
+  try { lang = localStorage.getItem('games-lang') || lang; } catch (e) {}
+  setLang(lang === 'sv' ? 'sv' : 'en');
   document.querySelector('.lang').addEventListener('click', () => {
     const next = root.dataset.lang === 'sv' ? 'en' : 'sv';
     setLang(next);
-    try { localStorage.setItem('spel-lang', next); } catch (e) {}
+    try { localStorage.setItem('games-lang', next); } catch (e) {}
   });
 
   // Picking a game shows its picture and its words. With a mouse, pointing at a name picks it and

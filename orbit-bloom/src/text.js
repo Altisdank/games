@@ -1,9 +1,9 @@
 'use strict';
 
-// Every word the player reads. Swedish browsers get Swedish, everyone else English,
-// and touch screens are told to tap where a desktop is told to click.
+// Every word the player reads. The game is in English; adding ?lang=sv to the address gives Swedish.
+// Touch screens are told to tap where a desktop is told to click.
 const TEXT = (() => {
-  const swedish = (navigator.language || 'en').toLowerCase().startsWith('sv');
+  const swedish = new URLSearchParams(window.location.search).get('lang') === 'sv';
   const touch = window.matchMedia('(pointer: coarse)').matches;
 
   const en = {
