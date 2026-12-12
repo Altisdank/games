@@ -28,7 +28,8 @@ export class Hud {
   }
   say(key) {
     if (this.fired.has(key) || !RADIO_SCRIPT[key]) return;
-    this.fired.add(key); this.queue.push(...RADIO_SCRIPT[key]);
+    this.fired.add(key); this.queue = [...RADIO_SCRIPT[key]];
+    this.radioT = Math.min(this.radioT, 1.6);
   }
   prompt(t) { if (t !== this.promptText) { this.promptText = t; $('prompt').innerHTML = t; $('prompt').style.opacity = t ? 1 : 0; } }
   toast(t) { const e = $('toast'); e.textContent = t; e.classList.remove('show'); void e.offsetWidth; e.classList.add('show'); }

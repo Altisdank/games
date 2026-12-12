@@ -104,7 +104,7 @@ function buildTerrain(scene, mobile) {
     }
     for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
       const a = j * (nx + 1) + i, b = a + 1, c = a + nx + 1, d = c + 1;
-      idx.push(a, c, b, b, c, d);
+      idx.push(a, b, c, b, d, c);   // counter-clockwise from above, so the ground faces up
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
@@ -339,6 +339,9 @@ export function createWorld(scene, { mobile = false } = {}) {
   const relicLight = new THREE.PointLight(0xffd9a0, 30, 40, 2); relicLight.position.y = 3.4; relic.add(relicLight);
   const halo = new THREE.Mesh(new THREE.TorusGeometry(2.2, 0.04, 6, 40), new THREE.MeshBasicMaterial({ color: 0xffd9a0, fog: false }));
   halo.position.y = 3.4; relic.add(halo);
+  const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.9, 120, 12, 1, true),
+    new THREE.MeshBasicMaterial({ color: 0xffd9a0, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }));
+  beam.position.y = 60; beam.visible = false; relic.add(beam);
   const relicState = { pos: new THREE.Vector3(rx, ry + 2, rz), taken: false };
 
   // ------------------------------------------------ queries
@@ -372,7 +375,7 @@ export function createWorld(scene, { mobile = false } = {}) {
   }
 
   const state = { abyss: 0, time: 0 };
-  const fogSun = C(0xe8c9a0), fogAbyss = C(0x020305);
+  const fogSun = C(0xe8c9a0), fogAbyss = C(0x0b1622);
 
   function update(dt, cam) {
     state.time += dt;
@@ -380,11 +383,11 @@ export function createWorld(scene, { mobile = false } = {}) {
     state.abyss = t;
     const stallFog = sstep(STALL_Z + 30, STALL_Z - 20, cam.z);
     scene.fog.color.copy(fogSun).lerp(fogAbyss, Math.min(1, t * 1.25));
-    scene.fog.density = lerp(0.0011, 0.03, Math.pow(t, 1.6)) + stallFog * 0.014;
+    scene.fog.density = lerp(0.0011, 0.012, Math.pow(t, 1.6)) + stallFog * 0.004;
     scene.background = scene.fog.color;
     const day = 1 - t;
     sun.intensity = 2.6 * day * day; sun.castShadow = day > 0.05;
-    hemi.intensity = 0.55 * day + 0.02;
+    hemi.intensity = 0.55 * day + 0.75 * t;   // cold glow from far above, so the trench has shapes
     scene.environmentIntensity = day * 0.6;
     sky.skyMat.uniforms.uDim.value = sky.waterMat.uniforms.uDim.value = sky.fallMat.uniforms.uDim.value = day * day;
     sky.waterMat.uniforms.uT.value = sky.fallMat.uniforms.uT.value = state.time;
@@ -408,6 +411,7 @@ export function createWorld(scene, { mobile = false } = {}) {
       h.edges.material.opacity = h.glow;
       if (h.kind === 'beacon') { h.mesh.rotation.y += dt * 1.5; h.mesh.position.y += Math.sin(state.time * 2 + h.id) * dt * 0.2; }
     }
+    beam.visible = !relicState.taken && t > 0.5;
     shard.rotation.y += dt * 0.7; halo.rotation.x = state.time * 0.6; halo.rotation.y = state.time * 0.4;
     shard.position.y = 3.4 + Math.sin(state.time * 1.3) * 0.15;
     relicLight.intensity = relicState.taken ? 0 : 30 + Math.sin(state.time * 3) * 6;
