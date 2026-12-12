@@ -9,6 +9,7 @@ This repository is the website at https://altisdank.github.io/spel/. GitHub Page
 | `bilder/` | The picture of each game and the picture shown when the link is shared |
 | `vinga-3d/`, `vinga/` | Web exports from Godot 4.7.2. Never edit these by hand, export again instead |
 | `orbit-bloom/` | A copy of the Orbit Bloom browser game (plain JavaScript) |
+| `aetheris/` | A copy of the Aetheris browser game (JavaScript, Three.js r187 and PeerJS bundled in `aetheris/vendor/`). Its source, tests and Electron/Capacitor setup live on the `aetheris-source` branch |
 | `.nojekyll` | Tells GitHub Pages to serve the files as they are |
 
 The games themselves are developed in the Gamedev project folder on the owner's computer, which has its own

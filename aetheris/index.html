@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<title>Aetheris: tidsdriften</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#05080b">
+<meta name="description" content="Hover-drift across a fractured Earth beneath floating oceans. Co-op with friends in your browser.">
+<meta name="claude:search" content="A 3D hover-racing exploration game in the browser. You wake in a frozen cockpit, flip ignition switches, drift a hovercraft through a sunlit desert canyon under floating oceans, then explore a pitch-black drowned city on foot with a flickering torch and a sonar scanner.">
+<link rel="stylesheet" href="./style.css">
+<script type="importmap">
+{ "imports": { "three": "./vendor/three.module.js", "three/addons/": "./vendor/addons/" } }
+</script>
+</head>
+<body data-phase="lobby">
+<canvas id="game"></canvas>
+<div id="frost"></div>
+
+<div id="hud">
+  <div id="top">
+    <div id="objective"></div>
+    <div id="room" title="Copy invite link"></div>
+  </div>
+  <div id="radio"><div id="radio-who"></div><div id="radio-text"></div></div>
+  <div id="toast"></div>
+  <div id="prompt"></div>
+  <div id="vitals">
+    <div id="speedbox"><span id="speed">0</span><small>km/h</small></div>
+    <div class="bar" id="flow"><label data-sv="Flöde" data-en="Flow"></label><div class="track"><div class="fill" id="flow-fill"></div></div></div>
+    <div class="bar" id="noise"><label data-sv="Oljud" data-en="Noise"></label><div class="track"><div class="fill" id="noise-fill"></div></div></div>
+    <div id="cds">
+      <div class="cd"><label data-sv="Skanner" data-en="Scanner"></label><i id="cd-scan"></i></div>
+      <div class="cd"><label data-sv="Ljudstöt" data-en="Sonic"></label><i id="cd-sonic"></i></div>
+    </div>
+    <div id="stats"></div>
+  </div>
+  <button id="mute" data-sv="Ljud på" data-en="Sound on"></button>
+</div>
+
+<div id="touch"></div>
+
+<div id="lobby">
+  <div id="card">
+    <button id="langbtn" data-sv="English" data-en="Svenska"></button>
+    <h1>Aetheris</h1>
+    <h2 data-sv="Tidsdriften" data-en="The Chrono-Drift"></h2>
+    <p class="lede" data-sv="År 2480. Haven svävar i skyn och städerna har sjunkit ner i mörkret. Du vaknar i en frusen cockpit." data-en="The year 2480. The oceans float in the sky and the cities have sunk into the dark. You wake in a frozen cockpit."></p>
+    <input id="name" maxlength="14" data-sv-ph="Ditt namn" data-en-ph="Your name" autocomplete="off" spellcheck="false">
+    <button id="solo" class="primary" data-sv="Vakna och spela ensam" data-en="Wake up and play solo"></button>
+    <div class="sep"><span data-sv="Flyg med vänner" data-en="Fly with friends"></span></div>
+    <div id="modes">
+      <button class="mode sel" data-mode="coop" data-sv="Samarbete<br><small>Utforska ihop</small>" data-en="Co-op<br><small>Explore together</small>"></button>
+      <button class="mode" data-mode="clash" data-sv="Duell<br><small>Drifta och stör</small>" data-en="Clash<br><small>Drift and disrupt</small>"></button>
+      <button class="mode" data-mode="hunted" disabled data-sv="Jagad<br><small>Kommer snart</small>" data-en="Hunted<br><small>Coming soon</small>"></button>
+    </div>
+    <button id="create" data-sv="Skapa ett rum" data-en="Create a room"></button>
+    <div id="joinrow">
+      <input id="code" maxlength="4" data-sv-ph="Kod" data-en-ph="Code" autocomplete="off" autocapitalize="characters" spellcheck="false">
+      <button id="join" data-sv="Gå med" data-en="Join"></button>
+    </div>
+    <div id="lobby-msg"></div>
+    <a id="back" href="../" data-sv="Tillbaka till alla spel" data-en="Back to all games"></a>
+  </div>
+</div>
+
+<div id="endcard">
+  <div>
+    <h1 data-sv="Ankarskärvan är räddad" data-en="Anchor Shard recovered"></h1>
+    <p data-sv="Den första nyckeln till kärnankaret är din. Något i graven märkte det." data-en="The first key to the Core Anchor is yours. Something in the trench noticed."></p>
+    <small data-sv="Tryck för att fortsätta utforska" data-en="Tap to keep exploring"></small>
+  </div>
+</div>
+
+<script src="./vendor/peerjs.min.js"></script>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
