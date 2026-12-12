@@ -1,0 +1,36 @@
+{
+  "name": "aetheris-chrono-drift",
+  "version": "0.1.0",
+  "description": "AETHERIS: The Chrono-Drift — hover-drift across a fractured Earth beneath floating oceans.",
+  "private": true,
+  "type": "module",
+  "main": "electron/main.cjs",
+  "scripts": {
+    "start": "node tests/serve.mjs",
+    "test": "node tests/smoke.mjs",
+    "build:www": "node scripts/build-www.mjs",
+    "desktop": "electron .",
+    "build:win": "electron-builder --win portable",
+    "cap:add:android": "npm run build:www && cap add android",
+    "cap:add:ios": "npm run build:www && cap add ios",
+    "cap:sync": "npm run build:www && cap sync",
+    "android": "npm run cap:sync && cap open android",
+    "ios": "npm run cap:sync && cap open ios"
+  },
+  "devDependencies": {
+    "@capacitor/android": "^7.0.0",
+    "@capacitor/cli": "^7.0.0",
+    "@capacitor/core": "^7.0.0",
+    "@capacitor/ios": "^7.0.0",
+    "electron": "^37.0.0",
+    "electron-builder": "^26.0.0"
+  },
+  "build": {
+    "appId": "com.aetheris.chronodrift",
+    "productName": "AetherisChronoDrift",
+    "files": ["index.html", "style.css", "src/**", "vendor/**", "electron/**"],
+    "directories": { "output": "dist" },
+    "win": { "target": "portable" },
+    "portable": { "artifactName": "AetherisChronoDrift.exe" }
+  }
+}

@@ -1,0 +1,7 @@
+graphify-out/
+node_modules/
+dist/
+www/
+android/
+ios/
+tests/shots/

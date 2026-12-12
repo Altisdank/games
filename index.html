@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>AETHERIS: The Chrono-Drift</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#05080b">
+<meta name="description" content="Hover-drift across a fractured Earth beneath floating oceans. Co-op with friends in your browser.">
+<link rel="stylesheet" href="./style.css">
+<script type="importmap">
+{ "imports": { "three": "./vendor/three.module.js", "three/addons/": "./vendor/addons/" } }
+</script>
+</head>
+<body data-phase="lobby">
+<canvas id="game"></canvas>
+<div id="frost"></div>
+
+<div id="hud">
+  <div id="top">
+    <div id="objective"></div>
+    <div id="room" title="Copy invite link"></div>
+  </div>
+  <div id="radio"><div id="radio-who"></div><div id="radio-text"></div></div>
+  <div id="toast"></div>
+  <div id="prompt"></div>
+  <div id="vitals">
+    <div id="speedbox"><span id="speed">0</span><small>KM/H</small></div>
+    <div class="bar" id="flow"><label>FLOW</label><div class="track"><div class="fill" id="flow-fill"></div></div></div>
+    <div class="bar" id="noise"><label>NOISE</label><div class="track"><div class="fill" id="noise-fill"></div></div></div>
+    <div id="cds">
+      <div class="cd"><label>SCAN</label><i id="cd-scan"></i></div>
+      <div class="cd"><label>SONIC</label><i id="cd-sonic"></i></div>
+    </div>
+    <div id="stats"></div>
+  </div>
+  <button id="mute">SOUND ON</button>
+</div>
+
+<div id="touch"></div>
+
+<div id="lobby">
+  <div id="card">
+    <div class="eyebrow">YEAR 2480 · FORTY WINTERS AFTER THE SUNDERING</div>
+    <h1>AETHERIS</h1>
+    <h2>THE CHRONO-DRIFT</h2>
+    <input id="name" maxlength="14" placeholder="Callsign" autocomplete="off" spellcheck="false">
+    <button id="solo" class="primary">WAKE UP — SOLO</button>
+    <div class="sep"><span>FLY WITH FRIENDS</span></div>
+    <div id="modes">
+      <button class="mode sel" data-mode="coop">CO-OP<br><small>Expedition</small></button>
+      <button class="mode" data-mode="clash">CLASH<br><small>Drift &amp; disrupt</small></button>
+      <button class="mode" data-mode="hunted" disabled>HUNTED<br><small>Sprint 2</small></button>
+    </div>
+    <button id="create">CREATE ROOM</button>
+    <div id="joinrow">
+      <input id="code" maxlength="4" placeholder="CODE" autocomplete="off" autocapitalize="characters" spellcheck="false">
+      <button id="join">JOIN ROOM</button>
+    </div>
+    <div id="lobby-msg"></div>
+  </div>
+</div>
+
+<div id="endcard">
+  <div>
+    <div class="eyebrow">VERTICAL SLICE COMPLETE</div>
+    <h1>ANCHOR SHARD RECOVERED</h1>
+    <p>The first key to the Core Anchor is yours. Something in the trench noticed.</p>
+    <small>Tap to keep exploring</small>
+  </div>
+</div>
+
+<script src="./vendor/peerjs.min.js"></script>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>

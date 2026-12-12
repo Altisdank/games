@@ -1,0 +1,8 @@
+{
+  "appId": "com.aetheris.chronodrift",
+  "appName": "Aetheris Chrono-Drift",
+  "webDir": "www",
+  "server": { "androidScheme": "https" },
+  "android": { "backgroundColor": "#05080b" },
+  "ios": { "backgroundColor": "#05080b", "contentInset": "never" }
+}
