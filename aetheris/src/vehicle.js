@@ -4,7 +4,7 @@
 // that charges from slip + resonance gates and is spent as boost.
 import * as THREE from 'three';
 import { clamp, damp } from './util.js';
-import { STALL_Z } from './world.js';
+import { STALL_Z, centerX } from './world.js';
 
 export const SKIFF_COLORS = [0x4be3ff, 0xffb14b, 0xc77dff, 0x7dffa1, 0xff6b8b, 0xfff36b];
 
@@ -100,9 +100,14 @@ export class Skiff {
     this.power = damp(this.power, ctl && !emStall ? 1 : 0, emStall ? 1.2 : 2.5, dt);
 
     const ix = ctl ? input.x : 0, iy = ctl ? input.y : 0;
-    const steer = 1.9 * (0.55 + 0.45 * clamp(this.speed / 25, 0, 1)) * this.power;
+    const steer = 1.45 * (0.55 + 0.45 * clamp(this.speed / 25, 0, 1)) * this.power;
     this.yawVel = damp(this.yawVel, -ix * steer * (input.drift && ctl ? 1.35 : 1), 6, dt);
     this.yaw += this.yawVel * dt;
+    // Gentle help: while nobody is steering, the nose eases round with the canyon.
+    if (ctl && !emStall && ix === 0 && !input.drift && this.speed > 8 && this.pos.z < 0) {
+      const d = Math.atan2(this.pos.x - centerX(this.pos.z - 45), 45) - this.yaw;
+      this.yaw += clamp(Math.atan2(Math.sin(d), Math.cos(d)), -0.8 * dt, 0.8 * dt);
+    }
     fwd.set(-Math.sin(this.yaw), 0, -Math.cos(this.yaw));
     right.set(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
 
@@ -163,6 +168,6 @@ export class Skiff {
     for (const t of u.thrusters) t.material.color.copy(u.accent).multiplyScalar(0.25 + power * (0.6 + boost * 2.2));
     u.under.material.opacity = 0.03 + 0.09 * power + 0.16 * boost;
     u.under.scale.setScalar(1 + boost * 0.4 + flow * 0.2);
-    u.headlight.intensity = power * abyss * 3000;
+    u.headlight.intensity = Math.max(power, 0.35) * abyss * 3000;   // the lamp survives the stall
   }
 }

@@ -25,7 +25,8 @@ export function initTouchControls(canvas, root) {
   canvas.addEventListener('pointerdown', (e) => {
     if (e.pointerType !== 'touch') return;
     e.preventDefault();
-    if (e.clientX < innerWidth * 0.45 && stickId === null) {
+    // In the cockpit there is nothing to steer yet, so every touch is a tap on a switch.
+    if (document.body.dataset.phase !== 'cockpit' && e.clientX < innerWidth * 0.45 && stickId === null) {
       stickId = e.pointerId; sx = e.clientX; sy = e.clientY;
       stick.style.display = 'block'; stick.style.left = sx + 'px'; stick.style.top = sy + 'px'; knob.style.transform = 'translate(-50%,-50%)';
     } else if (lookId === null) {
@@ -75,7 +76,7 @@ export function initTouchControls(canvas, root) {
       q('#tb-boost').textContent = phase === 'foot' ? tr('Spring', 'Run') : tr('Flöde', 'Flow');
       q('#tb-torch').style.display = phase === 'foot' ? '' : 'none';
       q('#tb-torch').textContent = tr('Fackla', 'Torch'); q('#tb-scan').textContent = tr('Skanna', 'Scan'); q('#tb-sonic').textContent = tr('Ljudstöt', 'Sonic');
-      root.style.display = phase === 'lobby' ? 'none' : '';
+      root.style.display = phase === 'lobby' || phase === 'cockpit' ? 'none' : '';
     },
   };
 }

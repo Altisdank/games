@@ -21,14 +21,14 @@ export function createTorch({ shadows = true, mobile = false } = {}) {
   });
   const flame = new THREE.Mesh(new THREE.ConeGeometry(0.055, 0.26, 10, 6, true), flameMat); flame.position.y = 0.45;
   const core = new THREE.Mesh(new THREE.SphereGeometry(0.03, 8, 8), new THREE.MeshBasicMaterial({ color: 0xfff2d0, fog: false })); core.position.y = 0.34;
-  const light = new THREE.PointLight(0xff9a4a, 0, 46, 1.7); light.position.y = 0.5;
+  const light = new THREE.PointLight(0xffa95c, 0, 70, 1.5); light.position.y = 0.5;
   if (shadows) { light.castShadow = true; light.shadow.mapSize.setScalar(mobile ? 256 : 512); light.shadow.camera.near = 0.3; light.shadow.camera.far = 46; light.shadow.bias = -0.004; light.shadow.normalBias = 0.05; }
   g.add(handle, head, flame, core, light);
   let level = 0;
   g.userData.update = (dt, time, on) => {
     level += ((on ? 1 : 0) - level) * Math.min(1, dt * 8);
     const f = 0.82 + 0.1 * Math.sin(time * 17.3) + 0.06 * Math.sin(time * 41.7 + 1.3) + 0.05 * Math.sin(time * 7.1);
-    light.intensity = 170 * f * level;
+    light.intensity = 90 * f * level;
     light.position.x = Math.sin(time * 9) * 0.015; light.position.z = Math.cos(time * 7.3) * 0.015;
     flameMat.uniforms.uT.value = time; flameMat.uniforms.uOn.value = level;
     flame.scale.y = 0.85 + 0.3 * f; core.visible = level > 0.05;
@@ -58,7 +58,7 @@ export class OnFoot {
 
   update(dt, time, input) {
     const w = this.world;
-    this.yaw -= input.lookX; this.pitch = clamp(this.pitch - input.lookY, -1.45, 1.45);
+    this.yaw -= input.lookX + input.turn * 2.2 * dt; this.pitch = clamp(this.pitch - input.lookY, -1.45, 1.45);
     const fx = -Math.sin(this.yaw), fz = -Math.cos(this.yaw), rx = Math.cos(this.yaw), rz = -Math.sin(this.yaw);
     let mx = fx * input.y + rx * input.x, mz = fz * input.y + rz * input.x;
     const len = Math.hypot(mx, mz), sprint = input.boost;

@@ -20,7 +20,7 @@ body[data-phase="lobby"] #hud { opacity: 0; }
 #room { pointer-events: auto; cursor: pointer; font-size: 11px; color: var(--cy); text-align: right; }
 #mute { position: absolute; right: 16px; top: 44px; pointer-events: auto; background: none; border: 0; font-size: 13px; opacity: .6; cursor: pointer; }
 
-#radio { position: absolute; left: 50%; top: 13%; transform: translateX(-50%); width: min(560px, 86vw); padding: 10px 14px;
+#radio { position: absolute; left: 50%; bottom: max(14px, env(safe-area-inset-bottom)); transform: translateX(-50%); width: min(560px, calc(100vw - 560px)); min-width: 300px; padding: 10px 14px;
   background: rgba(5, 10, 14, .55); border-left: 2px solid var(--am); opacity: 0; transition: opacity .5s; backdrop-filter: blur(4px); }
 #radio.show { opacity: 1; }
 #radio-who { font-size: 13px; margin-bottom: 3px; }
@@ -30,14 +30,14 @@ body[data-phase="lobby"] #hud { opacity: 0; }
 #toast.show { animation: toast 4.5s ease forwards; }
 @keyframes toast { 0% { opacity: 0; } 8%, 80% { opacity: 1; } 100% { opacity: 0; } }
 
-#prompt { position: absolute; left: 50%; bottom: 24%; transform: translateX(-50%); font-size: 15px; text-align: center; width: 92vw; transition: opacity .4s; opacity: 0; }
+#prompt { position: absolute; left: 50%; top: 9%; transform: translateX(-50%); font-size: 15px; text-align: center; width: 92vw; transition: opacity .4s; opacity: 0; }
 #prompt b { display: inline-block; border: 1px solid var(--line); padding: 0 6px; border-radius: 3px; color: var(--cy); font-weight: 600; }
 
 #vitals { position: absolute; left: max(16px, env(safe-area-inset-left)); bottom: max(16px, env(safe-area-inset-bottom)); width: 230px; transition: opacity .5s; }
 body.touch #vitals { bottom: auto; top: 40px; width: 150px; }
-body.touch #radio { top: 40px; width: 52vw; padding: 7px 10px; }
+body.touch #radio { top: 40px; bottom: auto; width: 52vw; min-width: 0; padding: 7px 10px; }
 body.touch #radio-text { font-size: 13px; }
-body.touch #prompt { bottom: 12%; font-size: 13px; }
+body.touch #prompt { top: auto; bottom: 8%; font-size: 13px; width: 46vw; }
 body.touch #objective { font-size: 13px; }
 #speedbox { font-size: 44px; font-weight: 200; letter-spacing: 0; line-height: 1; margin-bottom: 8px; font-variant-numeric: tabular-nums; }
 #speedbox small { font-size: 13px; margin-left: 6px; }
@@ -55,7 +55,7 @@ body.touch #speedbox { font-size: 26px; margin-bottom: 2px; }
 #stats { font-size: 13px; opacity: .75; margin-top: 9px; }
 
 /* lobby */
-#lobby, #endcard { position: fixed; inset: 0; display: grid; place-items: center; background: rgba(4, 8, 11, .35); transition: opacity 1s; overflow: auto; }
+#lobby, #endcard { position: fixed; inset: 0; display: grid; place-items: center; align-content: safe center; background: rgba(4, 8, 11, .35); transition: opacity 1s; overflow: auto; }
 #lobby.hide { opacity: 0; pointer-events: none; }
 #card { width: min(380px, 92vw); padding: 26px 26px 20px; background: rgba(6, 12, 16, .78); border: 1px solid var(--line); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); text-align: center; }
 h1 { font-weight: 200; font-size: 48px; letter-spacing: .2em; margin: 6px 0 0 .2em; }
@@ -90,4 +90,5 @@ body.touch #touch { display: block; position: fixed; inset: 0; pointer-events: n
 .tb.small { width: 60px; height: 60px; font-size: 12px; }
 .tb.big { width: 86px; height: 86px; border-color: var(--cy); color: var(--cy); }
 .tb.on { background: rgba(107, 233, 255, .3); }
-@media (max-height: 420px) { #radio { top: 8%; } #prompt { bottom: 30%; } .tb { width: 58px; height: 58px; } .tb.big { width: 72px; height: 72px; } }
+@media (max-height: 420px) { #radio { top: 8%; } #prompt { bottom: 30%; }
+  body.touch #prompt { bottom: 6%; } .tb { width: 58px; height: 58px; } .tb.big { width: 72px; height: 72px; } }

@@ -3,7 +3,7 @@ const keys = new Set();
 const KEY_ACTIONS = { KeyE: 'exit', KeyF: 'torch', KeyQ: 'scan', KeyX: 'sonic', Space: 'jump', Digit1: 'sw0', Digit2: 'sw1', Digit3: 'sw2', KeyM: 'mute' };
 
 export const input = {
-  x: 0, y: 0, boost: false, drift: false, lookX: 0, lookY: 0,
+  x: 0, y: 0, turn: 0, onFoot: false, boost: false, drift: false, lookX: 0, lookY: 0,
   touch: { x: 0, y: 0, boost: false, drift: false },   // written by touchControls.js
   click: null,                                         // {x,y} in NDC for cockpit switch raycasts
   _pressed: new Set(), _mx: 0, _my: 0,
@@ -11,7 +11,9 @@ export const input = {
   consume(a) { return this._pressed.delete(a); },
   poll() {
     const k = (c) => keys.has(c);
-    const kx = (k('KeyD') || k('ArrowRight') ? 1 : 0) - (k('KeyA') || k('ArrowLeft') ? 1 : 0);
+    // On foot the arrow keys turn, so the game can be played without capturing the mouse.
+    this.turn = this.onFoot ? (k('ArrowRight') ? 1 : 0) - (k('ArrowLeft') ? 1 : 0) : 0;
+    const kx = (k('KeyD') || (!this.onFoot && k('ArrowRight')) ? 1 : 0) - (k('KeyA') || (!this.onFoot && k('ArrowLeft')) ? 1 : 0);
     const ky = (k('KeyW') || k('ArrowUp') ? 1 : 0) - (k('KeyS') || k('ArrowDown') ? 1 : 0);
     this.x = Math.max(-1, Math.min(1, kx + this.touch.x));
     this.y = Math.max(-1, Math.min(1, ky + this.touch.y));

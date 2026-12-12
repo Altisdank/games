@@ -192,7 +192,7 @@ function exitSkiff() {
   skiff.occupied = false; G.phase = 'foot'; G.cam = 'foot';
   foot.enter(x, z, skiff.yaw); foot.pos.y = world.groundAt(x, z, skiff.pos.y + 1);
   camera.fov = 72; camera.updateProjectionMatrix();
-  if (!mobile) hud.toast(tr('Klicka för att se dig om. F tänder facklan, E tar dig ombord.', 'Click to look around. F lights the torch, E takes you aboard.'));
+  if (!mobile) hud.toast(tr('WASD går, piltangenterna vänder. Klicka för att se dig om med musen.', 'WASD walks, the arrow keys turn. Click to look around with the mouse.'));
 }
 function boardSkiff() {
   if (foot.pos.distanceTo(skiff.pos) > 7) return;
@@ -228,6 +228,7 @@ function frame() {
   timer.update();
   const dt = Math.min(0.05, timer.getDelta());
   G.time += dt;
+  input.onFoot = G.phase === 'foot';
   input.poll();
   const playing = G.phase !== 'lobby';
 
@@ -237,9 +238,14 @@ function frame() {
     if (G.phase === 'cockpit') {
       for (let i = 0; i < 3; i++) if (input.consume('sw' + i)) flipSwitch(i);
       if (input.click) {
-        ray.setFromCamera(input.click, camera);
-        const hit = ray.intersectObjects(skiff.group.userData.switches, false)[0];
-        if (hit) flipSwitch(hit.object.userData.sw);
+        // The switch nearest the pointer, within a thumb's width: the panels themselves are small.
+        let best = -1, near = 70;
+        skiff.group.userData.switches.forEach((m, i) => {
+          m.getWorldPosition(v1).project(camera);
+          const d = Math.hypot((v1.x - input.click.x) * innerWidth / 2, (v1.y - input.click.y) * innerHeight / 2);
+          if (d < near) { near = d; best = i; }
+        });
+        if (best >= 0) flipSwitch(best);
       }
     } else {
       if (input.consume('exit')) G.phase === 'drive' ? (G.cam === 'chase' && exitSkiff()) : boardSkiff();
@@ -280,7 +286,7 @@ function frame() {
     if (G.cam === 'cockpit' && skiff.pos.z < world.deck.minZ - 3) { G.cam = 'chase'; camPos.copy(camera.position); hud.say('launch'); hud.objective(tr('Flyg genom resonansportarna och nå graven', 'Thread the resonance gates and reach the trench')); }
     if (z < -185) hud.say('crystal');
     if (z < -270) hud.say('salt');
-    if (z < -540) { hud.say('descent'); hud.objective(tr('Sjunk ner. Var tyst.', 'Descend. Stay quiet.')); }
+    if (z < -540) { hud.say('descent'); if (!G.done) hud.objective(tr('Sjunk ner. Var tyst.', 'Descend. Stay quiet.')); }
     if (z < -790) hud.say('trench');
     if (z < STALL_Z - 6) { hud.say('stall'); if (!G.done) hud.objective(tr('Till fots: hitta ankarskärvan i den dränkta staden', 'On foot: find the Anchor Shard in the drowned city')); }
     if (G.phase === 'foot' && z < FISSURE_Z + 26) hud.say('fissure');
@@ -325,6 +331,14 @@ function frame() {
     else if (G.time < 60 && skiff.pos.z > -200) prompt = mobile ? tr('Drifta i kurvorna, flöde ger fart, ljudstöten krossar kristall', 'Drift through bends, Flow boosts, the sonic pulse breaks crystal') : tr('<b>WASD</b> flyg, <b>mellanslag</b> drifta, <b>skift</b> flöde, <b>Q</b> skanna, <b>klick</b> eller <b>X</b> ljudstöt, <b>E</b> kliv ut', '<b>WASD</b> fly, <b>space</b> drift, <b>shift</b> Flow boost, <b>Q</b> scan, <b>click</b> or <b>X</b> sonic pulse, <b>E</b> step out');
   } else if (G.phase === 'foot') {
     if (foot.pos.distanceTo(skiff.pos) < 7) prompt = mobile ? tr('Tryck på <b>Ombord</b> för att kliva in', 'Tap <b>Board</b> to get back in') : tr('Tryck <b>E</b> för att kliva ombord', 'Press <b>E</b> to board the skiff');
+  }
+  // Say what to do about glass in the way, and how far off the goal is.
+  if (G.phase === 'drive' && G.cam === 'chase' && world.crystals.some((c) => c.alive && skiff.pos.z - c.pos.z > 0 && skiff.pos.z - c.pos.z < 70 && Math.abs(skiff.pos.x - c.pos.x) < 14))
+    prompt = mobile ? tr('Tryck på <b>Ljudstöt</b> för att krossa glaset', 'Tap <b>Sonic</b> to break the glass') : tr('Tryck <b>X</b> eller klicka för att krossa glaset', 'Press <b>X</b> or click to break the glass');
+  if (G.phase === 'foot' && !world.relic.taken) {
+    const m = Math.round(Math.hypot(foot.pos.x - world.relic.pos.x, foot.pos.z - world.relic.pos.z));
+    hud.objective(tr(`Gå till ljuspelaren, ${m} meter`, `Walk to the pillar of light, ${m} metres`));
+    if (!prompt && !world.hiddens[0].revealed && foot.pos.z > FISSURE_Z - 8 && foot.pos.z < FISSURE_Z + 40) prompt = mobile ? tr('En klyfta ligger framför dig. Tryck på <b>Skanna</b> för att hitta vägen över', 'A fissure lies ahead. Tap <b>Scan</b> to find the way across') : tr('En klyfta ligger framför dig. Tryck <b>Q</b> för att hitta vägen över', 'A fissure lies ahead. Press <b>Q</b> to find the way across');
   }
   hud.prompt(prompt);
   const others = remotes.count;
