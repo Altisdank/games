@@ -263,12 +263,14 @@
       size: [2, 4.5],
     });
     Sound.land(state.score);
+    if (!calm) state.shake = Math.max(state.shake, 0.35);
   }
 
   function collect(mote) {
     mote.taken = true;
     state.frostY += CFG.motePushback;
     state.frostFlash = 1;
+    if (!calm) state.shake = Math.max(state.shake, 0.45);
     spray(mote.x, mote.y, 14, {
       colours: ['#ffc857', '#fff4d6'],
       speed: [50, 190],
@@ -509,6 +511,7 @@
   window.addEventListener('resize', fitToWindow);
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) setPaused(true);
+    Sound.sleep(document.hidden);
   });
 
   // ---------- start ----------

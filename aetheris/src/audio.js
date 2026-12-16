@@ -7,14 +7,19 @@ const CELLO = [[62, 4], [65, 2], [64, 2], [57, 4], [60, 2], [62, 2], [69, 4], [6
 const GATE_NOTES = [74, 77, 79, 81, 84, 86, 89, 91, 93];
 
 export class GameAudio {
-  constructor() { this.ctx = null; this.started = false; this.muted = false; }
+  constructor() {
+    this.ctx = null; this.started = false; this.muted = false;
+    try { this.muted = localStorage.getItem('aetheris-muted') === '1'; } catch (e) { /* storage blocked */ }
+    // A hidden tab goes quiet; the engine and drone would otherwise keep sounding.
+    document.addEventListener('visibilitychange', () => { if (this.ctx) document.hidden ? this.ctx.suspend() : this.ctx.resume(); });
+  }
 
   start() {
     if (this.started) { this.ctx.resume(); return; }
     const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
     const ctx = this.ctx = new AC(); this.started = true;
     const G = (v, dest) => { const g = ctx.createGain(); g.gain.value = v; g.connect(dest); return g; };
-    this.master = G(0.8, ctx.destination);
+    this.master = G(this.muted ? 0 : 0.8, ctx.destination);
     // Feedback delay as a cheap cavernous "reverb".
     const delay = ctx.createDelay(1); delay.delayTime.value = 0.37;
     const fb = G(0.42, delay); const dlp = ctx.createBiquadFilter(); dlp.type = 'lowpass'; dlp.frequency.value = 2200;
@@ -48,7 +53,7 @@ export class GameAudio {
     this.p = { speed: 0, flow: 0, boost: 0, abyss: 0, power: 0 };
   }
 
-  setMuted(m) { this.muted = m; if (this.master) this.master.gain.value = m ? 0 : 0.8; }
+  setMuted(m) { this.muted = m; try { localStorage.setItem('aetheris-muted', m ? '1' : '0'); } catch (e) { /* storage blocked */ } if (this.master) this.master.gain.value = m ? 0 : 0.8; }
 
   // ---- generic voices ------------------------------------------------
   tone(freq, t, dur, { type = 'sine', vol = 0.2, dest = this.sfx, attack = 0.01, slideTo = 0, lp = 0, vib = 0 } = {}) {

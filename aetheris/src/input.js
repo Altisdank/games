@@ -35,6 +35,7 @@ export function initInput(canvas) {
   });
   addEventListener('keyup', (e) => keys.delete(e.code));
   addEventListener('blur', () => keys.clear());
+  document.addEventListener('visibilitychange', () => keys.clear());
   addEventListener('mousemove', (e) => { if (document.pointerLockElement === canvas) input.addLook(e.movementX * 0.0023, e.movementY * 0.0023); });
   canvas.addEventListener('pointerdown', (e) => {
     if (e.pointerType === 'touch') return;   // touch is handled in touchControls.js

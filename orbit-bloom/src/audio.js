@@ -158,9 +158,16 @@ const Sound = (() => {
     return muted;
   }
 
+  // A hidden tab goes quiet; the pad would otherwise keep sounding.
+  function sleep(on) {
+    if (!ctx) return;
+    if (on) ctx.suspend();
+    else ctx.resume();
+  }
+
   function isMuted() {
     return muted;
   }
 
-  return { unlock, launch, land, settle, mote, lose, toggle, isMuted };
+  return { unlock, launch, land, settle, mote, lose, toggle, isMuted, sleep };
 })();
