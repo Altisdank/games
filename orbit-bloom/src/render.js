@@ -3,31 +3,38 @@
 // Draws one frame. It reads the game state and never changes it.
 // Needs world.js first (TAU, clamp, lerp).
 //
-// The look in one line: every run grows a living stem from the frozen ground,
-// through each world the seed brings into bloom, up towards the sun that the
-// sun motes come from. The sky warms as you climb, and the scenery behind the
-// worlds changes with the height: frozen roots, seed clocks, drifting petals,
-// the sun side with its floating seeds, gold noon with beams of light, and
-// above the sun a night of slow aurora.
+// The story in one line: the earth is dying beneath you, and the blooms are the
+// only living things left to jump between. Everything else is drained and grey:
+// the sky, the sleeping buds, the scenery, the cold rising from below. Only the
+// blooms, the stem the run grows through them and the sun motes are warm and in
+// colour. The last light of the earth glows at the bottom of the view at the
+// start and goes out as you climb; worlds you leave behind grey over as the
+// cold reaches them. The dead scenery changes with height: frozen roots, bare
+// seed clocks, withered petals, broken shards, a dying red sun, then the void.
 const Render = (() => {
   const TILE = 1600;
   const ASH = { light: '#cbc4d3', deep: '#4f485e' };
   const STEM = '#2c6a4c';
   const STEM_LIGHT = '#7fc489';
   const LEAF = '#4c9d63';
-  const GROUND = { x: CFG.viewWidth / 2, radius: 1300 };
   const stars = [];
   const pollen = [];
   const rgbCache = new Map();
 
   // Sky by height climbed (world units). Each stop is a band of scenery.
   const SKIES = [
-    { at: 0, top: [17, 11, 36], mid: [38, 25, 76], low: [68, 44, 104], haze: [183, 156, 255], warm: 0 },
-    { at: 2000, top: [9, 20, 46], mid: [22, 54, 84], low: [46, 96, 106], haze: [143, 227, 212], warm: 0.12 },
-    { at: 4600, top: [32, 14, 56], mid: [92, 36, 94], low: [172, 80, 108], haze: [255, 150, 172], warm: 0.45 },
-    { at: 7600, top: [40, 16, 44], mid: [124, 50, 68], low: [206, 120, 80], haze: [255, 204, 122], warm: 0.85 },
-    { at: 11000, top: [58, 26, 34], mid: [168, 92, 58], low: [226, 162, 96], haze: [255, 232, 160], warm: 1 },
-    { at: 15000, top: [6, 14, 30], mid: [16, 40, 64], low: [34, 66, 90], haze: [120, 255, 200], warm: 0.2 },
+    // Dusk over the dying earth.
+    { at: 0, top: [16, 12, 26], mid: [34, 26, 46], low: [54, 40, 54], haze: [130, 110, 140], warm: 0 },
+    // Falling ash.
+    { at: 2000, top: [12, 12, 18], mid: [26, 26, 34], low: [42, 40, 48], haze: [115, 115, 125], warm: 0 },
+    // Withered petals.
+    { at: 4600, top: [18, 12, 20], mid: [36, 26, 34], low: [54, 40, 44], haze: [130, 105, 105], warm: 0 },
+    // Cold stone.
+    { at: 7600, top: [8, 12, 20], mid: [18, 26, 38], low: [30, 40, 54], haze: [100, 120, 140], warm: 0 },
+    // Under a dying sun.
+    { at: 11000, top: [16, 8, 12], mid: [38, 18, 22], low: [58, 30, 30], haze: [150, 70, 60], warm: 0 },
+    // The void.
+    { at: 15000, top: [4, 4, 8], mid: [10, 10, 16], low: [20, 20, 28], haze: [80, 80, 100], warm: 0 },
   ];
   const BAND_EDGES = [2000, 4600, 7600, 11000, 15000];
   // Where the playfield column is on screen; scenery fades near its middle.
@@ -124,6 +131,11 @@ const Render = (() => {
     };
   }
 
+  // 1 at the start, falling to 0: how much light the earth below still gives.
+  function earthLife(height) {
+    return clamp(Math.exp(-Math.max(0, height - 700) / 2200), 0, 1);
+  }
+
   function bandOf(height) {
     let band = 0;
     while (band < BAND_EDGES.length && height > BAND_EDGES[band]) band++;
@@ -159,16 +171,35 @@ const Render = (() => {
     col.left = colLeft;
     col.width = colW;
 
-    // The sun side: a warm glow pressing down from above.
-    if (sky.warm > 0.2) {
-      const k = smooth((sky.warm - 0.2) / 0.6);
-      const r = Math.max(cw, ch) * 0.9;
-      const sun = ctx.createRadialGradient(cw * 0.62, -ch * 0.08, 0, cw * 0.62, -ch * 0.08, r);
-      sun.addColorStop(0, `rgba(255,226,150,${0.55 * k})`);
-      sun.addColorStop(0.35, `rgba(255,170,110,${0.2 * k})`);
-      sun.addColorStop(1, 'rgba(255,170,110,0)');
-      ctx.fillStyle = sun;
-      ctx.fillRect(0, 0, cw, ch);
+    // A dying sun: big, dim and red, seen only on the way past it.
+    const sunK = smooth((climbed - 9500) / 2500) * (1 - smooth((climbed - 15500) / 2500));
+    if (sunK > 0.01) {
+      const r = Math.min(cw, ch * 0.6) * 0.3;
+      const sx = col.left + col.width * 0.78;
+      const sy = ch * 0.22 + (climbed - 12500) * scale * 0.03;
+      const halo = ctx.createRadialGradient(sx, sy, r * 0.8, sx, sy, r * 2.4);
+      halo.addColorStop(0, `rgba(150,50,36,${0.22 * sunK})`);
+      halo.addColorStop(1, 'rgba(150,50,36,0)');
+      ctx.fillStyle = halo;
+      ctx.fillRect(sx - r * 2.4, sy - r * 2.4, r * 4.8, r * 4.8);
+      const disc = ctx.createRadialGradient(sx - r * 0.3, sy - r * 0.3, r * 0.1, sx, sy, r);
+      disc.addColorStop(0, `rgba(160,62,42,${0.75 * sunK})`);
+      disc.addColorStop(1, `rgba(84,26,24,${0.75 * sunK})`);
+      ctx.fillStyle = disc;
+      ctx.beginPath();
+      ctx.arc(sx, sy, r, 0, TAU);
+      ctx.fill();
+    }
+
+    // The last light of the earth below, going out as you climb.
+    const life = earthLife(climbed);
+    if (life > 0.01) {
+      const h = ch * 0.5;
+      const glow = ctx.createLinearGradient(0, ch, 0, ch - h);
+      glow.addColorStop(0, `rgba(170,96,64,${0.34 * life})`);
+      glow.addColorStop(1, 'rgba(170,96,64,0)');
+      ctx.fillStyle = glow;
+      ctx.fillRect(0, ch - h, cw, h);
     }
 
     // Soft colour clouds in the band's own tint.
@@ -177,7 +208,7 @@ const Render = (() => {
       const x = (0.18 + i * 0.34) * cw;
       const y = mod(260 + i * 560 + climbed * scale * 0.06, ch + r * 2) - r;
       const glow = ctx.createRadialGradient(x, y, 0, x, y, r);
-      glow.addColorStop(0, css(sky.haze, 0.15));
+      glow.addColorStop(0, css(sky.haze, 0.08));
       glow.addColorStop(1, css(sky.haze, 0));
       ctx.fillStyle = glow;
       ctx.fillRect(x - r, y - r, r * 2, r * 2);
@@ -191,8 +222,8 @@ const Render = (() => {
       const y = mod(star.y * stretch + climbed * scale * star.par, tile);
       if (y > ch + 4) continue;
       const twinkle = state.calm ? 0.7 : 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(state.time * star.rate + star.phase));
-      ctx.globalAlpha = twinkle * starLight;
-      ctx.fillStyle = star.warm ? '#ffe0aa' : '#e2dcff';
+      ctx.globalAlpha = twinkle * starLight * 0.6;
+      ctx.fillStyle = star.warm ? '#bdb6c2' : '#d2cfdb';
       ctx.beginPath();
       ctx.arc(star.x * cw, y, star.r, 0, TAU);
       ctx.fill();
@@ -258,57 +289,35 @@ const Render = (() => {
       if (band === 0) drawRoot(ctx, k, y, s, left, colLeft, colW, look);
       else if (band === 1) drawSeedClock(ctx, k, y, s, left, colLeft, colW, look, t);
       else if (band === 2) drawDriftPetal(ctx, k, y, s, left, colLeft, colW, look, t);
-      else if (band === 3) drawFloatingSeed(ctx, k, y, s, left, colLeft, colW, t);
-      else if (band === 4) drawSunBeam(ctx, k, y, s, left, colLeft, colW, t);
-      else drawAurora(ctx, k, y, s, left, colLeft, colW, t);
+      else if (band === 3 || band === 4) drawShard(ctx, k, y, s, left, colLeft, colW, look, t);
+      else if (hash(k, 13) < 0.3) drawShard(ctx, k, y, s, left, colLeft, colW, look, t);
       ctx.globalAlpha = 1;
     }
   }
 
-  // Gold noon: slanted beams of light falling past the worlds.
-  function drawSunBeam(ctx, k, y, s, left, colLeft, colW, t) {
-    const x = colLeft + (left ? -0.05 + hash(k, 71) * 0.25 : 0.8 + hash(k, 71) * 0.25) * colW;
-    const w = (30 + hash(k, 72) * 50) * s;
-    const len = (420 + hash(k, 73) * 200) * s;
-    const lean = (left ? 0.12 : -0.12) * len;
-    ctx.globalAlpha = sideFade(x) * (0.6 + 0.4 * Math.sin(t * 0.5 + k));
-    ctx.fillStyle = 'rgba(255,244,210,0.07)';
+  // Broken pieces of dead worlds tumbling slowly past.
+  function drawShard(ctx, k, y, s, left, colLeft, colW, look, t) {
+    const x = colLeft + (left ? -0.04 + hash(k, 71) * 0.26 : 0.78 + hash(k, 71) * 0.26) * colW;
+    const size = (16 + hash(k, 72) * 30) * s;
+    ctx.globalAlpha = sideFade(x);
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(hash(k, 73) * TAU + t * 0.03 * (left ? 1 : -1));
+    const n = 5 + Math.floor(hash(k, 74) * 3);
     ctx.beginPath();
-    ctx.moveTo(x - w / 2, y - len / 2);
-    ctx.lineTo(x + w / 2, y - len / 2);
-    ctx.lineTo(x + w / 2 + lean, y + len / 2);
-    ctx.lineTo(x - w / 2 + lean, y + len / 2);
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * TAU;
+      const reach = size * (0.55 + hash(k * 13 + i, 75) * 0.5);
+      if (i === 0) ctx.moveTo(Math.cos(a) * reach, Math.sin(a) * reach);
+      else ctx.lineTo(Math.cos(a) * reach, Math.sin(a) * reach);
+    }
     ctx.closePath();
+    ctx.fillStyle = css(mix(look.sky.mid, [70, 70, 80], 0.5), 0.75);
     ctx.fill();
-    // Motes of light caught in the beam.
-    ctx.fillStyle = 'rgba(255,250,226,0.5)';
-    for (let i = 0; i < 4; i++) {
-      const f = mod(hash(k * 7 + i, 74) + t * 0.03, 1);
-      ctx.beginPath();
-      ctx.arc(x + lean * f + (hash(k * 7 + i, 75) - 0.5) * w, y - len / 2 + len * f, 1.6 * s, 0, TAU);
-      ctx.fill();
-    }
-  }
-
-  // Above the sun: slow curtains of aurora at the sides.
-  function drawAurora(ctx, k, y, s, left, colLeft, colW, t) {
-    const x0 = left ? colLeft - 0.1 * colW : colLeft + 0.62 * colW;
-    const span = 0.48 * colW;
-    const tone = hash(k, 81) < 0.5 ? '120,255,190' : '170,140,255';
-    ctx.lineCap = 'round';
-    for (let pass = 0; pass < 2; pass++) {
-      ctx.strokeStyle = `rgba(${tone},${pass ? 0.22 : 0.08})`;
-      ctx.lineWidth = (pass ? 5 : 26) * s;
-      ctx.beginPath();
-      for (let i = 0; i <= 12; i++) {
-        const f = i / 12;
-        const px = x0 + span * f;
-        const py = y + Math.sin(f * 5 + k + t * 0.4) * 22 * s + (f - 0.5) * (left ? -60 : 60) * s;
-        if (i === 0) ctx.moveTo(px, py);
-        else ctx.lineTo(px, py);
-      }
-      ctx.stroke();
-    }
+    ctx.strokeStyle = css(mix(look.sky.haze, [200, 200, 210], 0.3), 0.3);
+    ctx.lineWidth = Math.max(1, 1.2 * s);
+    ctx.stroke();
+    ctx.restore();
   }
 
   // Frozen roots of the old plant reaching in from the edges.
@@ -360,18 +369,19 @@ const Render = (() => {
     }
   }
 
-  // Seed clocks: round heads of fluff, the shape a bloom leaves when it is done.
+  // Seed clocks stripped almost bare: most of the seeds blew away long ago.
   function drawSeedClock(ctx, k, y, s, left, colLeft, colW, look, t) {
     const x = colLeft + (left ? 0.02 + hash(k, 21) * 0.24 : 0.74 + hash(k, 21) * 0.24) * colW;
     const r = (26 + hash(k, 22) * 34) * s;
     ctx.globalAlpha = sideFade(x);
     const spin = t * 0.04 * (hash(k, 23) < 0.5 ? 1 : -1) + hash(k, 24) * TAU;
     const n = 18;
-    const ink = mix(look.sky.haze, [255, 250, 240], 0.5);
-    ctx.strokeStyle = css(ink, 0.2);
+    const ink = mix(look.sky.haze, [200, 198, 205], 0.4);
+    ctx.strokeStyle = css(ink, 0.22);
     ctx.lineWidth = Math.max(1, 0.9 * s);
     ctx.beginPath();
     for (let i = 0; i < n; i++) {
+      if (hash(k * 31 + i, 26) > 0.3) continue;
       const a = spin + (i / n) * TAU;
       const reach = r * (0.82 + hash(k * 31 + i, 25) * 0.25);
       ctx.moveTo(x + Math.cos(a) * r * 0.16, y + Math.sin(a) * r * 0.16);
@@ -380,6 +390,7 @@ const Render = (() => {
     ctx.stroke();
     ctx.fillStyle = css(ink, 0.32);
     for (let i = 0; i < n; i++) {
+      if (hash(k * 31 + i, 26) > 0.3) continue;
       const a = spin + (i / n) * TAU;
       const reach = r * (0.82 + hash(k * 31 + i, 25) * 0.25);
       ctx.beginPath();
@@ -399,16 +410,16 @@ const Render = (() => {
     ctx.stroke();
   }
 
-  // Petals as big as worlds, drifting past.
+  // Withered petals as big as worlds, dried brown and grey, drifting past.
   function drawDriftPetal(ctx, k, y, s, left, colLeft, colW, look, t) {
     const x = colLeft + (left ? -0.05 + hash(k, 31) * 0.3 : 0.75 + hash(k, 31) * 0.3) * colW;
     const size = (60 + hash(k, 32) * 70) * s;
     ctx.globalAlpha = sideFade(x);
-    const tint = mix(look.sky.haze, [255, 236, 240], 0.35);
+    const tint = mix(look.sky.haze, [120, 100, 92], 0.6);
     ctx.save();
     ctx.translate(x, y);
     ctx.rotate(hash(k, 33) * TAU + t * 0.05 * (left ? 1 : -1));
-    ctx.fillStyle = css(tint, 0.14);
+    ctx.fillStyle = css(tint, 0.2);
     ctx.beginPath();
     ctx.moveTo(0, -size);
     ctx.bezierCurveTo(size * 0.62, -size * 0.55, size * 0.5, size * 0.55, 0, size * 0.9);
@@ -423,43 +434,16 @@ const Render = (() => {
     ctx.restore();
   }
 
-  // On the sun side, seeds from finished blooms ride the warm air.
-  function drawFloatingSeed(ctx, k, y, s, left, colLeft, colW, t) {
-    const x = colLeft + (left ? 0.03 + hash(k, 41) * 0.26 : 0.71 + hash(k, 41) * 0.26) * colW
-      + Math.sin(t * 0.6 + k) * 8 * s;
-    const size = (14 + hash(k, 42) * 16) * s;
-    ctx.globalAlpha = sideFade(x);
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.rotate(Math.sin(t * 0.8 + k * 1.7) * 0.25);
-    ctx.strokeStyle = 'rgba(255,240,214,0.42)';
-    ctx.lineWidth = Math.max(1, 1 * s);
-    ctx.beginPath();
-    ctx.moveTo(0, size);
-    ctx.lineTo(0, 0);
-    for (let i = 0; i < 7; i++) {
-      const a = -Math.PI / 2 + (i - 3) * 0.32;
-      ctx.moveTo(0, 0);
-      ctx.lineTo(Math.cos(a) * size, Math.sin(a) * size);
-    }
-    ctx.stroke();
-    ctx.fillStyle = 'rgba(120,60,50,0.6)';
-    ctx.beginPath();
-    ctx.ellipse(0, size, 2.2 * s, 3.6 * s, 0, 0, TAU);
-    ctx.fill();
-    ctx.restore();
-  }
-
-  // Fine pollen close to the camera, rising slowly.
+  // Fine ash close to the camera, falling slowly towards the dying earth.
   function drawPollen(ctx, view, state, look) {
     const { cw, ch } = view;
     const t = state.calm ? 0 : state.time;
-    const tone = mix(look.sky.haze, [255, 246, 220], 0.55);
+    const tone = mix(look.sky.haze, [160, 156, 160], 0.6);
     ctx.fillStyle = css(tone, 1);
     for (const p of pollen) {
-      const y = mod(p.y * (ch + 40) + look.height * view.scale * 0.55 - t * p.rise * view.scale, ch + 40) - 20;
+      const y = mod(p.y * (ch + 40) + look.height * view.scale * 0.55 + t * p.rise * 0.7 * view.scale, ch + 40) - 20;
       const x = p.x * cw + Math.sin(t * 0.7 + p.sway) * 6;
-      ctx.globalAlpha = 0.18 + 0.25 * look.sky.warm + 0.15 * Math.sin(p.sway + t);
+      ctx.globalAlpha = 0.2 + 0.1 * Math.sin(p.sway + t);
       ctx.beginPath();
       ctx.arc(x, y, p.r * Math.max(1, view.scale), 0, TAU);
       ctx.fill();
@@ -468,57 +452,6 @@ const Render = (() => {
   }
 
   // ---------- the ground and the stem (world space) ----------
-
-  // The frozen world the seed started from, far below the first worlds.
-  // The horizon sits high enough above the bottom of the start view that the
-  // start prompt stays on plain ground, clear of the horizon line and stalks.
-  function groundTop(view) {
-    return clamp(view.height * (1 - CFG.anchor) - 105, 110, 175);
-  }
-
-  function drawGround(ctx, state, view) {
-    const bottom = state.camY + view.height;
-    const top = groundTop(view);
-    if (bottom < top - 10) return;
-    const { x, radius } = GROUND;
-    const cy = top + radius;
-    const fill = ctx.createLinearGradient(0, top, 0, top + 260);
-    fill.addColorStop(0, '#5a5170');
-    fill.addColorStop(0.12, '#3a3150');
-    fill.addColorStop(1, '#1a1330');
-    ctx.fillStyle = fill;
-    ctx.beginPath();
-    ctx.arc(x, cy, radius, 0, TAU);
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(220,236,255,0.5)';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.arc(x, cy, radius - 1, Math.PI * 1.32, Math.PI * 1.68);
-    ctx.stroke();
-
-    // Dead stalks standing in the frost.
-    ctx.strokeStyle = '#2a2240';
-    ctx.lineCap = 'round';
-    for (let i = 0; i < 16; i++) {
-      const gx = -120 + i * 47 + hash(i, 51) * 20;
-      if (Math.abs(gx - x) < 92) continue;   // keep clear of the home world's ring
-      const a = (gx - x) / radius;
-      const baseX = x + Math.sin(a) * radius;
-      const baseY = cy - Math.cos(a) * radius + 2;
-      const h = 18 + hash(i, 52) * 34;
-      const lean = (hash(i, 53) - 0.5) * 18;
-      ctx.lineWidth = 2.4;
-      ctx.beginPath();
-      ctx.moveTo(baseX, baseY);
-      ctx.quadraticCurveTo(baseX + lean * 0.3, baseY - h * 0.6, baseX + lean, baseY - h);
-      ctx.stroke();
-      // A drooping, frozen head.
-      ctx.fillStyle = 'rgba(200,222,245,0.55)';
-      ctx.beginPath();
-      ctx.ellipse(baseX + lean + 2, baseY - h + 3, 3.4, 2.2, 0.7, 0, TAU);
-      ctx.fill();
-    }
-  }
 
   function stemPoint(a, b, c, t, out) {
     const u = 1 - t;
@@ -547,9 +480,6 @@ const Render = (() => {
   function drawStem(ctx, state, view) {
     const worlds = state.worlds;
     let prev = null;
-    if (worlds.length && worlds[0].index === 0) {
-      prev = { x: worlds[0].x + 6, y: groundTop(view) + 6, index: -1 };
-    }
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
     for (const world of worlds) {
@@ -562,7 +492,7 @@ const Render = (() => {
   function drawStemPiece(ctx, a, b, state) {
     // The stem reaches the new world within a fifth of a second, so it is never
     // seen hanging in mid-air.
-    const grow = a.index < 0 ? 1 : easeOutCubic(clamp(b.bloom * 2.5, 0, 1));
+    const grow = easeOutCubic(clamp(b.bloom * 2.5, 0, 1));
     if (grow <= 0) return;
     const dx = b.x - a.x;
     const dy = b.y - a.y;
@@ -665,15 +595,18 @@ const Render = (() => {
   function drawWorld(ctx, world, state, hint, look) {
     const { x, y, radius: r, palette } = world;
     const bloom = easeOutCubic(world.bloom);
+    // A bloom the cold is reaching greys over and dies, like the earth below.
+    const wither = world.bloomed ? clamp(1 - (state.frostY - y - 60) / 260, 0, 1) : 0;
 
-    if (bloom > 0) {
+    // Blooms are the only warm light left, so they glow well past their rim.
+    if (bloom > 0 && !world.earth && wither < 1) {
       const rgb = rgbOf(palette.light);
-      const halo = ctx.createRadialGradient(x, y, r * 0.8, x, y, r * 2.3);
-      halo.addColorStop(0, `rgba(${rgb},${0.34 * bloom})`);
+      const halo = ctx.createRadialGradient(x, y, r * 0.8, x, y, r * 2.8);
+      halo.addColorStop(0, `rgba(${rgb},${0.5 * bloom * (1 - wither)})`);
       halo.addColorStop(1, `rgba(${rgb},0)`);
       ctx.fillStyle = halo;
       ctx.beginPath();
-      ctx.arc(x, y, r * 2.3, 0, TAU);
+      ctx.arc(x, y, r * 2.8, 0, TAU);
       ctx.fill();
     }
 
@@ -696,6 +629,11 @@ const Render = (() => {
     ctx.arc(x, y, world.orbitR, 0, TAU);
     ctx.stroke();
     ctx.restore();
+
+    if (world.earth) {
+      drawEarth(ctx, world, state, look);
+      return;
+    }
 
     ctx.save();
     ctx.beginPath();
@@ -747,6 +685,11 @@ const Render = (() => {
     ctx.fillStyle = shade;
     ctx.fillRect(x - r, y - r, r * 2, r * 2);
 
+    if (wither > 0) {
+      ctx.fillStyle = `rgba(52,52,60,${0.7 * wither})`;
+      ctx.fillRect(x - r, y - r, r * 2, r * 2);
+    }
+
     // A flash of light as the bloom takes hold.
     if (world.bloomed && world.bloom < 0.6) {
       ctx.fillStyle = `rgba(255,252,236,${(1 - world.bloom / 0.6) * 0.6})`;
@@ -778,8 +721,13 @@ const Render = (() => {
       ctx.quadraticCurveTo(x - r * 0.05, y - r * 1.12, x + r * 0.06, y - r * 1.3);
       ctx.quadraticCurveTo(x + r * 0.12, y - r * 1.08, x + r * 0.3, y - r * 0.93);
       ctx.fill();
-      // Green sepals cupping the bud from below, so it reads as a plant.
-      ctx.fillStyle = '#3f7d55';
+      // One spark of colour at the tip: the life still asleep inside.
+      ctx.fillStyle = tint.spark;
+      ctx.beginPath();
+      ctx.arc(x + r * 0.06, y - r * 1.22, 2.4, 0, TAU);
+      ctx.fill();
+      // Dry sepals cupping the bud from below, so it reads as a plant.
+      ctx.fillStyle = '#4b5249';
       ctx.strokeStyle = 'rgba(16,40,26,0.6)';
       ctx.lineWidth = 1;
       for (const side of [-1, 0, 1]) {
@@ -796,7 +744,106 @@ const Render = (() => {
       ctx.globalAlpha = 1;
     }
 
-    drawFlora(ctx, world, state);
+    if (wither < 0.95) {
+      ctx.globalAlpha = 1 - wither * 0.85;
+      drawFlora(ctx, world, state);
+      ctx.globalAlpha = 1;
+    }
+  }
+
+  // Real continents, simplified, on a map two units wide that turns slowly.
+  const LANDS = [
+    { c: '#6f7a52', p: [[0.10, -0.62], [0.38, -0.70], [0.48, -0.50], [0.36, -0.30], [0.30, -0.12], [0.22, -0.18], [0.12, -0.35], [0.04, -0.50]] },
+    { c: '#4f8a4a', p: [[0.30, -0.05], [0.44, 0.02], [0.46, 0.22], [0.38, 0.45], [0.32, 0.62], [0.28, 0.40], [0.26, 0.15]] },
+    { c: '#7a7468', p: [[0.86, -0.62], [1.02, -0.66], [1.08, -0.50], [0.98, -0.40], [0.88, -0.42]] },
+    { c: '#8c7a52', p: [[0.84, -0.32], [1.04, -0.34], [1.12, -0.16], [1.06, 0.10], [1.00, 0.40], [0.94, 0.42], [0.90, 0.10], [0.80, -0.08]] },
+    { c: '#76705f', p: [[1.10, -0.66], [1.50, -0.70], [1.62, -0.46], [1.50, -0.24], [1.36, -0.20], [1.22, -0.30], [1.12, -0.44]] },
+    { c: '#8f6e48', p: [[1.52, 0.20], [1.70, 0.18], [1.74, 0.34], [1.60, 0.40], [1.50, 0.32]] },
+  ];
+
+  // The earth: blue sea, brown and grey land with the last green, thin cloud,
+  // all of it fading. The longer the climb, the darker it gets.
+  function drawEarth(ctx, world, state, look) {
+    const { x, y, radius: r } = world;
+    const life = 0.35 + 0.65 * earthLife(look.height);
+    const turn = state.calm ? 0.6 : state.time * 0.025;
+
+    const air = ctx.createRadialGradient(x, y, r * 0.9, x, y, r * 1.8);
+    air.addColorStop(0, `rgba(120,170,220,${0.28 * life})`);
+    air.addColorStop(1, 'rgba(120,170,220,0)');
+    ctx.fillStyle = air;
+    ctx.beginPath();
+    ctx.arc(x, y, r * 1.8, 0, TAU);
+    ctx.fill();
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, TAU);
+    ctx.clip();
+    ctx.fillStyle = litGradient(ctx, world, '#4f7fa8', '#112a44');
+    ctx.fillRect(x - r, y - r, r * 2, r * 2);
+
+    // Land, wrapped round the ball: x on the flat map becomes a point on the sphere.
+    const toX = (u) => {
+      const v = mod(u - turn, 2) - 1;
+      return x + Math.sin(clamp(v, -1, 1) * Math.PI / 2) * r;
+    };
+    for (const land of LANDS) {
+      ctx.fillStyle = land.c;
+      for (const shift of [0, 2]) {
+        const first = mod(land.p[0][0] + shift - turn, 2) - 1;
+        if (first < -1.05 || first > 1.05) continue;
+        ctx.beginPath();
+        for (let i = 0; i < land.p.length; i++) {
+          const px = toX(land.p[i][0] + shift);
+          const py = y + land.p[i][1] * r;
+          if (i === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+        ctx.fill();
+      }
+    }
+    // Ice caps and a few clouds.
+    ctx.fillStyle = 'rgba(232,236,240,0.75)';
+    ctx.beginPath();
+    ctx.ellipse(x, y - r * 0.98, r * 0.7, r * 0.2, 0, 0, TAU);
+    ctx.ellipse(x, y + r * 0.98, r * 0.6, r * 0.16, 0, 0, TAU);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(236,238,242,0.35)';
+    for (let i = 0; i < 4; i++) {
+      const cx = toX(i * 0.5 + 0.2 + turn * 0.6);
+      ctx.beginPath();
+      ctx.ellipse(cx, y + (i - 1.5) * r * 0.38, r * 0.34, r * 0.07, -0.15, 0, TAU);
+      ctx.fill();
+    }
+    // Dying: ash dimming it all, more the higher you are.
+    ctx.fillStyle = `rgba(40,38,44,${0.15 + (1 - life) * 0.6})`;
+    ctx.fillRect(x - r, y - r, r * 2, r * 2);
+    const shade = ctx.createRadialGradient(x - r * 0.38, y - r * 0.42, r * 0.45, x - r * 0.1, y - r * 0.1, r * 1.3);
+    shade.addColorStop(0, 'rgba(10,8,20,0)');
+    shade.addColorStop(1, 'rgba(10,8,20,0.7)');
+    ctx.fillStyle = shade;
+    ctx.fillRect(x - r, y - r, r * 2, r * 2);
+    ctx.restore();
+
+    ctx.strokeStyle = `rgba(150,196,236,${0.6 * life})`;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(x, y, r + 1, Math.PI * 0.95, Math.PI * 1.75);
+    ctx.stroke();
+  }
+
+  // The dark gathering below as the earth goes out: stronger the higher you climb.
+  function drawDeathBelow(ctx, view, look) {
+    const dark = 1 - earthLife(look.height);
+    if (dark < 0.02) return;
+    const h = view.ch * 0.3;
+    const veil = ctx.createLinearGradient(0, view.ch, 0, view.ch - h);
+    veil.addColorStop(0, `rgba(4,4,8,${0.45 * dark})`);
+    veil.addColorStop(1, 'rgba(4,4,8,0)');
+    ctx.fillStyle = veil;
+    ctx.fillRect(0, view.ch - h, view.cw, h);
   }
 
   const budCache = new Map();
@@ -805,8 +852,9 @@ const Render = (() => {
     if (!tint) {
       const hex = (h) => { const n = parseInt(h.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; };
       tint = {
-        light: css(mix(hex(ASH.light), hex(palette.light), 0.42), 1),
-        deep: css(mix(hex(ASH.deep), hex(palette.deep), 0.55), 1),
+        light: css(mix(hex(ASH.light), hex(palette.light), 0.14), 0.95),
+        deep: css(mix(hex(ASH.deep), hex(palette.deep), 0.2), 1),
+        spark: palette.light,
         fold: css(mix(hex(ASH.deep), hex(palette.deep), 0.3), 0.7),
       };
       budCache.set(palette.name, tint);
@@ -1161,8 +1209,8 @@ const Render = (() => {
 
     // Cold light creeping ahead of the edge.
     const chill = ctx.createLinearGradient(0, top - 90, 0, top);
-    chill.addColorStop(0, 'rgba(205,238,255,0)');
-    chill.addColorStop(1, `rgba(205,238,255,${0.26 + state.frostFlash * 0.2})`);
+    chill.addColorStop(0, 'rgba(150,160,176,0)');
+    chill.addColorStop(1, `rgba(150,160,176,${0.26 + state.frostFlash * 0.25})`);
     ctx.fillStyle = chill;
     ctx.fillRect(left, top - 90, right - left, 102);
 
@@ -1172,14 +1220,14 @@ const Render = (() => {
     ctx.lineTo(left, bottom);
     ctx.closePath();
     const ice = ctx.createLinearGradient(0, top - 10, 0, top + 260);
-    ice.addColorStop(0, 'rgba(226,246,255,0.93)');
-    ice.addColorStop(0.25, 'rgba(160,205,240,0.9)');
-    ice.addColorStop(1, 'rgba(84,110,184,0.95)');
+    ice.addColorStop(0, 'rgba(190,198,210,0.95)');
+    ice.addColorStop(0.2, 'rgba(92,100,116,0.95)');
+    ice.addColorStop(1, 'rgba(22,22,30,0.98)');
     ctx.fillStyle = ice;
     ctx.fill();
 
     // Ice crystals standing up along the edge, fixed to the frost so they read as one sheet.
-    ctx.fillStyle = 'rgba(240,250,255,0.9)';
+    ctx.fillStyle = 'rgba(206,212,222,0.9)';
     ctx.beginPath();
     const first = Math.floor(left / 23);
     for (let i = first; i * 23 < right; i++) {
@@ -1200,7 +1248,7 @@ const Render = (() => {
     ctx.stroke();
 
     // Fern lines of frost growing inside the sheet.
-    ctx.strokeStyle = 'rgba(255,255,255,0.3)';
+    ctx.strokeStyle = 'rgba(200,206,216,0.22)';
     ctx.lineWidth = 1.1;
     ctx.beginPath();
     for (let i = first; i * 23 < right; i += 3) {
@@ -1249,13 +1297,14 @@ const Render = (() => {
     const pulse = state.calm || near < 0.75 ? 1 : 0.85 + 0.15 * Math.sin(state.time * 7);
     const h = (40 + 150 * near) * scale;
     const cold = ctx.createLinearGradient(0, ch, 0, ch - h);
-    cold.addColorStop(0, `rgba(196,232,255,${0.5 * near * pulse})`);
-    cold.addColorStop(1, 'rgba(196,232,255,0)');
+    cold.addColorStop(0, `rgba(10,10,16,${0.6 * near * pulse})`);
+    cold.addColorStop(0.5, `rgba(120,128,142,${0.18 * near * pulse})`);
+    cold.addColorStop(1, 'rgba(120,128,142,0)');
     ctx.fillStyle = cold;
     ctx.fillRect(0, ch - h, cw, h);
 
     // Rime crystals climbing up from the bottom edge.
-    ctx.fillStyle = `rgba(236,248,255,${0.85 * near})`;
+    ctx.fillStyle = `rgba(196,204,216,${0.85 * near})`;
     ctx.beginPath();
     const step = 18 * scale;
     for (let i = 0; i * step < cw + step; i++) {
@@ -1267,6 +1316,21 @@ const Render = (() => {
       ctx.lineTo(cx + 3 * scale, ch);
     }
     ctx.fill();
+  }
+
+  // Before the first jump, the first bud is marked so it is clear where to go.
+  function drawFirstTarget(ctx, state) {
+    if (state.hops > 0 || state.mode === 'dead') return;
+    const first = state.worlds.find((w) => w.index === 1);
+    if (!first) return;
+    const beat = state.calm ? 0.6 : 0.5 + 0.5 * Math.sin(state.time * 4);
+    ctx.save();
+    ctx.lineWidth = 3 + beat * 2;
+    ctx.strokeStyle = `rgba(255,236,170,${0.35 + beat * 0.45})`;
+    ctx.beginPath();
+    ctx.arc(first.x, first.y, first.orbitR + 4 + beat * 6, 0, TAU);
+    ctx.stroke();
+    ctx.restore();
   }
 
   // Every 25 worlds: a glow from the new bloom that washes over the view.
@@ -1350,7 +1414,6 @@ const Render = (() => {
     // After that it stays at half strength for the whole run.
     const coaching = state.mode === 'playing' ? Math.max(0.5, clamp(1 - (state.score - 4) / 4, 0, 1)) : 0;
 
-    drawGround(ctx, state, view);
     drawStem(ctx, state, view);
     for (const world of state.worlds) {
       if (world.y < top || world.y > bottom) continue;
@@ -1361,6 +1424,7 @@ const Render = (() => {
       if (mote.taken || mote.y < top || mote.y > bottom) continue;
       drawMote(ctx, mote, state);
     }
+    drawFirstTarget(ctx, state);
     drawMilestone(ctx, state);
     drawRings(ctx, state.rings);
     drawGuide(ctx, state);
@@ -1369,6 +1433,7 @@ const Render = (() => {
     drawFrost(ctx, view, state);
 
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    drawDeathBelow(ctx, view, look);
     drawFrostNear(ctx, view, state);
     drawCurtains(ctx, view);
     drawTopShade(ctx, view, look);

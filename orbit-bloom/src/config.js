@@ -13,7 +13,16 @@ const CFG = {
   flightSpeed: 440,      // units per second after letting go
   orbitSpeedStart: 2.5,  // radians per second on the first worlds
   orbitSpeedEnd: 4.6,    // radians per second the game creeps towards
-  rampWorlds: 35,        // how gently it gets harder: about half way by world 25
+  rampWorlds: 35,        // world size and how often worlds drift: about half way by world 25
+  // Harder the longer you play, in two steps. First the gaps widen (over the
+  // first ~15 worlds); then, once the player is comfortable, the pace picks up:
+  // orbit speed and the rising frost start to climb after world paceFrom.
+  gapStart: 175,
+  gapEnd: 215,
+  gapWorlds: 12,
+  paceFrom: 15,
+  paceWorlds: 30,
+  earthRadius: 52,       // the starting world is the dying earth, a little larger
   ringGap: 30,           // orbit ring distance from a world's surface
   captureSlack: 8,       // a ring catches the seed a little outside its drawn line
 

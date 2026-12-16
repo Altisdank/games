@@ -30,6 +30,15 @@ function difficulty(index) {
   return 1 - Math.exp(-Math.max(0, index) / CFG.rampWorlds);
 }
 
+// The two steps of the climb: wider gaps first, then a faster pace.
+function gapLevel(index) {
+  return 1 - Math.exp(-Math.max(0, index) / CFG.gapWorlds);
+}
+
+function paceLevel(index) {
+  return 1 - Math.exp(-Math.max(0, index - CFG.paceFrom) / CFG.paceWorlds);
+}
+
 function pickPalette(previous) {
   let palette = previous;
   while (palette === previous) {
@@ -70,7 +79,9 @@ function makeWorld(index, x, y, radius, previousPalette) {
 }
 
 function createHomeWorld() {
-  const home = makeWorld(0, CFG.viewWidth / 2, 0, 40, null);
+  // The run starts on the earth, dying, and the seed leaps off it.
+  const home = makeWorld(0, CFG.viewWidth / 2, 0, CFG.earthRadius, null);
+  home.earth = true;
   home.bloomed = true;
   home.bloom = 1;
   home.bloomAngle = -Math.PI / 2;
@@ -96,7 +107,7 @@ function createNextWorld(previous) {
     gap = 190;
     radius = 44;
   } else {
-    gap = lerp(175, 205, level) + rand(-10, 18);
+    gap = lerp(CFG.gapStart, CFG.gapEnd, gapLevel(index)) + rand(-10, 18);
     x = previous.baseX;
     for (let tries = 0; tries < 12; tries++) {
       x = rand(margin, CFG.viewWidth - margin);

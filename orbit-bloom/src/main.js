@@ -141,7 +141,7 @@
   // ---------- the seed ----------
 
   function orbitSpeed() {
-    return lerp(CFG.orbitSpeedStart, CFG.orbitSpeedEnd, difficulty(state.score));
+    return lerp(CFG.orbitSpeedStart, CFG.orbitSpeedEnd, paceLevel(state.score));
   }
 
   function placeOnOrbit() {
@@ -170,11 +170,15 @@
       if (world === ship.world || world.y + world.orbitR < ceiling) continue;
       // A drifting world will have moved by the time the seed gets there,
       // so judge the aim against where it will be, not where it is now.
+      const reach = world.orbitR + CFG.captureSlack;
       let wx = world.x;
       if (world.swayAmp) {
-        for (let i = 0; i < 2; i++) {
-          const ahead = Math.max(0, ((wx - ship.x) * tx + (world.y - ship.y) * ty - world.orbitR * 0.7) / CFG.flightSpeed);
-          wx = swayX(world, state.time + ahead);
+        for (let i = 0; i < 4; i++) {
+          const ex = wx - ship.x;
+          const ey = world.y - ship.y;
+          const side = ex * ty - ey * tx;
+          const entry = ex * tx + ey * ty - Math.sqrt(Math.max(0, reach * reach - side * side));
+          wx = swayX(world, state.time + Math.max(0, entry) / CFG.flightSpeed);
         }
       }
       const dx = wx - ship.x;
@@ -182,7 +186,13 @@
       const along = dx * tx + dy * ty;
       if (along <= 0 || along >= nearest) continue;
       const miss = Math.abs(dx * ty - dy * tx);
-      if (miss <= world.orbitR + CFG.captureSlack) {
+      // Where the seed would first touch the ring must still be on screen,
+      // or it would be lost off the top before it gets there.
+      const entryY = ship.y + ty * (along - Math.sqrt(Math.max(0, reach * reach - miss * miss)));
+      if (entryY < ceiling + 40) continue;
+      // The guide promises a catch only with a little room to spare, so a
+      // jump it lights up is never lost to rounding on a grazing path.
+      if (miss <= reach - 3) {
         target = world;
         nearest = along;
         targetX = wx;
@@ -231,12 +241,23 @@
       if (gone > ship.ignore.orbitR + 14) ship.ignore = null;
     }
 
+    // Check the whole step, not only where the seed ends up: a path that only
+    // grazes a ring could otherwise slip between two frames, even though the
+    // aim guide said it would be caught.
+    const stepX = ship.vx * dt;
+    const stepY = ship.vy * dt;
+    const stepLen2 = stepX * stepX + stepY * stepY || 1;
     for (const world of state.worlds) {
       if (world === ship.ignore) continue;
-      const dx = ship.x - world.x;
-      const dy = ship.y - world.y;
+      const along = clamp(((world.x - (ship.x - stepX)) * stepX + (world.y - (ship.y - stepY)) * stepY) / stepLen2, 0, 1);
+      const px = ship.x - stepX + stepX * along;
+      const py = ship.y - stepY + stepY * along;
+      const dx = px - world.x;
+      const dy = py - world.y;
       const dist = Math.hypot(dx, dy);
       if (dist <= world.orbitR + CFG.captureSlack) {
+        ship.x = px;
+        ship.y = py;
         capture(world, dx, dy, dist);
         return;
       }
@@ -354,7 +375,7 @@
     }
     if (!calm) state.shake = 1;
     spray(ship.x, ship.y, 26, {
-      colours: cause === 'frost' ? ['#cdeeff', '#ffffff', '#9fc6ee'] : ['#fff4d6', '#ffc857'],
+      colours: cause === 'frost' ? ['#c4cad4', '#8a909c', '#e4e6ea'] : ['#fff4d6', '#ffc857'],
       speed: [80, 260],
       life: [0.5, 1.2],
       size: [2, 4.5],
@@ -373,7 +394,7 @@
   function advanceFrost(dt) {
     // The frost waits until the first hop, so nobody is rushed on the home world.
     if (state.hops > 0) {
-      state.frostY -= lerp(CFG.frostSpeedStart, CFG.frostSpeedEnd, difficulty(state.score)) * dt;
+      state.frostY -= lerp(CFG.frostSpeedStart, CFG.frostSpeedEnd, paceLevel(state.score)) * dt;
     }
     state.frostY = Math.min(state.frostY, state.camY + view.height + CFG.frostMaxLag);
     if (state.ship.alive && state.ship.y + CFG.shipRadius > state.frostY) die('frost');

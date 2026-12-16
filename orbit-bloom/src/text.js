@@ -8,9 +8,9 @@ const TEXT = (() => {
 
   const en = {
     lang: 'en',
-    tagline: 'Hop from world to world and bring each one into bloom. Stay ahead of the frost.',
+    tagline: 'The earth is dying. Leap off it into the last blooms, and stay ahead of the frost.',
     start: touch ? 'Tap to start' : 'Click or press Space to start',
-    hint: touch ? 'Tap to let go' : 'Click or press Space to let go',
+    hint: touch ? 'Tap to leap to the first bloom' : 'Click or press Space to leap to the first bloom',
     lost: 'Lost in space',
     frozen: 'Caught by the frost',
     worlds: (n) => (n === 1 ? '1 world in bloom' : `${n} worlds in bloom`),
@@ -26,9 +26,9 @@ const TEXT = (() => {
 
   const sv = {
     lang: 'sv',
-    tagline: 'Hoppa från värld till värld och få var och en att blomma. Håll dig före frosten.',
+    tagline: 'Jorden dör. Hoppa från den till de sista blommorna och håll dig före frosten.',
     start: touch ? 'Tryck för att börja' : 'Klicka eller tryck på mellanslag för att börja',
-    hint: touch ? 'Tryck för att släppa taget' : 'Klicka eller tryck på mellanslag för att släppa taget',
+    hint: touch ? 'Tryck för att hoppa till första blomman' : 'Klicka eller tryck på mellanslag för att hoppa till första blomman',
     lost: 'Vilse i rymden',
     frozen: 'Frosten hann ikapp',
     worlds: (n) => (n === 1 ? '1 värld i blom' : `${n} världar i blom`),

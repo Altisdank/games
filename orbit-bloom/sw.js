@@ -2,7 +2,7 @@
 
 // Service worker: keeps a copy of the game so it still starts without a connection.
 // It always tries the network first, so a new version is never held back by an old copy.
-const CACHE = 'orbit-bloom-v4';
+const CACHE = 'orbit-bloom-v5';
 const FILES = [
   './',
   'index.html',
