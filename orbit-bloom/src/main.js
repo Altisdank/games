@@ -163,6 +163,7 @@
     const tx = -Math.sin(ship.angle) * ship.dir;
     const ty = Math.cos(ship.angle) * ship.dir;
     const ceiling = state.camY - CFG.topMargin;
+    const floor = state.camY + view.height + CFG.bottomMargin;
     let target = null;
     let nearest = Infinity;
     let targetX = 0;
@@ -190,6 +191,10 @@
       // or it would be lost off the top before it gets there.
       const entryY = ship.y + ty * (along - Math.sqrt(Math.max(0, reach * reach - miss * miss)));
       if (entryY < ceiling + 40) continue;
+      // The same for the bottom and the sides: a jump down to a world whose ring
+      // starts below the view would be lost before it gets there.
+      const entryX = ship.x + tx * (along - Math.sqrt(Math.max(0, reach * reach - miss * miss)));
+      if (entryY > floor - 40 || entryX < -CFG.edgeMargin + 20 || entryX > CFG.viewWidth + CFG.edgeMargin - 20) continue;
       // The guide promises a catch only with a little room to spare, so a
       // jump it lights up is never lost to rounding on a grazing path.
       if (miss <= reach - 3) {
@@ -236,9 +241,15 @@
     ship.x += ship.vx * dt;
     ship.y += ship.vy * dt;
 
+    // The world just left stays ignored until the start of this step is already
+    // out of its catch range. The seed flies straight and only gets farther from
+    // it, so the whole-step check below can never catch it again, at any frame
+    // rate (a long 30 fps step used to look back into the ring it just left).
     if (ship.ignore) {
-      const gone = Math.hypot(ship.x - ship.ignore.x, ship.y - ship.ignore.y);
-      if (gone > ship.ignore.orbitR + 14) ship.ignore = null;
+      const fromX = ship.x - ship.vx * dt;
+      const fromY = ship.y - ship.vy * dt;
+      const gone = Math.hypot(fromX - ship.ignore.x, fromY - ship.ignore.y);
+      if (gone > ship.ignore.orbitR + CFG.captureSlack + 14) ship.ignore = null;
     }
 
     // Check the whole step, not only where the seed ends up: a path that only
