@@ -80,6 +80,7 @@ const G = { phase: 'lobby', cam: 'cockpit', mode: 'solo', time: 0, gates: 0, bea
 const camPos = new THREE.Vector3(), v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), v3 = new THREE.Vector3();
 const ray = new THREE.Raycaster();
 let shake = 0, netT = 0, lastHit = 0;
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 // ------------------------------------------------------------------ lobby
 const lobby = $('lobby'), lobbyMsg = $('lobby-msg');
@@ -91,6 +92,7 @@ for (const b of document.querySelectorAll('.mode')) b.addEventListener('click', 
 if (params.get('room')) $('code').value = cleanCode(params.get('room'));
 applyLang();
 const muteLabel = () => { $('mute').textContent = audio.muted ? tr('Ljud av', 'Sound off') : tr('Ljud på', 'Sound on'); $('room').title = tr('Kopiera inbjudan', 'Copy invite link'); };
+muteLabel();
 $('langbtn').onclick = () => { setLang(getLang() === 'sv' ? 'en' : 'sv'); muteLabel(); };
 
 function begin() {
@@ -307,7 +309,7 @@ function frame() {
     camPos.y = Math.max(camPos.y, world.terrainHeight(camPos.x, camPos.z) + 1.2);
     camera.position.copy(camPos);
     shake = Math.max(0, shake - dt * 2.5);
-    const sk = shake * 0.35 + skiff.boostT * 0.04;
+    const sk = calm ? 0 : shake * 0.35 + skiff.boostT * 0.04;
     camera.position.x += (Math.random() - 0.5) * sk; camera.position.y += (Math.random() - 0.5) * sk;
     camera.lookAt(v2.copy(skiff.pos).addScaledVector(f, 9).setY(skiff.pos.y + 1.1));
     camera.fov = damp(camera.fov, 62 + skiff.speed * 0.24 + skiff.boostT * 10, 4, dt); camera.updateProjectionMatrix();
