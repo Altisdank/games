@@ -46,6 +46,8 @@
     worlds: [],
     motes: [],
     particles: [],
+    rings: [],           // light rings that spread out on landing, launch and pickup
+    calm,                // reduced motion: the renderer keeps the scenery still
     ship: null,
     anchor: null,        // the world the camera rests on
     aim: null,           // where the seed would fly if released now
@@ -84,6 +86,7 @@
     state.worlds = [home];
     state.motes = [];
     state.particles = [];
+    state.rings = [];
     state.anchor = home;
     state.aim = null;
     state.shake = 0;
@@ -193,7 +196,9 @@
       speed: [40, 150],
       life: [0.25, 0.55],
       size: [1.5, 3],
+      kind: 'streak',
     });
+    ring(ship.x, ship.y, 4, 26, 0.35, '#fff4d6', 2, 0.6);
     Sound.launch();
     syncDom();
   }
@@ -247,6 +252,7 @@
     state.anchor = world;
 
     if (world.bloomed) {
+      ring(ship.x, ship.y, 4, 22, 0.3, world.palette.petal, 2, 0.5);
       Sound.settle();
       return;
     }
@@ -256,12 +262,24 @@
     state.score += 1;
     showScore();
     bumpScore();
-    spray(ship.x, ship.y, 24, {
+    spray(ship.x, ship.y, 16, {
       colours: [world.palette.light, world.palette.petal, world.palette.deep],
       speed: [60, 230],
       life: [0.5, 1.1],
       size: [2, 4.5],
     });
+    // Petals thrown off the world as it wakes up.
+    spray(world.x + Math.cos(ship.angle) * world.radius, world.y + Math.sin(ship.angle) * world.radius, 14, {
+      colours: [world.palette.petal, world.palette.light],
+      heading: ship.angle,
+      spread: 2.2,
+      speed: [70, 210],
+      life: [0.7, 1.3],
+      size: [2.4, 4],
+      kind: 'petal',
+    });
+    ring(world.x, world.y, world.radius, world.orbitR * 1.75, 0.6, world.palette.light, 4, 0.6);
+    ring(world.x, world.y, world.radius * 0.8, world.orbitR * 1.25, 0.45, '#fffbea', 2, 0.5);
     Sound.land(state.score);
     if (!calm) state.shake = Math.max(state.shake, 0.35);
   }
@@ -271,12 +289,14 @@
     state.frostY += CFG.motePushback;
     state.frostFlash = 1;
     if (!calm) state.shake = Math.max(state.shake, 0.45);
-    spray(mote.x, mote.y, 14, {
-      colours: ['#ffc857', '#fff4d6'],
-      speed: [50, 190],
+    spray(mote.x, mote.y, 18, {
+      colours: ['#ffc857', '#fff4d6', '#ffe39a'],
+      speed: [90, 280],
       life: [0.35, 0.8],
-      size: [1.5, 3.5],
+      size: [1.6, 3],
+      kind: 'streak',
     });
+    ring(mote.x, mote.y, 8, 90, 0.6, '#ffd36b', 4, 0.9);
     Sound.mote();
   }
 
@@ -299,7 +319,9 @@
       speed: [80, 260],
       life: [0.5, 1.2],
       size: [2, 4.5],
+      kind: cause === 'frost' ? 'shard' : 'streak',
     });
+    ring(ship.x, ship.y, 6, 70, 0.6, cause === 'frost' ? '#e6f6ff' : '#fff4d6', 3, 0.8);
     Sound.lose();
     ui.overTitle.textContent = cause === 'frost' ? TEXT.frozen : TEXT.lost;
     ui.overScore.textContent = TEXT.worlds(state.score);
@@ -326,7 +348,7 @@
   }
 
   function spray(x, y, count, options) {
-    const { colours, speed, life, size, heading = null, spread = TAU } = options;
+    const { colours, speed, life, size, heading = null, spread = TAU, kind = 'dot' } = options;
     const n = calm ? Math.ceil(count / 3) : count;
     for (let i = 0; i < n; i++) {
       const angle = heading === null ? rand(0, TAU) : heading + rand(-spread / 2, spread / 2);
@@ -341,6 +363,9 @@
         max,
         size: rand(size[0], size[1]),
         colour: colours[Math.floor(Math.random() * colours.length)],
+        kind,
+        rot: rand(0, TAU),
+        spin: kind === 'petal' ? rand(-7, 7) : 0,
       });
     }
     if (state.particles.length > 400) state.particles.splice(0, state.particles.length - 400);
@@ -359,6 +384,26 @@
       p.vy *= drag;
       p.x += p.vx * dt;
       p.y += p.vy * dt;
+      p.rot += p.spin * dt;
+      // Petals drift down a little as they slow, like real ones.
+      if (p.kind === 'petal') p.vy += 40 * dt;
+    }
+  }
+
+  // A ring of light spreading out from a point. Calm mode keeps them small and short.
+  function ring(x, y, from, to, life, colour, width, alpha) {
+    if (calm) {
+      to = from + (to - from) * 0.4;
+      life *= 0.7;
+    }
+    state.rings.push({ x, y, from, to, life, max: life, colour, width, alpha });
+    if (state.rings.length > 24) state.rings.shift();
+  }
+
+  function updateRings(dt) {
+    for (let i = state.rings.length - 1; i >= 0; i--) {
+      state.rings[i].life -= dt;
+      if (state.rings[i].life <= 0) state.rings.splice(i, 1);
     }
   }
 
@@ -400,6 +445,7 @@
     fillWorlds();
     updateTrail();
     updateParticles(dt);
+    updateRings(dt);
     state.shake = Math.max(0, state.shake - dt * 3);
     state.frostFlash = Math.max(0, state.frostFlash - dt * 2);
     state.scrim += ((state.mode === 'playing' ? 0 : 1) - state.scrim) * Math.min(1, dt * 6);
@@ -449,7 +495,9 @@
     const cw = window.innerWidth;
     const ch = window.innerHeight;
     if (!cw || !ch) return;
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    // Up to 3 device pixels per CSS pixel, so phones get sharp edges. If frames
+    // run slow, the frame loop lowers dprCap and calls this again.
+    const dpr = Math.min(window.devicePixelRatio || 1, dprCap);
     const scale = Math.min(cw / CFG.viewWidth, ch / (CFG.viewWidth * CFG.minAspect));
     view.cw = cw;
     view.ch = ch;
@@ -459,6 +507,7 @@
     view.height = ch / scale;
     canvas.width = Math.round(cw * dpr);
     canvas.height = Math.round(ch * dpr);
+    ctx.imageSmoothingQuality = 'high';
     const root = document.documentElement.style;
     root.setProperty('--u', `${scale}px`);
     root.setProperty('--col-w', `${CFG.viewWidth * scale}px`);
@@ -516,6 +565,8 @@
 
   // ---------- start ----------
 
+  let dprCap = 3;
+
   document.documentElement.lang = TEXT.lang;
   canvas.setAttribute('aria-label', TEXT.stage);
   ui.tagline.textContent = TEXT.tagline;
@@ -531,9 +582,23 @@
   syncDom();
 
   let last = performance.now();
+  let slowFor = 0;
+  let watched = 0;
   function frame(now) {
-    const dt = Math.min(0.033, Math.max(0, (now - last) / 1000));
+    const raw = Math.max(0, (now - last) / 1000);
+    const dt = Math.min(0.033, raw);
     last = now;
+    // Keep 60 fps on slower phones: if frames stay slow for two seconds of play,
+    // draw with fewer pixels (sharpness steps 3 -> 2.25 -> 1.5).
+    if (!state.paused && !document.hidden && raw < 0.25) {
+      watched += raw;
+      slowFor = raw > 0.021 ? slowFor + raw : Math.max(0, slowFor - raw * 0.5);
+      if (watched > 1.5 && slowFor > 2 && dprCap > 1.5 && (window.devicePixelRatio || 1) > 1.5) {
+        dprCap = Math.max(1.5, Math.min(dprCap, window.devicePixelRatio || 1) - 0.75);
+        slowFor = 0;
+        fitToWindow();
+      }
+    }
     if (!state.paused) update(dt);
     Render.draw(ctx, view, state);
     requestAnimationFrame(frame);

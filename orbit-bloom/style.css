@@ -62,7 +62,7 @@ body {
   font-stretch: 75%;
   font-variant-numeric: tabular-nums;
   line-height: 1;
-  text-shadow: 0 2px 18px rgba(20, 14, 42, 0.6);
+  text-shadow: 0 2px 18px rgba(20, 14, 42, 0.75), 0 0 3px rgba(20, 14, 42, 0.5);
   transform-origin: left center;
 }
 
@@ -182,6 +182,22 @@ body[data-mode="dead"] #over {
 
 .title span {
   display: block;
+}
+
+/* "Bloom" wears the colours of the worlds the seed wakes up. */
+.title span + span {
+  padding-bottom: 0.06em;
+  background: linear-gradient(100deg, #ffb9a8 8%, #ffdd85 38%, #b4e89a 64%, #9be8d8 92%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 calc(var(--u) * 3) calc(var(--u) * 10) rgba(16, 10, 34, 0.55));
+}
+
+@supports not ((-webkit-background-clip: text) or (background-clip: text)) {
+  .title span + span {
+    color: #ffdd85;
+  }
 }
 
 .tagline {

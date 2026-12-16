@@ -2,19 +2,34 @@
 
 // Draws one frame. It reads the game state and never changes it.
 // Needs world.js first (TAU, clamp, lerp).
+//
+// The look in one line: every run grows a living stem from the frozen ground,
+// through each world the seed brings into bloom, up towards the sun that the
+// sun motes come from. The sky warms as you climb, and the scenery behind the
+// worlds changes with the height: frozen roots, seed clocks, drifting petals,
+// then the sun side with its floating seeds.
 const Render = (() => {
   const TILE = 1600;
   const ASH = { light: '#cbc4d3', deep: '#4f485e' };
+  const STEM = '#2c6a4c';
+  const STEM_LIGHT = '#7fc489';
+  const LEAF = '#4c9d63';
+  const GROUND = { x: CFG.viewWidth / 2, top: 175, radius: 1300 };
   const stars = [];
-  const hazes = [
-    { x: 0.18, y: 260, r: 0.75, rgb: '183,156,255' },
-    { x: 0.86, y: 820, r: 0.9, rgb: '255,138,122' },
-    { x: 0.42, y: 1350, r: 0.7, rgb: '143,227,212' },
-  ];
+  const pollen = [];
   const rgbCache = new Map();
 
+  // Sky by height climbed (world units). Each stop is a band of scenery.
+  const SKIES = [
+    { at: 0, top: [17, 11, 36], mid: [38, 25, 76], low: [68, 44, 104], haze: [183, 156, 255], warm: 0 },
+    { at: 2700, top: [9, 20, 46], mid: [22, 54, 84], low: [46, 96, 106], haze: [143, 227, 212], warm: 0.12 },
+    { at: 6300, top: [32, 14, 56], mid: [92, 36, 94], low: [172, 80, 108], haze: [255, 150, 172], warm: 0.45 },
+    { at: 10600, top: [40, 16, 44], mid: [124, 50, 68], low: [206, 120, 80], haze: [255, 204, 122], warm: 0.85 },
+  ];
+  const BAND_EDGES = [2700, 6300, 10600];
+
   // A fixed seed keeps the night sky the same on every visit.
-  (function scatterStars() {
+  (function scatter() {
     let seed = 71993;
     const next = () => {
       seed = (seed * 1664525 + 1013904223) >>> 0;
@@ -38,6 +53,9 @@ const Render = (() => {
         });
       }
     }
+    for (let i = 0; i < 28; i++) {
+      pollen.push({ x: next(), y: next(), r: 0.8 + next() * 1.6, rise: 6 + next() * 16, sway: next() * TAU });
+    }
   })();
 
   function mod(n, m) {
@@ -53,6 +71,19 @@ const Render = (() => {
     return 1 + (c + 1) * Math.pow(t - 1, 3) + c * Math.pow(t - 1, 2);
   }
 
+  function smooth(t) {
+    t = clamp(t, 0, 1);
+    return t * t * (3 - 2 * t);
+  }
+
+  // Same number in, same number out: lets the endless scenery be built on the fly.
+  function hash(k, salt) {
+    let h = Math.imul(k | 0, 374761393) ^ Math.imul(salt | 0, 668265263);
+    h = Math.imul(h ^ (h >>> 13), 1274126177);
+    h ^= h >>> 16;
+    return (h >>> 0) / 4294967296;
+  }
+
   function rgbOf(hex) {
     let rgb = rgbCache.get(hex);
     if (!rgb) {
@@ -63,41 +94,464 @@ const Render = (() => {
     return rgb;
   }
 
-  function drawSky(ctx, view, state) {
-    const { cw, ch } = view;
-    const sky = ctx.createLinearGradient(0, 0, 0, ch);
-    sky.addColorStop(0, '#140e2a');
-    sky.addColorStop(0.6, '#2b1d55');
-    sky.addColorStop(1, '#4a3274');
-    ctx.fillStyle = sky;
+  function mix(a, b, t) {
+    return [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
+  }
+
+  function css(c, alpha) {
+    return `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${alpha})`;
+  }
+
+  function skyAt(height) {
+    let i = 0;
+    while (i < SKIES.length - 1 && height > SKIES[i + 1].at) i++;
+    const a = SKIES[i];
+    const b = SKIES[Math.min(i + 1, SKIES.length - 1)];
+    // Bands hold their colour and blend over the last stretch before the next one.
+    const span = b.at - a.at;
+    const t = span > 0 ? smooth((height - a.at - span * 0.55) / (span * 0.45)) : 0;
+    return {
+      top: mix(a.top, b.top, t),
+      mid: mix(a.mid, b.mid, t),
+      low: mix(a.low, b.low, t),
+      haze: mix(a.haze, b.haze, t),
+      warm: lerp(a.warm, b.warm, t),
+    };
+  }
+
+  function bandOf(height) {
+    let band = 0;
+    while (band < BAND_EDGES.length && height > BAND_EDGES[band]) band++;
+    return band;
+  }
+
+  // ---------- the sky and the scenery behind the worlds ----------
+
+  // Converts a layer position to screen pixels. Layers move slower than the worlds.
+  function layerY(view, offset, ly) {
+    return view.ch * 0.5 + (offset - ly) * view.scale;
+  }
+
+  function drawSky(ctx, view, state, look) {
+    const { cw, ch, scale } = view;
+    const sky = look.sky;
+    const fill = ctx.createLinearGradient(0, 0, 0, ch);
+    fill.addColorStop(0, css(sky.top, 1));
+    fill.addColorStop(0.55, css(sky.mid, 1));
+    fill.addColorStop(1, css(sky.low, 1));
+    ctx.fillStyle = fill;
     ctx.fillRect(0, 0, cw, ch);
 
-    const climbed = -state.camY * view.scale;
+    const climbed = look.height;
+    const colLeft = view.offsetX;
+    const colW = CFG.viewWidth * scale;
 
-    for (const haze of hazes) {
-      const r = haze.r * Math.max(cw, 520);
-      const x = haze.x * cw;
-      const y = mod(haze.y + climbed * 0.06, ch + r * 2) - r;
+    // The sun side: a warm glow pressing down from above.
+    if (sky.warm > 0.2) {
+      const k = smooth((sky.warm - 0.2) / 0.6);
+      const r = Math.max(cw, ch) * 0.9;
+      const sun = ctx.createRadialGradient(cw * 0.62, -ch * 0.08, 0, cw * 0.62, -ch * 0.08, r);
+      sun.addColorStop(0, `rgba(255,226,150,${0.55 * k})`);
+      sun.addColorStop(0.35, `rgba(255,170,110,${0.2 * k})`);
+      sun.addColorStop(1, 'rgba(255,170,110,0)');
+      ctx.fillStyle = sun;
+      ctx.fillRect(0, 0, cw, ch);
+    }
+
+    // Soft colour clouds in the band's own tint.
+    for (let i = 0; i < 3; i++) {
+      const r = (0.7 + i * 0.12) * Math.max(cw, 520);
+      const x = (0.18 + i * 0.34) * cw;
+      const y = mod(260 + i * 560 + climbed * scale * 0.06, ch + r * 2) - r;
       const glow = ctx.createRadialGradient(x, y, 0, x, y, r);
-      glow.addColorStop(0, `rgba(${haze.rgb},0.16)`);
-      glow.addColorStop(1, `rgba(${haze.rgb},0)`);
+      glow.addColorStop(0, css(sky.haze, 0.15));
+      glow.addColorStop(1, css(sky.haze, 0));
       ctx.fillStyle = glow;
       ctx.fillRect(x - r, y - r, r * 2, r * 2);
     }
 
+    // Stars fade out as the sky warms.
+    const starLight = 1 - sky.warm * 0.8;
     const tile = Math.max(TILE, ch + 40);
     const stretch = tile / TILE;
     for (const star of stars) {
-      const y = mod(star.y * stretch + climbed * star.par, tile);
+      const y = mod(star.y * stretch + climbed * scale * star.par, tile);
       if (y > ch + 4) continue;
-      ctx.globalAlpha = 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(state.time * star.rate + star.phase));
+      const twinkle = state.calm ? 0.7 : 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(state.time * star.rate + star.phase));
+      ctx.globalAlpha = twinkle * starLight;
       ctx.fillStyle = star.warm ? '#ffe0aa' : '#e2dcff';
       ctx.beginPath();
       ctx.arc(star.x * cw, y, star.r, 0, TAU);
       ctx.fill();
     }
     ctx.globalAlpha = 1;
+
+    drawFarWorlds(ctx, view, look, colLeft, colW);
+    drawScenery(ctx, view, state, look, colLeft, colW);
+    drawPollen(ctx, view, state, look);
   }
+
+  // Big sleeping worlds far away. Flat and dim, with no ring, so they never read as a target.
+  function drawFarWorlds(ctx, view, look, colLeft, colW) {
+    const par = 0.07;
+    const cell = 640;
+    const offset = look.height * par;
+    const reach = (view.ch * 0.5 + 200) / view.scale;
+    const body = mix(look.sky.top, [196, 186, 228], 0.16 + look.sky.warm * 0.1);
+    const lit = mix(body, [255, 240, 220], 0.18);
+    for (let k = Math.floor((offset - reach) / cell); k <= Math.floor((offset + reach) / cell); k++) {
+      if (hash(k, 1) < 0.25) continue;
+      const ly = k * cell + hash(k, 2) * cell * 0.8;
+      const y = layerY(view, offset, ly);
+      const r = (26 + hash(k, 3) * 48) * view.scale;
+      const x = colLeft + (hash(k, 4) < 0.5 ? -0.1 + hash(k, 5) * 0.4 : 0.7 + hash(k, 5) * 0.4) * colW;
+      if (y < -r * 2 || y > view.ch + r * 2) continue;
+      ctx.fillStyle = css(body, 0.5);
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, TAU);
+      ctx.fill();
+      ctx.strokeStyle = css(lit, 0.3);
+      ctx.lineWidth = Math.max(1, r * 0.05);
+      ctx.beginPath();
+      ctx.arc(x, y, r * 0.96, Math.PI * 1.02, Math.PI * 1.62);
+      ctx.stroke();
+      if (hash(k, 6) < 0.45) {
+        ctx.strokeStyle = css(lit, 0.18);
+        ctx.lineWidth = Math.max(1, r * 0.04);
+        ctx.beginPath();
+        ctx.ellipse(x, y, r * 1.7, r * 0.34, -0.3 + hash(k, 7) * 0.6, 0, TAU);
+        ctx.stroke();
+      }
+    }
+  }
+
+  // The middle layer: what grows at each height. The kind of each piece comes
+  // from the height it belongs to, so the bands blend where they meet.
+  function drawScenery(ctx, view, state, look, colLeft, colW) {
+    const par = 0.3;
+    const cell = 300;
+    const offset = look.height * par;
+    const reach = (view.ch * 0.5 + 260) / view.scale;
+    const s = view.scale;
+    const t = state.calm ? 0 : state.time;
+    for (let k = Math.floor((offset - reach) / cell); k <= Math.floor((offset + reach) / cell); k++) {
+      const ly = k * cell + hash(k, 11) * cell * 0.6;
+      const y = layerY(view, offset, ly);
+      if (y < -320 * s || y > view.ch + 320 * s) continue;
+      const band = bandOf(ly / par);
+      const left = hash(k, 12) < 0.5;
+      if (band === 0) drawRoot(ctx, k, y, s, left, colLeft, colW, look);
+      else if (band === 1) drawSeedClock(ctx, k, y, s, left, colLeft, colW, look, t);
+      else if (band === 2) drawDriftPetal(ctx, k, y, s, left, colLeft, colW, look, t);
+      else drawFloatingSeed(ctx, k, y, s, left, colLeft, colW, t);
+    }
+  }
+
+  // Frozen roots of the old plant reaching in from the edges.
+  function drawRoot(ctx, k, y, s, left, colLeft, colW, look) {
+    const dir = left ? 1 : -1;
+    let x = left ? colLeft - 30 * s : colLeft + colW + 30 * s;
+    let py = y;
+    let angle = left ? -0.35 - hash(k, 13) * 0.5 : Math.PI + 0.35 + hash(k, 13) * 0.5;
+    const length = (150 + hash(k, 14) * 140) * s;
+    const steps = 9;
+    const bend = (hash(k, 15) - 0.5) * 0.5;
+    let width = (10 + hash(k, 16) * 7) * s;
+    ctx.strokeStyle = css(mix(look.sky.top, [0, 0, 0], 0.25), 0.62);
+    ctx.lineCap = 'round';
+    const tips = [];
+    for (let i = 0; i < steps; i++) {
+      const step = length / steps;
+      const nx = x + Math.cos(angle) * step;
+      const ny = py + Math.sin(angle) * step;
+      ctx.lineWidth = width;
+      ctx.beginPath();
+      ctx.moveTo(x, py);
+      ctx.lineTo(nx, ny);
+      ctx.stroke();
+      if (i === 4 || i === 6) {
+        // A side root.
+        const side = angle + (i === 4 ? 0.9 : -0.8) * dir;
+        const sx = nx + Math.cos(side) * step * 1.6;
+        const sy = ny + Math.sin(side) * step * 1.6;
+        ctx.lineWidth = width * 0.5;
+        ctx.beginPath();
+        ctx.moveTo(nx, ny);
+        ctx.quadraticCurveTo(nx + Math.cos(side) * step, ny + Math.sin(side) * step * 0.6, sx, sy);
+        ctx.stroke();
+        tips.push(sx, sy);
+      }
+      x = nx;
+      py = ny;
+      angle += bend * dir;
+      width *= 0.8;
+    }
+    tips.push(x, py);
+    // Rime on the tips.
+    ctx.fillStyle = 'rgba(214,236,255,0.55)';
+    for (let i = 0; i < tips.length; i += 2) {
+      ctx.beginPath();
+      ctx.arc(tips[i], tips[i + 1], 2.2 * s, 0, TAU);
+      ctx.fill();
+    }
+  }
+
+  // Seed clocks: round heads of fluff, the shape a bloom leaves when it is done.
+  function drawSeedClock(ctx, k, y, s, left, colLeft, colW, look, t) {
+    const x = colLeft + (left ? 0.02 + hash(k, 21) * 0.24 : 0.74 + hash(k, 21) * 0.24) * colW;
+    const r = (26 + hash(k, 22) * 34) * s;
+    const spin = t * 0.04 * (hash(k, 23) < 0.5 ? 1 : -1) + hash(k, 24) * TAU;
+    const n = 18;
+    const ink = mix(look.sky.haze, [255, 250, 240], 0.5);
+    ctx.strokeStyle = css(ink, 0.2);
+    ctx.lineWidth = Math.max(1, 0.9 * s);
+    ctx.beginPath();
+    for (let i = 0; i < n; i++) {
+      const a = spin + (i / n) * TAU;
+      const reach = r * (0.82 + hash(k * 31 + i, 25) * 0.25);
+      ctx.moveTo(x + Math.cos(a) * r * 0.16, y + Math.sin(a) * r * 0.16);
+      ctx.lineTo(x + Math.cos(a) * reach, y + Math.sin(a) * reach);
+    }
+    ctx.stroke();
+    ctx.fillStyle = css(ink, 0.32);
+    for (let i = 0; i < n; i++) {
+      const a = spin + (i / n) * TAU;
+      const reach = r * (0.82 + hash(k * 31 + i, 25) * 0.25);
+      ctx.beginPath();
+      ctx.arc(x + Math.cos(a) * reach, y + Math.sin(a) * reach, 1.8 * s, 0, TAU);
+      ctx.fill();
+    }
+    ctx.fillStyle = css(look.sky.top, 0.6);
+    ctx.beginPath();
+    ctx.arc(x, y, r * 0.16, 0, TAU);
+    ctx.fill();
+    // A thin stalk hanging down out of view.
+    ctx.strokeStyle = css(ink, 0.12);
+    ctx.lineWidth = Math.max(1, 1.6 * s);
+    ctx.beginPath();
+    ctx.moveTo(x, y + r * 0.16);
+    ctx.quadraticCurveTo(x + (left ? 20 : -20) * s, y + r * 2.2, x + (left ? -6 : 6) * s, y + r * 4.5);
+    ctx.stroke();
+  }
+
+  // Petals as big as worlds, drifting past.
+  function drawDriftPetal(ctx, k, y, s, left, colLeft, colW, look, t) {
+    const x = colLeft + (left ? -0.05 + hash(k, 31) * 0.3 : 0.75 + hash(k, 31) * 0.3) * colW;
+    const size = (60 + hash(k, 32) * 70) * s;
+    const tint = mix(look.sky.haze, [255, 236, 240], 0.35);
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(hash(k, 33) * TAU + t * 0.05 * (left ? 1 : -1));
+    ctx.fillStyle = css(tint, 0.14);
+    ctx.beginPath();
+    ctx.moveTo(0, -size);
+    ctx.bezierCurveTo(size * 0.62, -size * 0.55, size * 0.5, size * 0.55, 0, size * 0.9);
+    ctx.bezierCurveTo(-size * 0.5, size * 0.55, -size * 0.62, -size * 0.55, 0, -size);
+    ctx.fill();
+    ctx.strokeStyle = css(tint, 0.18);
+    ctx.lineWidth = Math.max(1, 1.2 * s);
+    ctx.beginPath();
+    ctx.moveTo(0, -size * 0.8);
+    ctx.quadraticCurveTo(size * 0.08, 0, 0, size * 0.75);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // On the sun side, seeds from finished blooms ride the warm air.
+  function drawFloatingSeed(ctx, k, y, s, left, colLeft, colW, t) {
+    const x = colLeft + (left ? 0.03 + hash(k, 41) * 0.26 : 0.71 + hash(k, 41) * 0.26) * colW
+      + Math.sin(t * 0.6 + k) * 8 * s;
+    const size = (14 + hash(k, 42) * 16) * s;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(Math.sin(t * 0.8 + k * 1.7) * 0.25);
+    ctx.strokeStyle = 'rgba(255,240,214,0.42)';
+    ctx.lineWidth = Math.max(1, 1 * s);
+    ctx.beginPath();
+    ctx.moveTo(0, size);
+    ctx.lineTo(0, 0);
+    for (let i = 0; i < 7; i++) {
+      const a = -Math.PI / 2 + (i - 3) * 0.32;
+      ctx.moveTo(0, 0);
+      ctx.lineTo(Math.cos(a) * size, Math.sin(a) * size);
+    }
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(120,60,50,0.6)';
+    ctx.beginPath();
+    ctx.ellipse(0, size, 2.2 * s, 3.6 * s, 0, 0, TAU);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // Fine pollen close to the camera, rising slowly.
+  function drawPollen(ctx, view, state, look) {
+    const { cw, ch } = view;
+    const t = state.calm ? 0 : state.time;
+    const tone = mix(look.sky.haze, [255, 246, 220], 0.55);
+    ctx.fillStyle = css(tone, 1);
+    for (const p of pollen) {
+      const y = mod(p.y * (ch + 40) + look.height * view.scale * 0.55 - t * p.rise * view.scale, ch + 40) - 20;
+      const x = p.x * cw + Math.sin(t * 0.7 + p.sway) * 6;
+      ctx.globalAlpha = 0.18 + 0.25 * look.sky.warm + 0.15 * Math.sin(p.sway + t);
+      ctx.beginPath();
+      ctx.arc(x, y, p.r * Math.max(1, view.scale), 0, TAU);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  // ---------- the ground and the stem (world space) ----------
+
+  // The frozen world the seed started from, far below the first worlds.
+  function drawGround(ctx, state, view) {
+    const bottom = state.camY + view.height;
+    if (bottom < GROUND.top - 10) return;
+    const { x, top, radius } = GROUND;
+    const cy = top + radius;
+    const fill = ctx.createLinearGradient(0, top, 0, top + 260);
+    fill.addColorStop(0, '#5a5170');
+    fill.addColorStop(0.12, '#3a3150');
+    fill.addColorStop(1, '#1a1330');
+    ctx.fillStyle = fill;
+    ctx.beginPath();
+    ctx.arc(x, cy, radius, 0, TAU);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(220,236,255,0.5)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(x, cy, radius - 1, Math.PI * 1.32, Math.PI * 1.68);
+    ctx.stroke();
+
+    // Dead stalks standing in the frost.
+    ctx.strokeStyle = '#2a2240';
+    ctx.lineCap = 'round';
+    for (let i = 0; i < 16; i++) {
+      const gx = -120 + i * 47 + hash(i, 51) * 20;
+      if (Math.abs(gx - x) < 40) continue;
+      const a = (gx - x) / radius;
+      const baseX = x + Math.sin(a) * radius;
+      const baseY = cy - Math.cos(a) * radius + 2;
+      const h = 18 + hash(i, 52) * 34;
+      const lean = (hash(i, 53) - 0.5) * 18;
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.moveTo(baseX, baseY);
+      ctx.quadraticCurveTo(baseX + lean * 0.3, baseY - h * 0.6, baseX + lean, baseY - h);
+      ctx.stroke();
+      // A drooping, frozen head.
+      ctx.fillStyle = 'rgba(200,222,245,0.55)';
+      ctx.beginPath();
+      ctx.ellipse(baseX + lean + 2, baseY - h + 3, 3.4, 2.2, 0.7, 0, TAU);
+      ctx.fill();
+    }
+  }
+
+  function stemPoint(a, b, c, t, out) {
+    const u = 1 - t;
+    out.x = u * u * a.x + 2 * u * t * c.x + t * t * b.x;
+    out.y = u * u * a.y + 2 * u * t * c.y + t * t * b.y;
+    return out;
+  }
+
+  function drawLeaf(ctx, x, y, angle, size, colour) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(angle);
+    ctx.fillStyle = colour;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.quadraticCurveTo(size * 0.5, -size * 0.42, size, 0);
+    ctx.quadraticCurveTo(size * 0.5, size * 0.42, 0, 0);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  const P = { x: 0, y: 0 };
+  const Q = { x: 0, y: 0 };
+
+  // The run's stem: one curve into every world in bloom, growing as it blooms.
+  function drawStem(ctx, state) {
+    const worlds = state.worlds;
+    let prev = null;
+    if (worlds.length && worlds[0].index === 0) {
+      prev = { x: worlds[0].x + 6, y: GROUND.top + 6, index: -1 };
+    }
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    for (const world of worlds) {
+      if (!world.bloomed) continue;
+      if (prev) drawStemPiece(ctx, prev, world, state);
+      prev = world;
+    }
+  }
+
+  function drawStemPiece(ctx, a, b, state) {
+    const grow = a.index < 0 ? 1 : easeOutCubic(b.bloom);
+    if (grow <= 0) return;
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const length = Math.hypot(dx, dy) || 1;
+    const side = b.index % 2 ? 1 : -1;
+    const c = {
+      x: (a.x + b.x) / 2 + (-dy / length) * length * 0.2 * side,
+      y: (a.y + b.y) / 2 + (dx / length) * length * 0.2 * side,
+    };
+    const steps = 14;
+    const end = Math.max(1, Math.ceil(steps * grow));
+
+    ctx.strokeStyle = STEM;
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    for (let i = 0; i <= end; i++) {
+      stemPoint(a, b, c, Math.min(grow, i / steps), P);
+      if (i === 0) ctx.moveTo(P.x, P.y);
+      else ctx.lineTo(P.x, P.y);
+    }
+    ctx.stroke();
+    ctx.strokeStyle = STEM_LIGHT;
+    ctx.globalAlpha = 0.55;
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    for (let i = 0; i <= end; i++) {
+      stemPoint(a, b, c, Math.min(grow, i / steps), P);
+      if (i === 0) ctx.moveTo(P.x - 1.4, P.y - 0.6);
+      else ctx.lineTo(P.x - 1.4, P.y - 0.6);
+    }
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+
+    // Leaves and one bud along the way.
+    const sway = state.calm ? 0 : Math.sin(state.time * 1.6 + b.index) * 0.12;
+    const marks = [0.3, 0.5, 0.68];
+    for (let m = 0; m < marks.length; m++) {
+      const t = marks[m];
+      if (grow < t) continue;
+      const size = clamp((grow - t) * 5, 0, 1);
+      stemPoint(a, b, c, t, P);
+      stemPoint(a, b, c, t + 0.02, Q);
+      const along = Math.atan2(Q.y - P.y, Q.x - P.x);
+      if (m === 1) {
+        const petal = b.palette ? b.palette.petal : '#ffe08a';
+        const bx = P.x + Math.cos(along - side * 1.3) * 8 * size;
+        const by = P.y + Math.sin(along - side * 1.3) * 8 * size;
+        ctx.strokeStyle = STEM;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(P.x, P.y);
+        ctx.lineTo(bx, by);
+        ctx.stroke();
+        ctx.fillStyle = petal;
+        ctx.beginPath();
+        ctx.arc(bx, by, 3.6 * size, 0, TAU);
+        ctx.fill();
+      } else {
+        const flip = m === 0 ? side : -side;
+        drawLeaf(ctx, P.x, P.y, along + flip * 0.9 + sway, 15 * size, LEAF);
+      }
+    }
+  }
+
+  // ---------- worlds ----------
 
   // One light source, up and to the left, for every world.
   function litGradient(ctx, world, light, deep) {
@@ -111,40 +565,54 @@ const Render = (() => {
     return gradient;
   }
 
-  function drawPatches(ctx, world) {
+  function drawCraters(ctx, world, fill, rim) {
     const r = world.radius;
     for (const patch of world.patches) {
+      const cx = world.x + Math.cos(patch.angle) * patch.dist * r;
+      const cy = world.y + Math.sin(patch.angle) * patch.dist * r;
+      const size = patch.size * r;
+      ctx.fillStyle = fill;
       ctx.beginPath();
-      ctx.arc(
-        world.x + Math.cos(patch.angle) * patch.dist * r,
-        world.y + Math.sin(patch.angle) * patch.dist * r,
-        patch.size * r, 0, TAU
-      );
+      ctx.arc(cx, cy, size, 0, TAU);
       ctx.fill();
+      if (rim) {
+        // Light catches the lower right lip of each crater.
+        ctx.strokeStyle = rim;
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.arc(cx, cy, size - 0.6, Math.PI * -0.1, Math.PI * 0.6);
+        ctx.stroke();
+      }
     }
   }
 
-  function drawWorld(ctx, world, state, hint) {
+  function drawWorld(ctx, world, state, hint, look) {
     const { x, y, radius: r, palette } = world;
     const bloom = easeOutCubic(world.bloom);
 
     if (bloom > 0) {
       const rgb = rgbOf(palette.light);
-      const halo = ctx.createRadialGradient(x, y, r * 0.8, x, y, r * 2.1);
-      halo.addColorStop(0, `rgba(${rgb},${0.3 * bloom})`);
+      const halo = ctx.createRadialGradient(x, y, r * 0.8, x, y, r * 2.3);
+      halo.addColorStop(0, `rgba(${rgb},${0.34 * bloom})`);
       halo.addColorStop(1, `rgba(${rgb},0)`);
       ctx.fillStyle = halo;
       ctx.beginPath();
-      ctx.arc(x, y, r * 2.1, 0, TAU);
+      ctx.arc(x, y, r * 2.3, 0, TAU);
       ctx.fill();
     }
 
-    // The orbit ring: where the seed gets caught.
+    // The orbit ring: where the seed gets caught. A dark edge under the dashes
+    // keeps it readable on every sky, from night to the sun side.
     ctx.save();
+    ctx.lineWidth = 3.4 + hint * 2;
+    ctx.strokeStyle = `rgba(20,10,36,${0.16 + hint * 0.2})`;
+    ctx.beginPath();
+    ctx.arc(x, y, world.orbitR, 0, TAU);
+    ctx.stroke();
     ctx.setLineDash([2.5, 8]);
     ctx.lineDashOffset = -state.time * 6 * world.spin;
-    ctx.lineWidth = 1.4 + hint * 1.4;
-    ctx.strokeStyle = `rgba(255,244,214,${0.2 + hint * 0.55})`;
+    ctx.lineWidth = 1.5 + hint * 1.4;
+    ctx.strokeStyle = `rgba(255,244,214,${0.3 + hint * 0.55})`;
     ctx.beginPath();
     ctx.arc(x, y, world.orbitR, 0, TAU);
     ctx.stroke();
@@ -158,11 +626,11 @@ const Render = (() => {
     // Bare rock first.
     ctx.fillStyle = litGradient(ctx, world, ASH.light, ASH.deep);
     ctx.fillRect(x - r, y - r, r * 2, r * 2);
-    ctx.fillStyle = 'rgba(40,32,58,0.28)';
-    drawPatches(ctx, world);
+    drawCraters(ctx, world, 'rgba(40,32,58,0.3)', 'rgba(236,230,245,0.28)');
 
     // Then the bloom, spreading from where the seed touched down.
     if (bloom > 0) {
+      ctx.save();
       ctx.beginPath();
       ctx.arc(
         x + Math.cos(world.bloomAngle) * r,
@@ -172,9 +640,8 @@ const Render = (() => {
       ctx.clip();
       ctx.fillStyle = litGradient(ctx, world, palette.light, palette.deep);
       ctx.fillRect(x - r, y - r, r * 2, r * 2);
-      ctx.globalAlpha = 0.38;
-      ctx.fillStyle = palette.deep;
-      drawPatches(ctx, world);
+      ctx.globalAlpha = 0.4;
+      drawCraters(ctx, world, palette.deep, null);
       ctx.globalAlpha = clamp((world.bloom - 0.5) * 2, 0, 1);
       ctx.fillStyle = palette.petal;
       for (const dot of world.dots) {
@@ -182,55 +649,148 @@ const Render = (() => {
         ctx.arc(
           x + Math.cos(dot.angle) * dot.dist * r,
           y + Math.sin(dot.angle) * dot.dist * r,
-          1.7, 0, TAU
+          1.9, 0, TAU
         );
         ctx.fill();
       }
       ctx.globalAlpha = 1;
+      ctx.restore();
+    }
+
+    // Night side: shade towards the lower right, so each world reads as a ball.
+    const shade = ctx.createRadialGradient(x - r * 0.38, y - r * 0.42, r * 0.45, x - r * 0.1, y - r * 0.1, r * 1.3);
+    shade.addColorStop(0, 'rgba(18,8,36,0)');
+    shade.addColorStop(1, 'rgba(18,8,36,0.55)');
+    ctx.fillStyle = shade;
+    ctx.fillRect(x - r, y - r, r * 2, r * 2);
+
+    // A flash of light as the bloom takes hold.
+    if (world.bloomed && world.bloom < 0.6) {
+      ctx.fillStyle = `rgba(255,252,236,${(1 - world.bloom / 0.6) * 0.6})`;
+      ctx.fillRect(x - r, y - r, r * 2, r * 2);
     }
     ctx.restore();
 
-    // Petals pop out around the rim once the bloom has taken hold.
-    const grown = clamp((world.bloom - 0.35) / 0.65, 0, 1);
-    if (grown > 0) {
+    // Rim light, and a thin coloured air once in bloom.
+    ctx.strokeStyle = 'rgba(255,250,236,0.4)';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.arc(x, y, r - 0.7, Math.PI * 1.05, Math.PI * 1.6);
+    ctx.stroke();
+    if (bloom > 0) {
+      ctx.strokeStyle = `rgba(${rgbOf(palette.light)},${0.55 * bloom})`;
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.arc(x, y, r + 1.6, 0, TAU);
+      ctx.stroke();
+    }
+
+    drawFlora(ctx, world, state);
+  }
+
+  // Flowers, petals and grass come up around the rim, starting where the seed landed.
+  function drawFlora(ctx, world, state) {
+    if (world.bloom < 0.25) return;
+    const { x, y, radius: r, palette } = world;
+    const n = world.petals;
+    const turn = state.time * 0.25 * world.spin;
+    for (let i = 0; i < n; i++) {
+      const base = world.petalPhase + (i / n) * TAU;
+      let gap = Math.abs(mod(base - world.bloomAngle + Math.PI, TAU) - Math.PI) / Math.PI;
+      const grown = clamp((world.bloom * 1.7 - 0.35 - gap * 0.6) / 0.6, 0, 1);
+      if (grown <= 0) continue;
       const size = easeOutBack(grown);
-      ctx.fillStyle = palette.petal;
-      for (let i = 0; i < world.petals; i++) {
-        const angle = world.petalPhase + (i / world.petals) * TAU + state.time * 0.25 * world.spin;
-        ctx.save();
-        ctx.translate(x + Math.cos(angle) * (r + 3), y + Math.sin(angle) * (r + 3));
-        ctx.rotate(angle);
-        ctx.scale(size, size);
+      const angle = base + turn;
+      const sway = state.calm ? 0 : Math.sin(state.time * 2.2 + i * 1.3) * 0.14;
+      ctx.save();
+      ctx.translate(x + Math.cos(angle) * (r + 1), y + Math.sin(angle) * (r + 1));
+      ctx.rotate(angle + sway);
+      ctx.scale(size, size);
+      const kind = i % 3;
+      if (kind === 0) {
+        // A flower on a stalk.
+        const tall = 10 + (i * 7) % 6;
+        ctx.strokeStyle = palette.deep;
+        ctx.lineWidth = 1.8;
         ctx.beginPath();
-        ctx.ellipse(4, 0, 6.5, 3.4, 0, 0, TAU);
+        ctx.moveTo(0, 0);
+        ctx.quadraticCurveTo(tall * 0.5, 2, tall, 0);
+        ctx.stroke();
+        ctx.fillStyle = palette.petal;
+        for (let p = 0; p < 5; p++) {
+          const a = (p / 5) * TAU;
+          ctx.beginPath();
+          ctx.ellipse(tall + Math.cos(a) * 3, Math.sin(a) * 3, 2.8, 1.9, a, 0, TAU);
+          ctx.fill();
+        }
+        ctx.fillStyle = palette.deep;
+        ctx.beginPath();
+        ctx.arc(tall, 0, 1.7, 0, TAU);
         ctx.fill();
-        ctx.restore();
+      } else if (kind === 1) {
+        // The big round petal Orbit Bloom has always had.
+        ctx.fillStyle = palette.petal;
+        ctx.beginPath();
+        ctx.ellipse(4.5, 0, 7, 3.6, 0, 0, TAU);
+        ctx.fill();
+      } else {
+        // A tuft of grass.
+        ctx.strokeStyle = palette.light;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(0, -2.5);
+        ctx.lineTo(7, -4.5);
+        ctx.moveTo(0, 0);
+        ctx.lineTo(9, 0.5);
+        ctx.moveTo(0, 2.5);
+        ctx.lineTo(6.5, 4.5);
+        ctx.stroke();
       }
+      ctx.restore();
     }
   }
 
-  function drawMote(ctx, mote, time) {
-    const pulse = 1 + Math.sin(time * 4 + mote.phase) * 0.18;
-    const glow = ctx.createRadialGradient(mote.x, mote.y, 1, mote.x, mote.y, 22);
-    glow.addColorStop(0, 'rgba(255,200,87,0.5)');
+  function drawMote(ctx, mote, state) {
+    const time = state.time;
+    const pulse = state.calm ? 1 : 1 + Math.sin(time * 4 + mote.phase) * 0.18;
+    const glow = ctx.createRadialGradient(mote.x, mote.y, 1, mote.x, mote.y, 26);
+    glow.addColorStop(0, 'rgba(255,214,110,0.6)');
     glow.addColorStop(1, 'rgba(255,200,87,0)');
     ctx.fillStyle = glow;
     ctx.beginPath();
-    ctx.arc(mote.x, mote.y, 22, 0, TAU);
+    ctx.arc(mote.x, mote.y, 26, 0, TAU);
     ctx.fill();
 
     ctx.save();
     ctx.translate(mote.x, mote.y);
-    ctx.rotate(time * 1.2 + mote.phase);
+    // Thin rays turning the other way.
+    ctx.rotate(-time * 0.6 + mote.phase);
+    ctx.strokeStyle = 'rgba(255,226,150,0.55)';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * TAU;
+      ctx.moveTo(Math.cos(a) * 11, Math.sin(a) * 11);
+      ctx.lineTo(Math.cos(a) * (i % 2 ? 15 : 19), Math.sin(a) * (i % 2 ? 15 : 19));
+    }
+    ctx.stroke();
+    ctx.rotate(time * 1.8);
     ctx.scale(pulse, pulse);
     ctx.fillStyle = '#ffc857';
+    ctx.strokeStyle = 'rgba(120,60,20,0.45)';
+    ctx.lineWidth = 1;
     ctx.beginPath();
     for (let i = 0; i < 8; i++) {
-      const reach = i % 2 === 0 ? 8.5 : 3;
+      const reach = i % 2 === 0 ? 9 : 3.2;
       const angle = (i / 8) * TAU;
       ctx.lineTo(Math.cos(angle) * reach, Math.sin(angle) * reach);
     }
     ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#fff6d8';
+    ctx.beginPath();
+    ctx.arc(0, 0, 2.6, 0, TAU);
     ctx.fill();
     ctx.restore();
   }
@@ -242,11 +802,19 @@ const Render = (() => {
     if (state.mode !== 'playing' || !aim) return;
     const ship = state.ship;
     const length = lerp(300, 80, clamp(state.score / 12, 0, 1));
-    ctx.fillStyle = '#fff4d6';
     for (let d = 18; d < length; d += 15) {
-      ctx.globalAlpha = (1 - d / length) * 0.75;
+      const fade = (1 - d / length) * 0.8;
+      const gx = ship.x + aim.tx * d;
+      const gy = ship.y + aim.ty * d;
+      ctx.globalAlpha = fade * 0.45;
+      ctx.fillStyle = '#1c0f30';
       ctx.beginPath();
-      ctx.arc(ship.x + aim.tx * d, ship.y + aim.ty * d, 1.9, 0, TAU);
+      ctx.arc(gx, gy, 3.1, 0, TAU);
+      ctx.fill();
+      ctx.globalAlpha = fade;
+      ctx.fillStyle = '#fff4d6';
+      ctx.beginPath();
+      ctx.arc(gx, gy, 1.9, 0, TAU);
       ctx.fill();
     }
     ctx.globalAlpha = 1;
@@ -255,11 +823,12 @@ const Render = (() => {
   function drawShip(ctx, state) {
     const ship = state.ship;
     const trail = ship.trail;
+    const tint = state.anchor && state.anchor.palette ? rgbOf(state.anchor.palette.petal) : '255,244,214';
     ctx.lineCap = 'round';
     for (let i = 1; i < trail.length; i++) {
       const k = i / trail.length;
-      ctx.strokeStyle = `rgba(255,244,214,${k * k * 0.5})`;
-      ctx.lineWidth = 1 + k * 6;
+      ctx.strokeStyle = `rgba(${k > 0.6 ? '255,244,214' : tint},${k * k * 0.6})`;
+      ctx.lineWidth = 1 + k * 7;
       ctx.beginPath();
       ctx.moveTo(trail[i - 1].x, trail[i - 1].y);
       ctx.lineTo(trail[i].x, trail[i].y);
@@ -267,22 +836,70 @@ const Render = (() => {
     }
     if (!ship.alive) return;
 
-    const glow = ctx.createRadialGradient(ship.x, ship.y, 2, ship.x, ship.y, 24);
-    glow.addColorStop(0, 'rgba(255,236,170,0.55)');
+    const glow = ctx.createRadialGradient(ship.x, ship.y, 2, ship.x, ship.y, 26);
+    glow.addColorStop(0, 'rgba(255,236,170,0.6)');
     glow.addColorStop(1, 'rgba(255,236,170,0)');
     ctx.fillStyle = glow;
     ctx.beginPath();
-    ctx.arc(ship.x, ship.y, 24, 0, TAU);
+    ctx.arc(ship.x, ship.y, 26, 0, TAU);
     ctx.fill();
 
-    ctx.fillStyle = '#fff4d6';
+    // The seed points where it is going: along its flight, or along its orbit.
+    let heading;
+    if (ship.world) heading = ship.angle + (Math.PI / 2) * ship.dir;
+    else heading = Math.atan2(ship.vy, ship.vx);
+    const r = CFG.shipRadius;
+    const wobble = state.calm || ship.world ? 0 : Math.sin(state.time * 22) * 0.18;
+
+    ctx.save();
+    ctx.translate(ship.x, ship.y);
+    ctx.rotate(heading);
+    // A little sprout leaf trailing behind.
+    ctx.fillStyle = '#7fd38c';
+    ctx.strokeStyle = 'rgba(24,52,36,0.7)';
+    ctx.lineWidth = 1;
+    ctx.save();
+    ctx.translate(-r * 0.9, 0);
+    ctx.rotate(Math.PI - 0.55 + wobble);
     ctx.beginPath();
-    ctx.arc(ship.x, ship.y, CFG.shipRadius, 0, TAU);
+    ctx.moveTo(0, 0);
+    ctx.quadraticCurveTo(4.5, -4, 9, 0);
+    ctx.quadraticCurveTo(4.5, 3, 0, 0);
     ctx.fill();
-    ctx.fillStyle = '#ffffff';
+    ctx.stroke();
+    ctx.restore();
+    // The seed: round at the back, coming to a point in front.
     ctx.beginPath();
-    ctx.arc(ship.x - 2, ship.y - 2, 2.2, 0, TAU);
+    ctx.moveTo(r * 1.45, 0);
+    ctx.bezierCurveTo(r * 0.9, -r * 0.95, -r * 1.05, -r * 1.05, -r * 1.05, 0);
+    ctx.bezierCurveTo(-r * 1.05, r * 1.05, r * 0.9, r * 0.95, r * 1.45, 0);
+    const body = ctx.createLinearGradient(0, -r, 0, r);
+    body.addColorStop(0, '#fffbea');
+    body.addColorStop(1, '#f2c77a');
+    ctx.fillStyle = body;
     ctx.fill();
+    ctx.strokeStyle = 'rgba(40,20,50,0.75)';
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(255,255,255,0.9)';
+    ctx.beginPath();
+    ctx.ellipse(-r * 0.1, -r * 0.4, r * 0.42, r * 0.22, 0, 0, TAU);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function drawRings(ctx, rings) {
+    for (const ring of rings) {
+      const k = 1 - ring.life / ring.max;
+      const radius = lerp(ring.from, ring.to, easeOutCubic(k));
+      ctx.globalAlpha = (1 - k) * ring.alpha;
+      ctx.strokeStyle = ring.colour;
+      ctx.lineWidth = ring.width * (1 - k * 0.6);
+      ctx.beginPath();
+      ctx.arc(ring.x, ring.y, radius, 0, TAU);
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
   }
 
   function drawParticles(ctx, particles) {
@@ -290,11 +907,32 @@ const Render = (() => {
       const k = p.life / p.max;
       ctx.globalAlpha = k;
       ctx.fillStyle = p.colour;
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, p.size * (0.4 + 0.6 * k), 0, TAU);
-      ctx.fill();
+      if (p.kind === 'petal') {
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.rotate(p.rot);
+        ctx.beginPath();
+        ctx.ellipse(0, 0, p.size * 1.5, p.size * 0.75, 0, 0, TAU);
+        ctx.fill();
+        ctx.restore();
+      } else if (p.kind === 'streak' || p.kind === 'shard') {
+        const speed = Math.hypot(p.vx, p.vy) || 1;
+        const reach = p.kind === 'shard' ? p.size * 2.2 : Math.min(18, speed * 0.05) + p.size;
+        ctx.strokeStyle = p.colour;
+        ctx.lineWidth = p.kind === 'shard' ? p.size * 0.8 : p.size * 0.7;
+        ctx.lineCap = p.kind === 'shard' ? 'butt' : 'round';
+        ctx.beginPath();
+        ctx.moveTo(p.x - (p.vx / speed) * reach, p.y - (p.vy / speed) * reach);
+        ctx.lineTo(p.x, p.y);
+        ctx.stroke();
+      } else {
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.size * (0.4 + 0.6 * k), 0, TAU);
+        ctx.fill();
+      }
     }
     ctx.globalAlpha = 1;
+    ctx.lineCap = 'round';
   }
 
   function drawFrost(ctx, view, state) {
@@ -304,7 +942,7 @@ const Render = (() => {
     const top = state.frostY;
     if (top - 80 > bottom) return;
 
-    const t = state.time;
+    const t = state.calm ? 0 : state.time;
     const edge = (x) => top + Math.sin(x * 0.031 + t * 1.3) * 5 + Math.sin(x * 0.012 - t * 0.7) * 8;
     const traceEdge = () => {
       ctx.moveTo(left, edge(left));
@@ -313,11 +951,11 @@ const Render = (() => {
     };
 
     // Cold light creeping ahead of the edge.
-    const chill = ctx.createLinearGradient(0, top - 80, 0, top);
+    const chill = ctx.createLinearGradient(0, top - 90, 0, top);
     chill.addColorStop(0, 'rgba(205,238,255,0)');
-    chill.addColorStop(1, 'rgba(205,238,255,0.24)');
+    chill.addColorStop(1, `rgba(205,238,255,${0.26 + state.frostFlash * 0.2})`);
     ctx.fillStyle = chill;
-    ctx.fillRect(left, top - 80, right - left, 92);
+    ctx.fillRect(left, top - 90, right - left, 102);
 
     ctx.beginPath();
     traceEdge();
@@ -325,16 +963,57 @@ const Render = (() => {
     ctx.lineTo(left, bottom);
     ctx.closePath();
     const ice = ctx.createLinearGradient(0, top - 10, 0, top + 260);
-    ice.addColorStop(0, 'rgba(222,244,255,0.9)');
-    ice.addColorStop(0.25, 'rgba(160,205,240,0.86)');
-    ice.addColorStop(1, 'rgba(92,120,190,0.92)');
+    ice.addColorStop(0, 'rgba(226,246,255,0.93)');
+    ice.addColorStop(0.25, 'rgba(160,205,240,0.9)');
+    ice.addColorStop(1, 'rgba(84,110,184,0.95)');
     ctx.fillStyle = ice;
+    ctx.fill();
+
+    // Ice crystals standing up along the edge, fixed to the frost so they read as one sheet.
+    ctx.fillStyle = 'rgba(240,250,255,0.9)';
+    ctx.beginPath();
+    const first = Math.floor(left / 23);
+    for (let i = first; i * 23 < right; i++) {
+      const cx = i * 23 + hash(i, 61) * 10;
+      const h = 7 + hash(i, 62) * 14;
+      const lean = (hash(i, 63) - 0.5) * 6;
+      const base = edge(cx) + 2;
+      ctx.moveTo(cx - 3.5, base);
+      ctx.lineTo(cx + lean, base - h);
+      ctx.lineTo(cx + 3.5, base);
+    }
     ctx.fill();
 
     ctx.beginPath();
     traceEdge();
-    ctx.strokeStyle = `rgba(255,255,255,${0.75 + state.frostFlash * 0.25})`;
+    ctx.strokeStyle = `rgba(255,255,255,${0.8 + state.frostFlash * 0.2})`;
     ctx.lineWidth = 2 + state.frostFlash * 4;
+    ctx.stroke();
+
+    // Fern lines of frost growing inside the sheet.
+    ctx.strokeStyle = 'rgba(255,255,255,0.3)';
+    ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    for (let i = first; i * 23 < right; i += 3) {
+      const fx = i * 23 + hash(i, 64) * 20;
+      const fy = edge(fx) + 24 + hash(i, 65) * 70;
+      if (fy > bottom) continue;
+      const len = 16 + hash(i, 66) * 22;
+      const a = -Math.PI / 2 + (hash(i, 67) - 0.5) * 1.2;
+      const ex = fx + Math.cos(a) * len;
+      const ey = fy + Math.sin(a) * len;
+      ctx.moveTo(fx, fy);
+      ctx.lineTo(ex, ey);
+      for (let b = 1; b <= 3; b++) {
+        const bx = fx + Math.cos(a) * len * (b / 4);
+        const by = fy + Math.sin(a) * len * (b / 4);
+        const bl = len * 0.3 * (1 - b / 5);
+        ctx.moveTo(bx, by);
+        ctx.lineTo(bx + Math.cos(a - 0.8) * bl, by + Math.sin(a - 0.8) * bl);
+        ctx.moveTo(bx, by);
+        ctx.lineTo(bx + Math.cos(a + 0.8) * bl, by + Math.sin(a + 0.8) * bl);
+      }
+    }
     ctx.stroke();
 
     // Glints in the ice.
@@ -344,7 +1023,7 @@ const Render = (() => {
       const gx = left + mod(i * 97.3 + 31, width);
       const gy = top + 16 + ((i * 53) % 170);
       if (gy > bottom) continue;
-      ctx.globalAlpha = 0.25 + 0.55 * (0.5 + 0.5 * Math.sin(t * 2.2 + i * 1.7));
+      ctx.globalAlpha = state.calm ? 0.5 : 0.25 + 0.55 * (0.5 + 0.5 * Math.sin(t * 2.2 + i * 1.7));
       ctx.fillRect(gx, gy, 2, 2);
     }
     ctx.globalAlpha = 1;
@@ -355,7 +1034,7 @@ const Render = (() => {
   function drawCurtains(ctx, view) {
     if (view.offsetX < 1) return;
     const fade = Math.min(view.offsetX, 150);
-    const dark = 'rgba(12,8,26,0.66)';
+    const dark = 'rgba(12,8,26,0.62)';
     const clear = 'rgba(12,8,26,0)';
 
     const leftEdge = view.offsetX;
@@ -377,16 +1056,30 @@ const Render = (() => {
   function drawScrim(ctx, view, state) {
     if (state.scrim < 0.01) return;
     const shade = ctx.createLinearGradient(0, 0, 0, view.ch * 0.62);
-    shade.addColorStop(0, `rgba(16,10,34,${0.86 * state.scrim})`);
+    shade.addColorStop(0, `rgba(16,10,34,${0.8 * state.scrim})`);
     shade.addColorStop(1, 'rgba(16,10,34,0)');
     ctx.fillStyle = shade;
     ctx.fillRect(0, 0, view.cw, view.ch * 0.62);
   }
 
+  // Keeps the score readable on the bright skies higher up.
+  function drawTopShade(ctx, view, look) {
+    if (look.sky.warm < 0.15) return;
+    const h = Math.min(view.ch * 0.22, 200);
+    const shade = ctx.createLinearGradient(0, 0, 0, h);
+    shade.addColorStop(0, `rgba(20,10,30,${0.45 * look.sky.warm})`);
+    shade.addColorStop(1, 'rgba(20,10,30,0)');
+    ctx.fillStyle = shade;
+    ctx.fillRect(0, 0, view.cw, h);
+  }
+
   function draw(ctx, view, state) {
     const { dpr, scale } = view;
+    const height = -state.camY;
+    const look = { height, sky: skyAt(height) };
+
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    drawSky(ctx, view, state);
+    drawSky(ctx, view, state, look);
 
     const jolt = state.shake * state.shake * 9;
     const jx = jolt ? (Math.random() - 0.5) * 2 * jolt : 0;
@@ -402,15 +1095,18 @@ const Render = (() => {
     // The target ring lights up while the player is still learning.
     const coaching = state.mode === 'playing' ? clamp(1 - (state.score - 4) / 4, 0, 1) : 0;
 
+    drawGround(ctx, state, view);
+    drawStem(ctx, state);
     for (const world of state.worlds) {
       if (world.y < top || world.y > bottom) continue;
       const hint = state.aim && state.aim.world === world ? coaching : 0;
-      drawWorld(ctx, world, state, hint);
+      drawWorld(ctx, world, state, hint, look);
     }
     for (const mote of state.motes) {
       if (mote.taken || mote.y < top || mote.y > bottom) continue;
-      drawMote(ctx, mote, state.time);
+      drawMote(ctx, mote, state);
     }
+    drawRings(ctx, state.rings);
     drawGuide(ctx, state);
     drawShip(ctx, state);
     drawParticles(ctx, state.particles);
@@ -418,6 +1114,7 @@ const Render = (() => {
 
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     drawCurtains(ctx, view);
+    drawTopShade(ctx, view, look);
     drawScrim(ctx, view, state);
   }
 
