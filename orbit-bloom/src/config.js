@@ -17,7 +17,7 @@ const CFG = {
   ringGap: 30,           // orbit ring distance from a world's surface
   captureSlack: 8,       // a ring catches the seed a little outside its drawn line
 
-  bloomTime: 0.9,        // seconds for a world to bloom
+  bloomTime: 0.45,       // seconds for a world to bloom
   swayFromWorld: 10,     // worlds start drifting sideways after this one
   moteChance: 0.4,
   moteRadius: 22,

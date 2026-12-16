@@ -7,14 +7,15 @@
 // through each world the seed brings into bloom, up towards the sun that the
 // sun motes come from. The sky warms as you climb, and the scenery behind the
 // worlds changes with the height: frozen roots, seed clocks, drifting petals,
-// then the sun side with its floating seeds.
+// the sun side with its floating seeds, gold noon with beams of light, and
+// above the sun a night of slow aurora.
 const Render = (() => {
   const TILE = 1600;
   const ASH = { light: '#cbc4d3', deep: '#4f485e' };
   const STEM = '#2c6a4c';
   const STEM_LIGHT = '#7fc489';
   const LEAF = '#4c9d63';
-  const GROUND = { x: CFG.viewWidth / 2, top: 175, radius: 1300 };
+  const GROUND = { x: CFG.viewWidth / 2, radius: 1300 };
   const stars = [];
   const pollen = [];
   const rgbCache = new Map();
@@ -22,11 +23,15 @@ const Render = (() => {
   // Sky by height climbed (world units). Each stop is a band of scenery.
   const SKIES = [
     { at: 0, top: [17, 11, 36], mid: [38, 25, 76], low: [68, 44, 104], haze: [183, 156, 255], warm: 0 },
-    { at: 2700, top: [9, 20, 46], mid: [22, 54, 84], low: [46, 96, 106], haze: [143, 227, 212], warm: 0.12 },
-    { at: 6300, top: [32, 14, 56], mid: [92, 36, 94], low: [172, 80, 108], haze: [255, 150, 172], warm: 0.45 },
-    { at: 10600, top: [40, 16, 44], mid: [124, 50, 68], low: [206, 120, 80], haze: [255, 204, 122], warm: 0.85 },
+    { at: 2000, top: [9, 20, 46], mid: [22, 54, 84], low: [46, 96, 106], haze: [143, 227, 212], warm: 0.12 },
+    { at: 4600, top: [32, 14, 56], mid: [92, 36, 94], low: [172, 80, 108], haze: [255, 150, 172], warm: 0.45 },
+    { at: 7600, top: [40, 16, 44], mid: [124, 50, 68], low: [206, 120, 80], haze: [255, 204, 122], warm: 0.85 },
+    { at: 11000, top: [58, 26, 34], mid: [168, 92, 58], low: [226, 162, 96], haze: [255, 232, 160], warm: 1 },
+    { at: 15000, top: [6, 14, 30], mid: [16, 40, 64], low: [34, 66, 90], haze: [120, 255, 200], warm: 0.2 },
   ];
-  const BAND_EDGES = [2700, 6300, 10600];
+  const BAND_EDGES = [2000, 4600, 7600, 11000, 15000];
+  // Where the playfield column is on screen; scenery fades near its middle.
+  const col = { left: 0, width: 1 };
 
   // A fixed seed keeps the night sky the same on every visit.
   (function scatter() {
@@ -127,6 +132,12 @@ const Render = (() => {
 
   // ---------- the sky and the scenery behind the worlds ----------
 
+  // Scenery keeps to the outer parts of the playfield: half strength near the middle.
+  function sideFade(x) {
+    const off = Math.abs(x - (col.left + col.width / 2)) / (col.width / 2);
+    return 0.5 + 0.5 * smooth((off - 0.25) / 0.45);
+  }
+
   // Converts a layer position to screen pixels. Layers move slower than the worlds.
   function layerY(view, offset, ly) {
     return view.ch * 0.5 + (offset - ly) * view.scale;
@@ -145,6 +156,8 @@ const Render = (() => {
     const climbed = look.height;
     const colLeft = view.offsetX;
     const colW = CFG.viewWidth * scale;
+    col.left = colLeft;
+    col.width = colW;
 
     // The sun side: a warm glow pressing down from above.
     if (sky.warm > 0.2) {
@@ -206,6 +219,7 @@ const Render = (() => {
       const r = (26 + hash(k, 3) * 48) * view.scale;
       const x = colLeft + (hash(k, 4) < 0.5 ? -0.1 + hash(k, 5) * 0.4 : 0.7 + hash(k, 5) * 0.4) * colW;
       if (y < -r * 2 || y > view.ch + r * 2) continue;
+      ctx.globalAlpha = sideFade(x);
       ctx.fillStyle = css(body, 0.5);
       ctx.beginPath();
       ctx.arc(x, y, r, 0, TAU);
@@ -223,6 +237,7 @@ const Render = (() => {
         ctx.stroke();
       }
     }
+    ctx.globalAlpha = 1;
   }
 
   // The middle layer: what grows at each height. The kind of each piece comes
@@ -243,7 +258,56 @@ const Render = (() => {
       if (band === 0) drawRoot(ctx, k, y, s, left, colLeft, colW, look);
       else if (band === 1) drawSeedClock(ctx, k, y, s, left, colLeft, colW, look, t);
       else if (band === 2) drawDriftPetal(ctx, k, y, s, left, colLeft, colW, look, t);
-      else drawFloatingSeed(ctx, k, y, s, left, colLeft, colW, t);
+      else if (band === 3) drawFloatingSeed(ctx, k, y, s, left, colLeft, colW, t);
+      else if (band === 4) drawSunBeam(ctx, k, y, s, left, colLeft, colW, t);
+      else drawAurora(ctx, k, y, s, left, colLeft, colW, t);
+      ctx.globalAlpha = 1;
+    }
+  }
+
+  // Gold noon: slanted beams of light falling past the worlds.
+  function drawSunBeam(ctx, k, y, s, left, colLeft, colW, t) {
+    const x = colLeft + (left ? -0.05 + hash(k, 71) * 0.25 : 0.8 + hash(k, 71) * 0.25) * colW;
+    const w = (30 + hash(k, 72) * 50) * s;
+    const len = (420 + hash(k, 73) * 200) * s;
+    const lean = (left ? 0.12 : -0.12) * len;
+    ctx.globalAlpha = sideFade(x) * (0.6 + 0.4 * Math.sin(t * 0.5 + k));
+    ctx.fillStyle = 'rgba(255,244,210,0.07)';
+    ctx.beginPath();
+    ctx.moveTo(x - w / 2, y - len / 2);
+    ctx.lineTo(x + w / 2, y - len / 2);
+    ctx.lineTo(x + w / 2 + lean, y + len / 2);
+    ctx.lineTo(x - w / 2 + lean, y + len / 2);
+    ctx.closePath();
+    ctx.fill();
+    // Motes of light caught in the beam.
+    ctx.fillStyle = 'rgba(255,250,226,0.5)';
+    for (let i = 0; i < 4; i++) {
+      const f = mod(hash(k * 7 + i, 74) + t * 0.03, 1);
+      ctx.beginPath();
+      ctx.arc(x + lean * f + (hash(k * 7 + i, 75) - 0.5) * w, y - len / 2 + len * f, 1.6 * s, 0, TAU);
+      ctx.fill();
+    }
+  }
+
+  // Above the sun: slow curtains of aurora at the sides.
+  function drawAurora(ctx, k, y, s, left, colLeft, colW, t) {
+    const x0 = left ? colLeft - 0.1 * colW : colLeft + 0.62 * colW;
+    const span = 0.48 * colW;
+    const tone = hash(k, 81) < 0.5 ? '120,255,190' : '170,140,255';
+    ctx.lineCap = 'round';
+    for (let pass = 0; pass < 2; pass++) {
+      ctx.strokeStyle = `rgba(${tone},${pass ? 0.22 : 0.08})`;
+      ctx.lineWidth = (pass ? 5 : 26) * s;
+      ctx.beginPath();
+      for (let i = 0; i <= 12; i++) {
+        const f = i / 12;
+        const px = x0 + span * f;
+        const py = y + Math.sin(f * 5 + k + t * 0.4) * 22 * s + (f - 0.5) * (left ? -60 : 60) * s;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.stroke();
     }
   }
 
@@ -300,6 +364,7 @@ const Render = (() => {
   function drawSeedClock(ctx, k, y, s, left, colLeft, colW, look, t) {
     const x = colLeft + (left ? 0.02 + hash(k, 21) * 0.24 : 0.74 + hash(k, 21) * 0.24) * colW;
     const r = (26 + hash(k, 22) * 34) * s;
+    ctx.globalAlpha = sideFade(x);
     const spin = t * 0.04 * (hash(k, 23) < 0.5 ? 1 : -1) + hash(k, 24) * TAU;
     const n = 18;
     const ink = mix(look.sky.haze, [255, 250, 240], 0.5);
@@ -338,6 +403,7 @@ const Render = (() => {
   function drawDriftPetal(ctx, k, y, s, left, colLeft, colW, look, t) {
     const x = colLeft + (left ? -0.05 + hash(k, 31) * 0.3 : 0.75 + hash(k, 31) * 0.3) * colW;
     const size = (60 + hash(k, 32) * 70) * s;
+    ctx.globalAlpha = sideFade(x);
     const tint = mix(look.sky.haze, [255, 236, 240], 0.35);
     ctx.save();
     ctx.translate(x, y);
@@ -362,6 +428,7 @@ const Render = (() => {
     const x = colLeft + (left ? 0.03 + hash(k, 41) * 0.26 : 0.71 + hash(k, 41) * 0.26) * colW
       + Math.sin(t * 0.6 + k) * 8 * s;
     const size = (14 + hash(k, 42) * 16) * s;
+    ctx.globalAlpha = sideFade(x);
     ctx.save();
     ctx.translate(x, y);
     ctx.rotate(Math.sin(t * 0.8 + k * 1.7) * 0.25);
@@ -403,10 +470,17 @@ const Render = (() => {
   // ---------- the ground and the stem (world space) ----------
 
   // The frozen world the seed started from, far below the first worlds.
+  // The horizon sits high enough above the bottom of the start view that the
+  // start prompt stays on plain ground, clear of the horizon line and stalks.
+  function groundTop(view) {
+    return clamp(view.height * (1 - CFG.anchor) - 105, 110, 175);
+  }
+
   function drawGround(ctx, state, view) {
     const bottom = state.camY + view.height;
-    if (bottom < GROUND.top - 10) return;
-    const { x, top, radius } = GROUND;
+    const top = groundTop(view);
+    if (bottom < top - 10) return;
+    const { x, radius } = GROUND;
     const cy = top + radius;
     const fill = ctx.createLinearGradient(0, top, 0, top + 260);
     fill.addColorStop(0, '#5a5170');
@@ -427,7 +501,7 @@ const Render = (() => {
     ctx.lineCap = 'round';
     for (let i = 0; i < 16; i++) {
       const gx = -120 + i * 47 + hash(i, 51) * 20;
-      if (Math.abs(gx - x) < 40) continue;
+      if (Math.abs(gx - x) < 92) continue;   // keep clear of the home world's ring
       const a = (gx - x) / radius;
       const baseX = x + Math.sin(a) * radius;
       const baseY = cy - Math.cos(a) * radius + 2;
@@ -470,11 +544,11 @@ const Render = (() => {
   const Q = { x: 0, y: 0 };
 
   // The run's stem: one curve into every world in bloom, growing as it blooms.
-  function drawStem(ctx, state) {
+  function drawStem(ctx, state, view) {
     const worlds = state.worlds;
     let prev = null;
     if (worlds.length && worlds[0].index === 0) {
-      prev = { x: worlds[0].x + 6, y: GROUND.top + 6, index: -1 };
+      prev = { x: worlds[0].x + 6, y: groundTop(view) + 6, index: -1 };
     }
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
@@ -486,7 +560,9 @@ const Render = (() => {
   }
 
   function drawStemPiece(ctx, a, b, state) {
-    const grow = a.index < 0 ? 1 : easeOutCubic(b.bloom);
+    // The stem reaches the new world within a fifth of a second, so it is never
+    // seen hanging in mid-air.
+    const grow = a.index < 0 ? 1 : easeOutCubic(clamp(b.bloom * 2.5, 0, 1));
     if (grow <= 0) return;
     const dx = b.x - a.x;
     const dy = b.y - a.y;
@@ -601,18 +677,21 @@ const Render = (() => {
       ctx.fill();
     }
 
+    if (world.swayAmp) drawSwayTrack(ctx, world);
+
     // The orbit ring: where the seed gets caught. A dark edge under the dashes
     // keeps it readable on every sky, from night to the sun side.
     ctx.save();
     ctx.lineWidth = 3.4 + hint * 2;
-    ctx.strokeStyle = `rgba(20,10,36,${0.16 + hint * 0.2})`;
+    const warm = look.sky.warm;
+    ctx.strokeStyle = `rgba(20,10,36,${0.16 + warm * 0.18 + hint * 0.2})`;
     ctx.beginPath();
     ctx.arc(x, y, world.orbitR, 0, TAU);
     ctx.stroke();
     ctx.setLineDash([2.5, 8]);
     ctx.lineDashOffset = -state.time * 6 * world.spin;
     ctx.lineWidth = 1.5 + hint * 1.4;
-    ctx.strokeStyle = `rgba(255,244,214,${0.3 + hint * 0.55})`;
+    ctx.strokeStyle = `rgba(255,244,214,${Math.min(1, 0.3 + warm * 0.3 + hint * 0.55)})`;
     ctx.beginPath();
     ctx.arc(x, y, world.orbitR, 0, TAU);
     ctx.stroke();
@@ -623,21 +702,17 @@ const Render = (() => {
     ctx.arc(x, y, r, 0, TAU);
     ctx.clip();
 
-    // Bare rock first.
-    ctx.fillStyle = litGradient(ctx, world, ASH.light, ASH.deep);
-    ctx.fillRect(x - r, y - r, r * 2, r * 2);
-    drawCraters(ctx, world, 'rgba(40,32,58,0.3)', 'rgba(236,230,245,0.28)');
+    // A sleeping world is a closed bud, folded shut, faintly in its own colour.
+    if (world.bloom < 1) drawBud(ctx, world);
 
-    // Then the bloom, spreading from where the seed touched down.
+    // Then the bloom, opening from where the seed touched down with a petal-shaped edge.
     if (bloom > 0) {
       ctx.save();
-      ctx.beginPath();
-      ctx.arc(
-        x + Math.cos(world.bloomAngle) * r,
-        y + Math.sin(world.bloomAngle) * r,
-        bloom * r * 2.1, 0, TAU
-      );
-      ctx.clip();
+      const edge = bloom * r * 2.2;
+      if (world.bloom < 1) {
+        bloomEdge(ctx, world, edge);
+        ctx.clip();
+      }
       ctx.fillStyle = litGradient(ctx, world, palette.light, palette.deep);
       ctx.fillRect(x - r, y - r, r * 2, r * 2);
       ctx.globalAlpha = 0.4;
@@ -655,6 +730,14 @@ const Render = (() => {
       }
       ctx.globalAlpha = 1;
       ctx.restore();
+      if (world.bloom < 1) {
+        bloomEdge(ctx, world, edge);
+        ctx.strokeStyle = palette.petal;
+        ctx.globalAlpha = 0.8 * (1 - world.bloom);
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+      }
     }
 
     // Night side: shade towards the lower right, so each world reads as a ball.
@@ -685,7 +768,118 @@ const Render = (() => {
       ctx.stroke();
     }
 
+    // The closed tip of the bud, gone once it opens.
+    if (world.bloom < 1) {
+      const tint = budColours(palette);
+      ctx.globalAlpha = 1 - bloom;
+      ctx.fillStyle = tint.deep;
+      ctx.beginPath();
+      ctx.moveTo(x - r * 0.3, y - r * 0.93);
+      ctx.quadraticCurveTo(x - r * 0.05, y - r * 1.12, x + r * 0.06, y - r * 1.3);
+      ctx.quadraticCurveTo(x + r * 0.12, y - r * 1.08, x + r * 0.3, y - r * 0.93);
+      ctx.fill();
+      // Green sepals cupping the bud from below, so it reads as a plant.
+      ctx.fillStyle = '#3f7d55';
+      ctx.strokeStyle = 'rgba(16,40,26,0.6)';
+      ctx.lineWidth = 1;
+      for (const side of [-1, 0, 1]) {
+        const bx = x + side * r * 0.42;
+        const by = y + r * (side ? 0.86 : 1.0);
+        ctx.beginPath();
+        ctx.moveTo(bx - r * 0.2, by + r * 0.08);
+        ctx.quadraticCurveTo(bx + side * r * 0.25, by - r * 0.05, bx + side * r * 0.32, by - r * 0.42);
+        ctx.quadraticCurveTo(bx + side * r * 0.05, by - r * 0.08, bx + r * 0.2, by + r * 0.12);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+    }
+
     drawFlora(ctx, world, state);
+  }
+
+  const budCache = new Map();
+  function budColours(palette) {
+    let tint = budCache.get(palette.name);
+    if (!tint) {
+      const hex = (h) => { const n = parseInt(h.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; };
+      tint = {
+        light: css(mix(hex(ASH.light), hex(palette.light), 0.42), 1),
+        deep: css(mix(hex(ASH.deep), hex(palette.deep), 0.55), 1),
+        fold: css(mix(hex(ASH.deep), hex(palette.deep), 0.3), 0.7),
+      };
+      budCache.set(palette.name, tint);
+    }
+    return tint;
+  }
+
+  // Five folded petals wrapped round each other, drawn inside the world's circle.
+  function drawBud(ctx, world) {
+    const { x, y, radius: r, palette } = world;
+    const tint = budColours(palette);
+    ctx.fillStyle = litGradient(ctx, world, tint.light, tint.deep);
+    ctx.fillRect(x - r, y - r, r * 2, r * 2);
+    const order = [-1, 1, -0.5, 0.5, 0];
+    for (let i = 0; i < order.length; i++) {
+      const f = order[i];
+      const top = x + f * r * 0.35;
+      const left = x + f * r * 1.05 - r * 0.62;
+      const right = x + f * r * 1.05 + r * 0.62;
+      ctx.beginPath();
+      ctx.moveTo(x + f * r * 0.2, y + r * 1.02);
+      ctx.quadraticCurveTo(left, y + r * 0.1, top, y - r * 1.02);
+      ctx.quadraticCurveTo(right, y + r * 0.1, x + f * r * 0.2, y + r * 1.02);
+      ctx.fillStyle = i % 2 ? 'rgba(255,255,255,0.08)' : 'rgba(20,10,40,0.1)';
+      ctx.fill();
+      ctx.strokeStyle = tint.fold;
+      ctx.lineWidth = 1.3;
+      ctx.stroke();
+    }
+  }
+
+  // The edge of a bloom that is still opening: a ring of rounded petal lobes.
+  function bloomEdge(ctx, world, size) {
+    const cx = world.x + Math.cos(world.bloomAngle) * world.radius;
+    const cy = world.y + Math.sin(world.bloomAngle) * world.radius;
+    ctx.beginPath();
+    for (let i = 0; i <= 64; i++) {
+      const a = (i / 64) * TAU;
+      const reach = size * (0.82 + 0.2 * Math.abs(Math.sin(a * 4 + world.petalPhase)));
+      const px = cx + Math.cos(a) * reach;
+      const py = cy + Math.sin(a) * reach;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+  }
+
+  // A drifting world shows the line it slides along, so its motion can be read at a glance.
+  function drawSwayTrack(ctx, world) {
+    const y = world.y + world.orbitR + 10;
+    const from = world.baseX - world.swayAmp;
+    const to = world.baseX + world.swayAmp;
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = 'rgba(20,10,36,0.35)';
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.moveTo(from, y);
+    ctx.lineTo(to, y);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,244,214,0.55)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(from, y);
+    ctx.lineTo(to, y);
+    ctx.moveTo(from, y - 5);
+    ctx.lineTo(from, y + 5);
+    ctx.moveTo(to, y - 5);
+    ctx.lineTo(to, y + 5);
+    ctx.stroke();
+    ctx.fillStyle = '#fff4d6';
+    ctx.beginPath();
+    ctx.arc(world.x, y, 3.5, 0, TAU);
+    ctx.fill();
   }
 
   // Flowers, petals and grass come up around the rim, starting where the seed landed.
@@ -705,7 +899,7 @@ const Render = (() => {
       ctx.save();
       ctx.translate(x + Math.cos(angle) * (r + 1), y + Math.sin(angle) * (r + 1));
       ctx.rotate(angle + sway);
-      ctx.scale(size, size);
+      ctx.scale(size * 1.5, size * 1.5);
       const kind = i % 3;
       if (kind === 0) {
         // A flower on a stalk.
@@ -801,6 +995,21 @@ const Render = (() => {
     const aim = state.aim;
     if (state.mode !== 'playing' || !aim) return;
     const ship = state.ship;
+    // A drifting target: a faint ring where it will be when the seed arrives.
+    if (aim.world && aim.world.swayAmp) {
+      ctx.save();
+      ctx.setLineDash([5, 6]);
+      ctx.strokeStyle = 'rgba(255,244,214,0.5)';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(aim.x, aim.world.y, aim.world.orbitR, 0, TAU);
+      ctx.stroke();
+      ctx.restore();
+      ctx.fillStyle = 'rgba(255,244,214,0.7)';
+      ctx.beginPath();
+      ctx.arc(aim.x, aim.world.y + aim.world.orbitR + 10, 3.5, 0, TAU);
+      ctx.fill();
+    }
     const length = lerp(300, 80, clamp(state.score / 12, 0, 1));
     for (let d = 18; d < length; d += 15) {
       const fade = (1 - d / length) * 0.8;
@@ -1029,6 +1238,51 @@ const Render = (() => {
     ctx.globalAlpha = 1;
   }
 
+  // While the frost is still below the view, its cold creeps in from the bottom
+  // edge and grows as it closes in. The frost itself and its rules are unchanged.
+  function drawFrostNear(ctx, view, state) {
+    if (state.mode === 'title') return;
+    const gap = state.frostY - (state.camY + view.height);
+    const near = clamp(1 - gap / 300, 0, 1);
+    if (near <= 0.02) return;
+    const { cw, ch, scale } = view;
+    const pulse = state.calm || near < 0.75 ? 1 : 0.85 + 0.15 * Math.sin(state.time * 7);
+    const h = (40 + 150 * near) * scale;
+    const cold = ctx.createLinearGradient(0, ch, 0, ch - h);
+    cold.addColorStop(0, `rgba(196,232,255,${0.5 * near * pulse})`);
+    cold.addColorStop(1, 'rgba(196,232,255,0)');
+    ctx.fillStyle = cold;
+    ctx.fillRect(0, ch - h, cw, h);
+
+    // Rime crystals climbing up from the bottom edge.
+    ctx.fillStyle = `rgba(236,248,255,${0.85 * near})`;
+    ctx.beginPath();
+    const step = 18 * scale;
+    for (let i = 0; i * step < cw + step; i++) {
+      const cx = i * step + hash(i, 91) * step * 0.6;
+      const tall = (4 + hash(i, 92) * 18) * near * scale;
+      const lean = (hash(i, 93) - 0.5) * 6 * scale;
+      ctx.moveTo(cx - 3 * scale, ch);
+      ctx.lineTo(cx + lean, ch - tall);
+      ctx.lineTo(cx + 3 * scale, ch);
+    }
+    ctx.fill();
+  }
+
+  // Every 25 worlds: a glow from the new bloom that washes over the view.
+  function drawMilestone(ctx, state) {
+    const m = state.milestone;
+    if (m <= 0 || !state.milestoneAt) return;
+    const { x, y, palette } = state.milestoneAt;
+    const k = state.calm ? m * 0.6 : m;
+    const reach = state.calm ? 420 : lerp(700, 260, m);
+    const glow = ctx.createRadialGradient(x, y, 0, x, y, reach);
+    glow.addColorStop(0, `rgba(${rgbOf(palette.light)},${0.45 * k})`);
+    glow.addColorStop(1, `rgba(${rgbOf(palette.light)},0)`);
+    ctx.fillStyle = glow;
+    ctx.fillRect(x - reach, y - reach, reach * 2, reach * 2);
+  }
+
   // On wide screens the playfield is a centred column; the sides fade to dark
   // so it is clear where the seed is lost.
   function drawCurtains(ctx, view) {
@@ -1093,10 +1347,11 @@ const Render = (() => {
     const top = state.camY - 160;
     const bottom = state.camY + view.height + 160;
     // The target ring lights up while the player is still learning.
-    const coaching = state.mode === 'playing' ? clamp(1 - (state.score - 4) / 4, 0, 1) : 0;
+    // After that it stays at half strength for the whole run.
+    const coaching = state.mode === 'playing' ? Math.max(0.5, clamp(1 - (state.score - 4) / 4, 0, 1)) : 0;
 
     drawGround(ctx, state, view);
-    drawStem(ctx, state);
+    drawStem(ctx, state, view);
     for (const world of state.worlds) {
       if (world.y < top || world.y > bottom) continue;
       const hint = state.aim && state.aim.world === world ? coaching : 0;
@@ -1106,6 +1361,7 @@ const Render = (() => {
       if (mote.taken || mote.y < top || mote.y > bottom) continue;
       drawMote(ctx, mote, state);
     }
+    drawMilestone(ctx, state);
     drawRings(ctx, state.rings);
     drawGuide(ctx, state);
     drawShip(ctx, state);
@@ -1113,6 +1369,7 @@ const Render = (() => {
     drawFrost(ctx, view, state);
 
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    drawFrostNear(ctx, view, state);
     drawCurtains(ctx, view);
     drawTopShade(ctx, view, look);
     drawScrim(ctx, view, state);

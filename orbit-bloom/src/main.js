@@ -56,6 +56,8 @@
     frostFlash: 0,
     shake: 0,
     scrim: 1,
+    milestone: 0,        // 1 right after every 25th world, fading to 0
+    milestoneAt: null,
   };
 
   function loadBest() {
@@ -87,6 +89,7 @@
     state.motes = [];
     state.particles = [];
     state.rings = [];
+    state.milestone = 0;
     state.anchor = home;
     state.aim = null;
     state.shake = 0;
@@ -162,9 +165,19 @@
     const ceiling = state.camY - CFG.topMargin;
     let target = null;
     let nearest = Infinity;
+    let targetX = 0;
     for (const world of state.worlds) {
       if (world === ship.world || world.y + world.orbitR < ceiling) continue;
-      const dx = world.x - ship.x;
+      // A drifting world will have moved by the time the seed gets there,
+      // so judge the aim against where it will be, not where it is now.
+      let wx = world.x;
+      if (world.swayAmp) {
+        for (let i = 0; i < 2; i++) {
+          const ahead = Math.max(0, ((wx - ship.x) * tx + (world.y - ship.y) * ty - world.orbitR * 0.7) / CFG.flightSpeed);
+          wx = swayX(world, state.time + ahead);
+        }
+      }
+      const dx = wx - ship.x;
       const dy = world.y - ship.y;
       const along = dx * tx + dy * ty;
       if (along <= 0 || along >= nearest) continue;
@@ -172,9 +185,14 @@
       if (miss <= world.orbitR + CFG.captureSlack) {
         target = world;
         nearest = along;
+        targetX = wx;
       }
     }
-    return { tx, ty, world: target };
+    return { tx, ty, world: target, x: targetX };
+  }
+
+  function swayX(world, time) {
+    return world.baseX + Math.sin(time * world.swayRate + world.swayPhase) * world.swayAmp;
   }
 
   function release() {
@@ -282,6 +300,27 @@
     ring(world.x, world.y, world.radius * 0.8, world.orbitR * 1.25, 0.45, '#fffbea', 2, 0.5);
     Sound.land(state.score);
     if (!calm) state.shake = Math.max(state.shake, 0.35);
+    if (state.score % 25 === 0) celebrate(world);
+  }
+
+  // Every 25 worlds: a wave of light from the new bloom and petals falling
+  // through the whole view. Calm mode keeps only a soft glow and a few petals.
+  function celebrate(world) {
+    state.milestone = 1;
+    state.milestoneAt = { x: world.x, y: world.y, palette: world.palette };
+    ring(world.x, world.y, world.radius, 520, 1.3, world.palette.petal, 7, 0.7);
+    ring(world.x, world.y, world.radius, 380, 1.0, '#fffbea', 3, 0.6);
+    for (let i = 0; i < 8; i++) {
+      spray(30 + i * 60 + rand(-20, 20), state.camY + rand(-10, 60), 5, {
+        colours: [world.palette.petal, world.palette.light, '#fff4d6'],
+        heading: Math.PI / 2,
+        spread: 1.2,
+        speed: [30, 120],
+        life: [1.6, 2.6],
+        size: [2.6, 4.2],
+        kind: 'petal',
+      });
+    }
   }
 
   function collect(mote) {
@@ -425,7 +464,7 @@
 
     for (const world of state.worlds) {
       if (world.swayAmp) {
-        world.x = world.baseX + Math.sin(state.time * world.swayRate + world.swayPhase) * world.swayAmp;
+        world.x = swayX(world, state.time);
       }
       if (world.bloomed && world.bloom < 1) {
         world.bloom = Math.min(1, world.bloom + dt / CFG.bloomTime);
@@ -448,6 +487,7 @@
     updateRings(dt);
     state.shake = Math.max(0, state.shake - dt * 3);
     state.frostFlash = Math.max(0, state.frostFlash - dt * 2);
+    state.milestone = Math.max(0, state.milestone - dt / 1.8);
     state.scrim += ((state.mode === 'playing' ? 0 : 1) - state.scrim) * Math.min(1, dt * 6);
   }
 
@@ -582,23 +622,45 @@
   syncDom();
 
   let last = performance.now();
-  let slowFor = 0;
-  let watched = 0;
+  // Sharpness guard. Slow frames alone are not enough to lower sharpness: a phone
+  // in battery saver runs at a steady 30 fps however little is drawn. So a step
+  // down is a trial: if frames do not get clearly faster with fewer pixels,
+  // drawing was not the problem, the old sharpness comes back and it stops trying.
+  const guard = { span: 0, frames: 0, trial: null, done: false };
+  function watchFrames(raw) {
+    if (guard.done || state.paused || document.hidden || raw > 0.25) return;
+    if ((window.devicePixelRatio || 1) <= 1.5) {
+      guard.done = true;
+      return;
+    }
+    guard.span += raw;
+    guard.frames += 1;
+    if (guard.span < 2) return;
+    const average = guard.span / guard.frames;
+    guard.span = 0;
+    guard.frames = 0;
+    if (guard.trial) {
+      const trial = guard.trial;
+      guard.trial = null;
+      if (average > trial.before * 0.85) {
+        dprCap = trial.cap;
+        fitToWindow();
+        guard.done = true;
+      }
+      return;
+    }
+    if (average > 0.021 && dprCap > 1.5) {
+      guard.trial = { cap: dprCap, before: average };
+      dprCap = Math.max(1.5, Math.min(dprCap, window.devicePixelRatio || 1) - 0.75);
+      fitToWindow();
+    }
+  }
+
   function frame(now) {
     const raw = Math.max(0, (now - last) / 1000);
     const dt = Math.min(0.033, raw);
     last = now;
-    // Keep 60 fps on slower phones: if frames stay slow for two seconds of play,
-    // draw with fewer pixels (sharpness steps 3 -> 2.25 -> 1.5).
-    if (!state.paused && !document.hidden && raw < 0.25) {
-      watched += raw;
-      slowFor = raw > 0.021 ? slowFor + raw : Math.max(0, slowFor - raw * 0.5);
-      if (watched > 1.5 && slowFor > 2 && dprCap > 1.5 && (window.devicePixelRatio || 1) > 1.5) {
-        dprCap = Math.max(1.5, Math.min(dprCap, window.devicePixelRatio || 1) - 0.75);
-        slowFor = 0;
-        fitToWindow();
-      }
-    }
+    watchFrames(raw);
     if (!state.paused) update(dt);
     Render.draw(ctx, view, state);
     requestAnimationFrame(frame);
