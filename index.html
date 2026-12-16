@@ -96,6 +96,7 @@
     <img data-game="vinga" src="images/vinga.webp" alt="" width="1600" height="900">
     <img data-game="orbit-bloom" src="images/orbit-bloom.webp" alt="" width="1600" height="900">
     <img data-game="aetheris" src="images/aetheris.webp" alt="" width="1600" height="900">
+    <img data-game="riftline" src="images/riftline.webp" alt="" width="1600" height="900">
   </div>
 
   <main class="menu">
@@ -104,6 +105,7 @@
       <a class="game" data-game="vinga" href="vinga/" aria-describedby="about-vinga">Vinga</a>
       <a class="game" data-game="orbit-bloom" href="orbit-bloom/" aria-describedby="about-orbit-bloom">Orbit Bloom</a>
       <a class="game" data-game="aetheris" href="aetheris/" aria-describedby="about-aetheris">Aetheris</a>
+      <a class="game" data-game="riftline" href="riftline/" aria-describedby="about-riftline">Riftline</a>
     </nav>
 
     <section class="details">
@@ -154,6 +156,18 @@
         </p>
         <a class="play" href="aetheris/"><span lang="sv">Spela Aetheris</span><span lang="en">Play Aetheris</span></a>
       </article>
+
+      <article data-game="riftline" id="about-riftline">
+        <p class="pitch">
+          <span lang="sv">Tower defense på flytande öar. Bygg torn, ge dem element och skicka monster genom riften till din väns ö. Var tionde runda kommer en boss.</span>
+          <span lang="en">Tower defense on floating islands. Build towers, give them elements and send monsters through the rift to your friend's island. Every tenth round brings a boss.</span>
+        </p>
+        <p class="keys">
+          <span lang="sv">Mus eller tryck. Bjud in en vän med en länk, eller spela mot datorn. Mobil går också.</span>
+          <span lang="en">Mouse or touch. Invite a friend with a link, or play the computer. A phone works too.</span>
+        </p>
+        <a class="play" href="riftline/"><span lang="sv">Spela Riftline</span><span lang="en">Play Riftline</span></a>
+      </article>
     </section>
   </main>
 
@@ -179,6 +193,9 @@
     // Orbit Bloom reads its language from the address, so a visitor who chose Swedish here keeps it there.
     document.querySelectorAll('a[href^="orbit-bloom/"]').forEach((a) => {
       a.setAttribute('href', lang === 'sv' ? 'orbit-bloom/?lang=sv' : 'orbit-bloom/');
+    });
+    document.querySelectorAll('a[href^="riftline/"]').forEach((a) => {
+      a.setAttribute('href', lang === 'sv' ? 'riftline/?lang=sv' : 'riftline/');
     });
   };
   // The page is in English. Swedish is shown only to a visitor who has chosen it with the button.

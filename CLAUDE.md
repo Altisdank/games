@@ -9,6 +9,7 @@ This repository is the website at https://altisdank.github.io/games/. GitHub Pag
 | `images/` | The picture of each game and the picture shown when the link is shared |
 | `vinga-3d/`, `vinga/` | Web exports from Godot 4.7.2. Never edit these by hand, export again instead |
 | `orbit-bloom/` | A copy of the Orbit Bloom browser game (plain JavaScript) |
+| `riftline/` | Built copy of Riftline (Three.js + PeerJS, from `npm run build`). Source lives in the private repo `Altisdank/riftline` |
 | `aetheris/` | A copy of the Aetheris browser game (JavaScript, Three.js r187 and PeerJS bundled in `aetheris/vendor/`). Its source, tests and Electron/Capacitor setup live on the `aetheris-source` branch |
 | `.nojekyll` | Tells GitHub Pages to serve the files as they are |
 
