@@ -1,0 +1,28 @@
+<svg viewBox="-10 -12 140 130" xmlns="http://www.w3.org/2000/svg" >
+  <defs>
+    <radialGradient id="g-glodis" cx="38%" cy="30%" r="80%">
+      <stop offset="0%" stop-color="#ffad94"/>
+      <stop offset="45%" stop-color="#ff6a3d"/>
+      <stop offset="100%" stop-color="#bf502e"/>
+    </radialGradient>
+    <clipPath id="c-glodis"><path d="M60,36 C82,36 95,52 95,70 C95,90 80,101 60,101 C40,101 25,90 25,70 C25,52 38,36 60,36Z"/></clipPath>
+  </defs>
+  <g>
+    <ellipse cx="60" cy="106" rx="39" ry="6" fill="#000" opacity=".22"/>
+    <g fill="#bf502e" stroke="#331a1f" stroke-width="3.5"><ellipse cx="44.25" cy="100" rx="9" ry="6"/><ellipse cx="75.75" cy="100" rx="9" ry="6"/></g>
+    <g class="kin-top"><path d="M44,45 C38,29 52,25 54,13 C62,23 66,9 64,1 C80,13 84,33 76,45 Z" fill="#ffc04d" stroke="#331a1f" stroke-width="3" stroke-linejoin="round"/>
+        <path d="M53,43 C50,33 58,31 60,23 C68,31 70,39 67,43 Z" fill="#fff3a8"/></g>
+    <path d="M60,36 C82,36 95,52 95,70 C95,90 80,101 60,101 C40,101 25,90 25,70 C25,52 38,36 60,36Z" fill="#331a1f" stroke="#331a1f" stroke-width="8" stroke-linejoin="round"/>
+    <path d="M60,36 C82,36 95,52 95,70 C95,90 80,101 60,101 C40,101 25,90 25,70 C25,52 38,36 60,36Z" fill="url(#g-glodis)" />
+    <g clip-path="url(#c-glodis)">
+      <ellipse cx="44" cy="49" rx="11" ry="6" fill="#fff" opacity=".28" transform="rotate(-25 44 49)"/>
+    </g>
+    <g class="kin-face"><circle cx="47" cy="66" r="7" fill="#fff" stroke="#331a1f" stroke-width="2.5"/>
+     <circle cx="48.2" cy="66.8" r="4.06" fill="#1b1430"/>
+     <circle cx="49.6" cy="63.76" r="1.54" fill="#fff"/><circle cx="73" cy="66" r="7" fill="#fff" stroke="#331a1f" stroke-width="2.5"/>
+     <circle cx="74.2" cy="66.8" r="4.06" fill="#1b1430"/>
+     <circle cx="75.6" cy="63.76" r="1.54" fill="#fff"/><path d="M38,54 L53,60 M82,54 L67,60" stroke="#331a1f" stroke-width="4" stroke-linecap="round"/><g fill="#ff6f91" opacity=".38"><ellipse cx="38" cy="75" rx="5.5" ry="3.4"/><ellipse cx="82" cy="75" rx="5.5" ry="3.4"/></g><path d="M52,78 Q60,85 68,78" fill="none" stroke="#1b1430" stroke-width="3" stroke-linecap="round"/>
+        <path d="M55,79.5 l2.5,5 l2.5,-4 Z M65,79.5 l-2.5,5 l-2.5,-4 Z" fill="#fff" stroke="#1b1430" stroke-width="1.2" stroke-linejoin="round"/></g>
+    
+  </g>
+</svg>
