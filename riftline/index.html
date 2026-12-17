@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
-<meta name="theme-color" content="#1b1440">
+<meta name="theme-color" content="#2a1c12">
 <title>Riftline – PvP Tower Defense</title>
 <meta name="description" content="Riftline: a 3D tower defense where you face a friend right in the browser. Build towers, send enemies through the rift.">
 <link rel="manifest" href="manifest.webmanifest">
@@ -11,9 +11,9 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,700;0,9..144,900;1,9..144,700&family=Atkinson+Hyperlegible:wght@400;700&family=JetBrains+Mono:wght@700&display=swap" rel="stylesheet">
-  <script type="module" crossorigin src="./assets/index-CKMSaZS5.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-CBlhrzow.css">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,700;0,9..144,800;1,9..144,600;1,9..144,700&family=Alegreya+Sans:wght@400;500;700;800&family=JetBrains+Mono:wght@700&display=swap" rel="stylesheet">
+  <script type="module" crossorigin src="./assets/index-7zii6pyJ.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-JBZ4QJ_2.css">
 </head>
 <body>
 <canvas id="c"></canvas>
@@ -36,7 +36,7 @@
   <div id="watchShade" class="hidden"></div>
   <div id="mini"><div id="miniLabel"><span lang="sv">Motståndarens ö</span><span lang="en">Opponent's island</span></div><div id="miniStats"></div><div class="watchHint"><span lang="sv">Titta live</span><span lang="en">Watch live</span></div></div>
   <div id="side">
-    <div id="tabs"><button data-tab="build" class="on"><span lang="sv">BYGG</span><span lang="en">BUILD</span></button><button data-tab="send"><span lang="sv">SKICKA</span><span lang="en">SEND</span></button></div>
+    <div id="tabs"><button data-tab="build" class="on"><span lang="sv">Bygg</span><span lang="en">Build</span></button><button data-tab="send"><span lang="sv">Skicka</span><span lang="en">Send</span></button></div>
     <div id="buildPanel" class="panel"></div>
     <div id="sendPanel" class="panel hidden"></div>
     <div id="queue"></div>
@@ -52,7 +52,7 @@
 <!-- Menus -->
 <div id="menu" class="screen">
   <div class="card">
-    <h1>RIFTLINE</h1>
+    <h1>Riftline</h1>
     <p class="tag"><span lang="sv">Försvara din kristall. Skicka monster genom riften till din kompis ö.</span><span lang="en">Defend your crystal. Send monsters through the rift to your friend's island.</span></p>
     <div id="mainBtns">
       <button class="primary" id="btnHost"><span lang="sv">Skapa match &amp; bjud in kompis</span><span lang="en">Create match &amp; invite a friend</span></button>
@@ -63,7 +63,7 @@
       </div>
     </div>
     <div id="joinBox" class="hidden">
-      <input id="joinCode" maxlength="5" placeholder="CODE" autocomplete="off" spellcheck="false">
+      <input id="joinCode" maxlength="5" placeholder="Code" autocomplete="off" spellcheck="false">
       <button class="primary" id="btnJoin"><span lang="sv">Gå med</span><span lang="en">Join</span></button>
       <button id="btnBack1" class="ghost"><span lang="sv">Tillbaka</span><span lang="en">Back</span></button>
     </div>
@@ -95,9 +95,9 @@
     <ul lang="sv">
       <li><b>Bygg torn</b> på gräset bredvid stigen. Välj torn i menyn (eller tangent 1–8) och klicka på en ruta.</li>
       <li><b>Klicka på ett torn</b> för att uppgradera (nivå 1–4), sälja eller byta mål. På <b>nivå 5</b> väljer du ett element: ⚡ blixt (kedjeblixt), 🔥 eld (brinner), 💧 vatten (knuffar tillbaka, gör blöt), ❄ is (saktar ner) eller ☠ gift.</li>
-      <li>Fler torn låses upp ju längre matchen går. Var 10:e runda kommer en <b>BOSS</b>, och fienderna byter skepnad.</li>
+      <li>Fler torn låses upp ju längre matchen går. Var 10:e runda kommer en <b>boss</b>, och fienderna byter skepnad.</li>
       <li>⏩ startar nästa våg direkt (mot datorn) och ger bonusguld för tiden som är kvar.</li>
-      <li><b>Skicka fiender</b> till motståndaren under SKICKA. De kommer nästa runda, och din <b>inkomst</b> ökar för alltid.</li>
+      <li><b>Skicka fiender</b> till motståndaren under Skicka. De kommer nästa runda, och din <b>inkomst</b> ökar för alltid.</li>
       <li>Inkomsten betalas ut i början av varje runda. Döda fiender ger guld.</li>
       <li>Läcker en fiende fram till din kristall tappar du liv. Den som når 0 först förlorar.</li>
       <li><b>Flygande</b> fiender kräver luftvärn: Skyhook, Arc eller Venom. <b>Osynliga</b> Wisps syns bara nära en Beacon, en Lance eller med Stasis.</li>
@@ -107,9 +107,9 @@
     <ul lang="en">
       <li><b>Build towers</b> on the grass next to the path. Pick a tower in the menu (or keys 1–8) and click a tile.</li>
       <li><b>Click a tower</b> to upgrade it (levels 1–4), sell it or change its target. At <b>level 5</b> you pick an element: ⚡ electric (chain lightning), 🔥 fire (burning), 💧 water (knocks back, makes wet), ❄ ice (slows) or ☠ poison.</li>
-      <li>More towers unlock as the match goes on. Every 10th round a <b>BOSS</b> arrives, and the enemies change shape.</li>
+      <li>More towers unlock as the match goes on. Every 10th round a <b>boss</b> arrives, and the enemies change shape.</li>
       <li>⏩ starts the next wave right away (against the computer) and gives bonus gold for the time left.</li>
-      <li><b>Send enemies</b> to your opponent under SEND. They arrive next round, and your <b>income</b> goes up for good.</li>
+      <li><b>Send enemies</b> to your opponent under Send. They arrive next round, and your <b>income</b> goes up for good.</li>
       <li>Income is paid at the start of every round. Killing enemies gives gold.</li>
       <li>If an enemy reaches your crystal you lose lives. Whoever hits 0 first loses.</li>
       <li><b>Flying</b> enemies need anti-air: Skyhook, Arc or Venom. <b>Invisible</b> Wisps are only seen near a Beacon, a Lance or with Stasis.</li>
@@ -133,7 +133,7 @@
 
 <div id="end" class="screen hidden">
   <div class="card">
-    <h1 id="endTitle">VICTORY</h1>
+    <h1 id="endTitle">Victory</h1>
     <p id="endSub"></p>
     <table id="endStats"></table>
     <button class="primary" id="btnRematch">Play again</button>
@@ -141,6 +141,6 @@
   </div>
 </div>
 
-<div id="loading">RIFTLINE</div>
+<div id="loading">Riftline</div>
 </body>
 </html>
