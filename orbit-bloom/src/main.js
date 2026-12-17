@@ -350,6 +350,7 @@
     ship.squash = 0;
     state.aim = null;
     state.hops += 1;
+    if (state.hops === 1) syncDom();   // the first-leap hint goes away at once
     if (!steerTold && state.hops >= 2 && !state.steerTip) showSteerTip();
     spray(ship.x, ship.y, 7, {
       colours: ['#fff4d6', world.palette.petal],
@@ -1201,7 +1202,9 @@
     view.height = ch / scale;
     canvas.width = Math.round(cw * dpr);
     canvas.height = Math.round(ch * dpr);
-    ctx.imageSmoothingQuality = 'high';
+    // 'low' (plain bilinear) is enough: pictures are scaled to their size once, in
+    // art.js, and drawn about 1:1; 'high' made every stretched draw several times slower.
+    ctx.imageSmoothingQuality = 'low';
     Art.reset();   // scaled copies of the art are made again at the new size
     const root = document.documentElement.style;
     root.setProperty('--u', `${scale}px`);
@@ -1378,7 +1381,8 @@
     if (event.repeat) return;
     // A focused button (Continue, Start from Earth...) takes Space and Enter itself.
     const focused = document.activeElement;
-    if ((event.code === 'Space' || event.code === 'Enter') && focused && focused.tagName === 'BUTTON' && focused !== ui.sound) return;
+    // That includes the sound button: Enter or Space on it toggles the sound, not the game.
+    if ((event.code === 'Space' || event.code === 'Enter') && focused && focused.tagName === 'BUTTON' && buttonLive(focused)) return;
     if (event.code === 'Space' || event.code === 'Enter' || event.code === 'ArrowUp') {
       event.preventDefault();
       act();
@@ -1393,6 +1397,13 @@
       setPaused(!state.paused);
     }
   });
+
+  // A button still on show: not one in a panel that is fading out (its own mode is over).
+  function buttonLive(button) {
+    const panel = button.closest('.panel');
+    if (!panel) return true;
+    return panel.id === ({ title: 'start', dead: 'over', station: 'station', intro: 'intro' })[state.mode];
+  }
 
   ui.sound.addEventListener('click', () => {
     toggleSound();
@@ -1422,14 +1433,19 @@
   ui.stationTitle.textContent = TEXT.station;
   ui.barName.textContent = TEXT.keeper.name;
   ui.againEarth.textContent = TEXT.fromEarth;
+  // Each of these hides itself; letting go of the focus hands Space straight back
+  // to the game (a hidden, focused button used to swallow the first press).
   ui.continueBtn.addEventListener('click', () => {
     Sound.unlock();
+    ui.continueBtn.blur();
     if (state.mode === 'title' && checkpoint) restart(checkpoint);
   });
   ui.againStation.addEventListener('click', () => {
+    ui.againStation.blur();
     if (state.mode === 'dead' && checkpoint) restart(checkpoint);
   });
   ui.againEarth.addEventListener('click', () => {
+    ui.againEarth.blur();
     if (state.mode === 'dead') restart(null);
   });
   ui.stationSub.textContent = TEXT.stationSub;

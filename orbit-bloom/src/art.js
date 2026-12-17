@@ -10,10 +10,12 @@
 // pivot in pixels. The reader accepts the usual shapes of that file (see readFrames).
 const Art = (() => {
   const DIR = 'art/';
-  // name: [has JSON, fallback frame grid [columns, rows, names] when the JSON is missing]
+  // name: [has JSON, fallback frame grid [columns, rows, names] when the JSON is missing].
+  // A sheet with a JSON but no grid cannot be cut up without it: if the JSON does
+  // not load, the sheet counts as missing and the code-drawn version is used.
   const FILES = {
     bar_window_view: [false],
-    bar_room: [true],   // the JSON only says where the porthole, neon and lamp are
+    bar_room: [true, null, 'optional'],   // the JSON only says where the porthole, neon and lamp are
     bar_counter: [false],
     bar_neon: [true, [2, 1, ['on', 'off']]],
     keeper: [true],
@@ -28,6 +30,7 @@ const Art = (() => {
       'crack1', 'crack2', 'crack3', 'shade', 'rim', '', '', '',
     ]]],
     earth_horizon: [false],
+    fire: [true],
     sky_nebula: [false],
     sky_far: [false],
   };
@@ -113,7 +116,7 @@ const Art = (() => {
   }
 
   function load(name) {
-    const [hasJson, grid] = FILES[name];
+    const [hasJson, grid, optional] = FILES[name];
     const sheet = { name, img: null, ready: false, failed: false, frames: null, meta: null };
     sheets[name] = sheet;
     const img = new Image();
@@ -126,6 +129,10 @@ const Art = (() => {
         sheet.meta = meta;
         let frames = meta ? readFrames(meta) : null;
         if ((!frames || !Object.keys(frames).length) && grid) frames = gridFrames(img, grid);
+        if (hasJson && !grid && !optional && (!frames || !Object.keys(frames).length)) {
+          sheet.failed = true;
+          return;
+        }
         if (!frames || !Object.keys(frames).length) {
           frames = { full: { name: 'full', x: 0, y: 0, w: img.naturalWidth, h: img.naturalHeight, px: img.naturalWidth / 2, py: img.naturalHeight / 2 } };
         }
@@ -268,6 +275,34 @@ const Art = (() => {
     return s && s.ready ? { w: s.img.naturalWidth, h: s.img.naturalHeight } : null;
   }
 
+  // The same frame as a flat silhouette in one colour (rgb "r,g,b"), for rims and
+  // outlines. The tinted sheet is made once per colour.
+  const tints = new Map();
+  function drawTinted(ctx, name, key, x, y, unit, dev, rgb) {
+    const fr = frame(name, key);
+    if (!fr) return false;
+    const id = `${name}#${rgb}`;
+    let sheet = tints.get(id);
+    if (!sheet) {
+      const src = sheets[name].img;
+      const c = document.createElement('canvas');
+      c.width = src.naturalWidth;
+      c.height = src.naturalHeight;
+      const g = c.getContext('2d');
+      g.drawImage(src, 0, 0);
+      g.globalCompositeOperation = 'source-in';
+      g.fillStyle = `rgb(${rgb})`;
+      g.fillRect(0, 0, c.width, c.height);
+      sheet = { name: id, img: c };
+      tints.set(id, sheet);
+    }
+    const w = fr.w * unit;
+    const h = fr.h * unit;
+    const img = scaled(sheet, fr, Math.max(1, Math.round(w * dev)), Math.max(1, Math.round(h * dev)));
+    ctx.drawImage(img, x - fr.px * unit, y - fr.py * unit, w, h);
+    return true;
+  }
+
   // Throws away the scaled copies, e.g. after the window changed size.
   function reset() {
     cache = new Map();
@@ -293,5 +328,5 @@ const Art = (() => {
     return c;
   }
 
-  return { ready, frame, meta, draw, drawCanvas, image, size, reset, glow, files: Object.keys(FILES) };
+  return { ready, frame, meta, draw, drawTinted, drawCanvas, image, size, reset, glow, files: Object.keys(FILES) };
 })();
