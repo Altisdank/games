@@ -31,18 +31,25 @@ function difficulty(index) {
   return 1 - Math.exp(-Math.max(0, index) / CFG.rampWorlds);
 }
 
-// The two steps of the climb: wider gaps first, then a faster pace.
-function gapLevel(index) {
-  return 1 - Math.exp(-Math.max(0, index - CFG.easyUntil) / CFG.gapWorlds);
+// One smooth curve for the whole climb, with no steps: flat and easy over the
+// first ten worlds, then steeper, then levelling off near 1.
+// 0 at world 0, about 0.08 at 10, 0.28 at 20, 0.52 at 30, 0.73 at 40, 0.95 at 60.
+function ramp(index) {
+  const k = Math.max(0, index) / CFG.rampScale;
+  return 1 - Math.exp(-k * k);
 }
 
-// How far outside its drawn ring a world catches the astronaut: wider on the easy stretch.
-function slackOf(world) {
-  return world.index < CFG.easyUntil ? CFG.captureSlackEasy : CFG.captureSlack;
+function gapLevel(index) {
+  return ramp(index);
 }
 
 function paceLevel(index) {
-  return 1 - Math.exp(-Math.max(0, index - CFG.paceFrom) / CFG.paceWorlds);
+  return ramp(index);
+}
+
+// How far outside its drawn ring a world catches the astronaut: wide early, narrowing.
+function slackOf(world) {
+  return lerp(CFG.captureSlackEasy, CFG.captureSlack, ramp(world.index));
 }
 
 function pickPalette(previous) {
@@ -135,7 +142,7 @@ function createNextWorld(previous) {
 
   // Never two drifting worlds in a row: hopping between two moving targets
   // is unfair even with perfect timing.
-  if (index > CFG.swayFromWorld && !previous.swayAmp && Math.random() < lerp(0.12, 0.4, level)) {
+  if (index > CFG.swayFromWorld && !previous.swayAmp && Math.random() < 0.4 * ramp(index)) {
     // Slow enough that a world moves less than half a ring during one flight.
     world.swayAmp = rand(22, 48);
     world.swayRate = TAU / rand(4.2, 6.5);
@@ -170,7 +177,8 @@ function createMote(from, to) {
 // only a flight can run into it.
 function createWisp(from, to) {
   if (to.index < CFG.wispFrom || from.station || to.station) return null;
-  const chance = lerp(CFG.wispChance, CFG.wispChanceMax, clamp((to.index - CFG.wispFrom) / 30, 0, 1));
+  const t = clamp((to.index - CFG.wispFrom) / 30, 0, 1);
+  const chance = CFG.wispChanceMax * t * t * (3 - 2 * t);   // from none, smoothly
   if (Math.random() > chance) return null;
   const y = (from.y + to.y) / 2;
   const clear = CFG.wispRadius + CFG.shipRadius + 10;

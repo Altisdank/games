@@ -791,7 +791,7 @@
     if (state.hops > 0) {
       // By the highest world reached, like the worlds themselves, so skipping
       // worlds does not keep the slow early fire.
-      const speed = state.top < CFG.easyUntil ? CFG.fireSpeedEasy : lerp(CFG.fireSpeedStart, CFG.fireSpeedEnd, paceLevel(state.top));
+      const speed = lerp(CFG.fireSpeedStart, CFG.fireSpeedEnd, paceLevel(state.top));
       state.fireY -= speed * dt;
     }
     state.fireY = Math.min(state.fireY, state.camY + view.height + CFG.fireMaxLag);

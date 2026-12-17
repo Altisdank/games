@@ -14,28 +14,23 @@ const CFG = {
   orbitSpeedStart: 2.5,  // radians per second on the first worlds
   orbitSpeedEnd: 4.6,    // radians per second the game creeps towards
   rampWorlds: 35,        // world size and how often worlds drift: about half way by world 25
-  // Harder the longer you play, in two steps. First the gaps widen (over the
-  // first ~15 worlds); then, once the player is comfortable, the pace picks up:
-  // orbit speed and the rising fire start to climb after world paceFrom.
+  // Harder the longer you play, along one smooth curve (ramp() in world.js):
+  // gaps, orbit speed, catch margin, drifting worlds and the fire all follow it.
   gapStart: 175,
   gapEnd: 215,
-  gapWorlds: 12,
-  paceFrom: 10,
-  paceWorlds: 30,
   homeRadius: 40,        // the first bloom, on a stem straight out of the burning earth
   ringGap: 30,           // orbit ring distance from a world's surface
   captureSlack: 8,       // a ring catches the seed a little outside its drawn line
-  captureSlackEasy: 15,  // ... and further out on the easy stretch up to the first station
-  easyUntil: 10,         // worlds 1-9 are the easy stretch: gentle gaps, slow fire, wide catch
+  captureSlackEasy: 15,  // ... and further out on the first worlds, narrowing along ramp() to captureSlack
 
   bloomTime: 0.45,       // seconds for a world to bloom
-  swayFromWorld: 10,     // worlds start drifting sideways after this one
+  swayFromWorld: 4,      // worlds may drift sideways after this one, rarely at first (see ramp)
   moteChance: 0.4,
   moteRadius: 22,
   motePushback: 110,     // how far a sun mote shoves the fire down
 
-  fireSpeedEasy: 12,     // up to the first station: about 20 s of rest on a world on a phone
-  fireSpeedStart: 22,    // after it, climbing towards fireSpeedEnd
+  rampScale: 35,         // the difficulty curve: see ramp() in world.js
+  fireSpeedStart: 5,     // units per second on the first world, along ramp() to fireSpeedEnd
   fireSpeedEnd: 66,
   fireStartGap: -30,     // the fire starts just inside the bottom of the view (negative = inside)
   fireIntroGap: 170,     // where it starts before the intro brings it up
@@ -71,8 +66,7 @@ const CFG = {
   brakeFuel: 0.5,        // seconds of standing still per flight at level 1
   brakeFuelPerLevel: 0.35,
   // Fire wisps: drifting embers between worlds from this world on; touching one burns you.
-  wispFrom: 25,
-  wispChance: 0.25,
+  wispFrom: 20,          // wisps fade in smoothly from here
   wispChanceMax: 0.45,
   wispRadius: 8,
   // Energy ring: bursts out by itself when a wisp comes close, then recharges.
