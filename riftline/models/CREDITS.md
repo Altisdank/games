@@ -7,7 +7,7 @@ They were converted from FBX/glTF to GLB (scaled, textures shrunk) for the web.
 - Animal Pack Vol.2: dog, wolf, cat
 - Animated Monster Pack: slime, skeleton, dragon, bat (mbat.glb)
 - Cute Animated Monsters pack: alien, alien_tall, bat, bee, cactus, crab, cthulhu, cyclops, deer, demon, ghost, greendemon, mushroom, panda, skull, tree, yeti
-- Stylized Nature MegaKit (free version): trees, bushes, rocks, flowers, ferns, grass, pebbles (nature.glb)
+- Stylized Nature MegaKit (free/standard version, 68 models), CC0 1.0, by Quaternius (quaternius.com), via opengameart.org/content/stylized-nature-megakit: nature2.glb holds Pine_1 to Pine_5, CommonTree_1 to CommonTree_5, DeadTree_1 to DeadTree_5, TwistedTree_1 and TwistedTree_3, Rock_Medium_1 to Rock_Medium_3, Grass_Wispy_Tall, Grass_Wispy_Short, Grass_Common_Tall, Grass_Common_Short, Bush_Common, Bush_Common_Flowers, Fern_1, Flower_3_Group, Mushroom_Common, Pebble_Round_2, Pebble_Round_3, Plant_1_Big and Plant_7_Big (Vine_1 and Vine_2 reuse the Grass_Wispy_Tall and Plant_1_Big meshes). Merged into one GLB with the bark simplified (meshoptimizer), leaf and grass cards thinned, normal maps dropped and textures shrunk to 256 to 512 px.
 
 ## Hearthvale look (village, textures, fonts)
 
