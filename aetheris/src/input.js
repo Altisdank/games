@@ -1,10 +1,13 @@
 // Unified input: keyboard + mouse + touch all feed one object the game reads.
 const keys = new Set();
-const KEY_ACTIONS = { KeyE: 'exit', KeyF: 'torch', KeyQ: 'scan', KeyX: 'sonic', Space: 'jump', Digit1: 'sw0', Digit2: 'sw1', Digit3: 'sw2', KeyM: 'mute' };
+let mouseRope = false, mouseThrow = false;
+const CTRL_GUARD = ['KeyR', 'KeyS', 'KeyD', 'KeyA', 'KeyF', 'KeyW', 'KeyE', 'KeyG', 'KeyQ'];
+const KEY_ACTIONS = { KeyE: 'exit', KeyF: 'torch', KeyQ: 'scan', KeyX: 'sonic', Space: 'jump', Digit1: 'sw0', Digit2: 'sw1', Digit3: 'sw2', KeyM: 'mute', KeyV: 'call' };
 
 export const input = {
-  x: 0, y: 0, turn: 0, onFoot: false, boost: false, drift: false, lookX: 0, lookY: 0,
-  touch: { x: 0, y: 0, boost: false, drift: false },   // written by touchControls.js
+  x: 0, y: 0, turn: 0, onFoot: false, boost: false, drift: false, rope: false, crouch: false, jumpHeld: false, throwHeld: false, lookX: 0, lookY: 0,
+  playing: false, onWarn: null,                        // set by main.js: guards against Ctrl+W while playing
+  touch: { x: 0, y: 0, boost: false, drift: false, rope: false, crouch: false, throw: false },   // written by touchControls.js
   click: null,                                         // {x,y} in NDC for cockpit switch raycasts
   _pressed: new Set(), _mx: 0, _my: 0,
   press(a) { this._pressed.add(a); },
@@ -18,7 +21,11 @@ export const input = {
     this.x = Math.max(-1, Math.min(1, kx + this.touch.x));
     this.y = Math.max(-1, Math.min(1, ky + this.touch.y));
     this.boost = k('ShiftLeft') || k('ShiftRight') || this.touch.boost;
-    this.drift = k('Space') || this.touch.drift;
+    this.drift = this.jumpHeld = k('Space') || this.touch.drift;
+    this.rope = k('KeyR') || mouseRope || this.touch.rope;
+    // Sneak: hold Ctrl or C (C always works; Ctrl+W can close the tab outside fullscreen).
+    this.crouch = k('KeyC') || k('ControlLeft') || k('ControlRight') || this.touch.crouch;
+    this.throwHeld = k('KeyG') || mouseThrow || this.touch.throw;
     this.lookX = this._mx; this.lookY = this._my; this._mx = this._my = 0;
   },
   endFrame() { this._pressed.clear(); this.click = null; },
@@ -29,17 +36,41 @@ export function initInput(canvas) {
   const typing = (e) => e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA');
   addEventListener('keydown', (e) => {
     if (typing(e)) return;
+    if (input.playing && e.ctrlKey && CTRL_GUARD.includes(e.code)) e.preventDefault();   // Ctrl held to sneak must not reload, save or bookmark
+    if (input.playing && !e.repeat && (e.code === 'ControlLeft' || e.code === 'ControlRight') && !safety.locked) input.onWarn?.();
     if (!e.repeat && KEY_ACTIONS[e.code]) input.press(KEY_ACTIONS[e.code]);
     keys.add(e.code);
     if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
   });
   addEventListener('keyup', (e) => keys.delete(e.code));
-  addEventListener('blur', () => keys.clear());
+  addEventListener('blur', () => { keys.clear(); mouseRope = mouseThrow = false; });
+  // Right button holds the rope. Mouse events, so it also registers while the left button is down.
+  // Left button held with the mouse captured: aim a throw (released: throw).
+  canvas.addEventListener('mousedown', (e) => { if (e.button === 2) mouseRope = true; if (e.button === 0 && document.pointerLockElement === canvas) mouseThrow = true; });
+  addEventListener('mouseup', (e) => { if (e.button === 2) mouseRope = false; if (e.button === 0) mouseThrow = false; });
+  canvas.addEventListener('contextmenu', (e) => e.preventDefault());
   document.addEventListener('visibilitychange', () => keys.clear());
   addEventListener('mousemove', (e) => { if (document.pointerLockElement === canvas) input.addLook(e.movementX * 0.0023, e.movementY * 0.0023); });
   canvas.addEventListener('pointerdown', (e) => {
-    if (e.pointerType === 'touch') return;   // touch is handled in touchControls.js
+    if (e.pointerType === 'touch' || e.button !== 0) return;   // touch is handled in touchControls.js
     input.click = { x: (e.clientX / innerWidth) * 2 - 1, y: -(e.clientY / innerHeight) * 2 + 1 };
     input.press('click');
   });
 }
+
+// Ctrl+W closes a browser tab and cannot be blocked in a normal window. On the click that starts play:
+// go fullscreen and lock W and Ctrl where the browser allows it; while playing, leaving asks first.
+export const safety = {
+  locked: false,
+  start() {
+    const el = document.documentElement;
+    const lock = () => navigator.keyboard?.lock?.(['KeyW', 'ControlLeft', 'ControlRight']).then(() => { safety.locked = true; }, () => {});
+    try { el.requestFullscreen?.().then(lock, () => {}); } catch (e) { /* not allowed here */ }
+  },
+};
+addEventListener('beforeunload', (e) => { if (input.playing) { e.preventDefault(); e.returnValue = ''; } });
+document.addEventListener('fullscreenchange', () => {
+  if (document.fullscreenElement) return;
+  safety.locked = false;
+  if (input.playing) input.onWarn?.();
+});

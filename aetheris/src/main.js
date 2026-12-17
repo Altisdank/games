@@ -2,21 +2,26 @@
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { createWorld, centerX, STALL_Z, FISSURE_Z } from './world.js';
+import { Story } from './story.js';
+import * as mazeLib from './maze.js';
+import { TUNE } from './tuning.js';
 import { Skiff, SKIFF_COLORS } from './vehicle.js';
 import { OnFoot } from './playerOnFoot.js';
 import { Tools, ShockwaveShader } from './tools.js';
 import { GameAudio } from './audio.js';
 import { Net, makeRoomCode, cleanCode } from './network.js';
 import { RemotePlayers } from './remotePlayers.js';
-import { input, initInput } from './input.js';
+import { input, initInput, safety } from './input.js';
 import { initTouchControls, isTouchDevice } from './touchControls.js';
 import { Hud } from './hud.js';
 import { clamp, damp } from './util.js';
 import { tr, applyLang, setLang, getLang } from './i18n.js';
+import { SootShader, grainTexture, LOOK, setFlameScale } from './look.js';
+import { paintTitlePlate } from './menu.js';
+import { Mic, initMicUI } from './mic.js';
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('game');
@@ -24,12 +29,14 @@ const mobile = isTouchDevice();
 const params = new URLSearchParams(location.search);
 
 // ------------------------------------------------------------------ renderer
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: !mobile, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(devicePixelRatio || 1, mobile ? 1.5 : 2));
+let renderer;
+try { renderer = new THREE.WebGLRenderer({ canvas, antialias: !mobile, powerPreference: 'high-performance' }); }
+catch (e) { window.aetherisFail?.('This game needs WebGL, and your browser could not start it. Turn on hardware acceleration or try another browser.'); throw e; }
+renderer.setPixelRatio(Math.min(devicePixelRatio || 1, mobile ? 1.25 : 1.5));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 0.9;
+renderer.toneMapping = THREE.NeutralToneMapping;   // art.md: matte pigment, no filmic glow
+renderer.toneMappingExposure = 1;
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(62, 1, 0.1, 4000);
@@ -49,22 +56,30 @@ const world = createWorld(scene, { mobile });
 
 const composer = new EffectComposer(renderer);
 composer.addPass(new RenderPass(scene, camera));
-if (!mobile) composer.addPass(new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.32, 0.45, 1.05));
+// No bloom (art.md): only fire and daylight are bright. The soot pass grades and draws the tunnel.
 const shockPass = new ShaderPass(ShockwaveShader);
 composer.addPass(shockPass);
 composer.addPass(new OutputPass());
+const soot = new ShaderPass(SootShader);
+soot.uniforms.tGrain.value = grainTexture();
+composer.addPass(soot);
+const S = soot.uniforms;
 
 function resize() {
   const w = innerWidth, h = innerHeight;
   renderer.setSize(w, h, false); composer.setSize(w, h);
   camera.aspect = w / h; camera.updateProjectionMatrix();
   shockPass.uniforms.uAspect.value = w / h;
+  S.uAspect.value = w / h; S.uRes.value.set(w, h);
 }
 addEventListener('resize', resize); resize();
 
 // ------------------------------------------------------------------ game objects
 const audio = new GameAudio();
 const hud = new Hud(audio);
+// The optional microphone (off until the player turns it on in its panel). Opening the panel in play pauses (solo).
+const mic = new Mic(audio);
+const micUI = initMicUI(mic, { onOpen: () => { if (G.phase !== 'lobby') { setPaused(true); if (document.pointerLockElement) document.exitPointerLock(); } } });
 const myColor = Math.floor(Math.random() * SKIFF_COLORS.length);
 const skiff = new Skiff(world, SKIFF_COLORS[myColor]);
 scene.add(skiff.group);
@@ -74,12 +89,15 @@ const tools = new Tools(scene, world, audio);
 const remotes = new RemotePlayers(scene, world);
 const net = new Net();
 initInput(canvas);
+input.onWarn = () => story.maze.ctrlWarning();
 const touch = mobile ? initTouchControls(canvas, $('touch')) : null;
 
-const G = { phase: 'lobby', cam: 'cockpit', mode: 'solo', time: 0, gates: 0, beacons: 0, done: false, name: 'Drifter' };
+const G = { phase: 'lobby', cam: 'cockpit', mode: 'solo', chapter: 1, time: 0, startTime: 0, gates: 0, beacons: 0, won: false, name: 'Drifter' };
+const story = new Story({ G, scene, world, foot, skiff, hud, audio, mobile });
 const camPos = new THREE.Vector3(), v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), v3 = new THREE.Vector3();
 const ray = new THREE.Raycaster();
-let shake = 0, netT = 0, lastHit = 0;
+let tunnelBlack = TUNE.maze.tunnel.black;
+let shake = 0, netT = 0, lastHit = 0, throwHeld = false, tunnel = TUNE.maze.tunnel.clear, darkT = 0, grainT = 0;
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 // ------------------------------------------------------------------ lobby
@@ -91,15 +109,18 @@ for (const b of document.querySelectorAll('.mode')) b.addEventListener('click', 
 });
 if (params.get('room')) $('code').value = cleanCode(params.get('room'));
 applyLang();
+paintTitlePlate($('plate'));
 const muteLabel = () => { $('mute').textContent = audio.muted ? tr('Ljud av', 'Sound off') : tr('Ljud på', 'Sound on'); $('room').title = tr('Kopiera inbjudan', 'Copy invite link'); };
 muteLabel();
-$('langbtn').onclick = () => { setLang(getLang() === 'sv' ? 'en' : 'sv'); muteLabel(); };
+$('langbtn').onclick = () => { setLang(getLang() === 'sv' ? 'en' : 'sv'); muteLabel(); micUI.refresh(); };
 
 function begin() {
+  if (G.phase !== 'lobby') return;
+  document.activeElement?.blur();   // or Enter would press the start button again and lock you in the cockpit
   lobby.classList.add('hide'); document.body.dataset.phase = 'cockpit';
-  G.phase = 'cockpit'; G.name = ($('name').value || 'Drifter').slice(0, 14);
+  G.phase = 'cockpit'; G.name = ($('name').value || 'Drifter').slice(0, 14); G.startTime = G.time;
   audio.start(); hud.say('wake');
-  hud.objective(tr('Väck svävaren', 'Wake the Aether-Skiff'));
+  safety.start();   // fullscreen + keyboard lock where allowed: Ctrl (sneak) + W must not close the tab
 }
 $('solo').onclick = () => { G.mode = 'solo'; begin(); };
 $('create').onclick = async () => {
@@ -143,6 +164,7 @@ function wireNet() {
         d.shattered.forEach((id) => world.shatter(world.crystals[id]));
         d.revealed.forEach((id) => world.reveal(world.hiddens[id]));
         d.taken.forEach((id) => world.takeHidden(world.hiddens[id]));
+        G.beacons = d.taken.length;
         if (d.relic) world.takeRelic();
         break;
       case 'state': remotes.onState(d.id, d); break;
@@ -160,8 +182,9 @@ function wireNet() {
         break;
       }
       case 'shatter': tools.shatterById(d.i); break;
+      case 'throw': if (G.chapter === 2) story.maze.stones.throw(v1.fromArray(d.o), d.y, d.p, true); break;   // drawn only: enemies are per client
       case 'take': { const h = world.hiddens[d.i]; if (h && !h.taken) { world.takeHidden(h); G.beacons++; audio.pickup(); } break; }
-      case 'relic': if (!world.relic.taken) finish(false); break;
+      case 'relic': if (!world.relic.taken) takeRelic(false); break;
       case 'bye': { const r = remotes.map.get(d.id); if (r) hud.toast(tr(`${r.name} gick`, `${r.name} left`)); remotes.remove(d.id); break; }
     }
   };
@@ -181,56 +204,85 @@ function sendState() {
 function flipSwitch(i) {
   const sw = skiff.group.userData.switches[i];
   if (!sw || sw.userData.on) return;
-  sw.userData.on = true; sw.material.color.setHex(0x4be3ff); sw.position.y += 0.03;
+  sw.userData.on = true; sw.userData.flip?.();
   skiff.ignition++; audio.click(true); audio.ignite(skiff.ignition);
-  if (skiff.ignition >= 3) { world.openDoor(); hud.say('ignite'); G.phase = 'drive'; hud.objective(tr('Starta och följ kanjonen mot solen', 'Launch and follow the canyon toward the sun')); }
+  if (skiff.ignition >= 3) { world.openDoor(); hud.say('ignite'); G.phase = 'drive'; }
 }
 
 function exitSkiff() {
+  if (skiff.flight && skiff.pos.y - world.terrainHeight(skiff.pos.x, skiff.pos.z) > 6) { hud.toast(tr('Gå ner till marken först', 'Come down to the ground first')); return; }
   if (skiff.speed > 9) { hud.toast(tr('Sakta ner för att kliva ut', 'Slow down to step out')); return; }
   const side = skiff.yaw + Math.PI / 2;
   let x = skiff.pos.x - Math.sin(side) * 3.2, z = skiff.pos.z - Math.cos(side) * 3.2;
   if (world.wallFactor(x, z) > 0.25) { x = skiff.pos.x + Math.sin(side) * 3.2; z = skiff.pos.z + Math.cos(side) * 3.2; }
   skiff.occupied = false; G.phase = 'foot'; G.cam = 'foot';
   foot.enter(x, z, skiff.yaw); foot.pos.y = world.groundAt(x, z, skiff.pos.y + 1);
-  camera.fov = 72; camera.updateProjectionMatrix();
-  if (!mobile) hud.toast(tr('WASD går, piltangenterna vänder. Klicka för att se dig om med musen.', 'WASD walks, the arrow keys turn. Click to look around with the mouse.'));
+  camera.fov = TUNE.foot.fov; camera.updateProjectionMatrix();
 }
 function boardSkiff() {
-  if (foot.pos.distanceTo(skiff.pos) > 7) return;
+  if (foot.pos.distanceTo(skiff.pos) > 7 || skiff.summon) return;
   if (document.pointerLockElement) document.exitPointerLock();
   foot.leave(); skiff.occupied = true; G.phase = 'drive'; G.cam = 'chase'; camPos.copy(camera.position);
+  story.boarded();
 }
 
 function doScan() {
   const o = G.phase === 'foot' ? v1.copy(foot.pos).setY(foot.pos.y + 1.4) : v1.copy(skiff.pos);
-  if (tools.scan(o, true)) net.send({ k: 'scan', o: o.toArray().map((v) => +v.toFixed(1)) });
+  if (tools.scan(o, true)) {
+    net.send({ k: 'scan', o: o.toArray().map((v) => +v.toFixed(1)) });
+    if (G.chapter === 2) story.maze.loud('scan');
+  }
 }
 function doSonic() {
   let o, d;
   if (G.phase === 'foot') { d = camera.getWorldDirection(v2); o = v1.copy(camera.position).addScaledVector(d, 0.8); }
   else { d = v2.set(0, 0, -1).applyQuaternion(skiff.group.quaternion); o = v1.copy(skiff.pos).addScaledVector(d, 3.5); }
   if (tools.fireSonic(o, d, true)) {
+    if (G.chapter === 2) story.maze.loud('sonic');
     net.send({ k: 'sonic', o: o.toArray().map((v) => +v.toFixed(1)), d: d.toArray().map((v) => +v.toFixed(3)) });
     if (G.phase === 'drive') skiff.vel.addScaledVector(d, -3.5);
     shake = Math.max(shake, 0.5);
   }
 }
-function finish(mine) {
-  world.takeRelic(); audio.relic(); hud.say('relic'); G.done = true;
+function takeRelic(mine) {
+  world.takeRelic(); audio.relic(); hud.say('relic');
   if (mine) net.send({ k: 'relic' });
-  hud.objective(tr('Ankarskärvan är räddad', 'Anchor Shard recovered'));
-  setTimeout(() => $('endcard').classList.add('show'), 9000);
 }
 $('endcard').onclick = () => $('endcard').classList.remove('show');
 
 // ------------------------------------------------------------------ main loop
 const timer = new THREE.Timer();
+// Pause (solo only): the window loses focus, or Esc lets go of the mouse while on foot. Enemies freeze.
+let paused = false, hadLock = false;
+function setPaused(on) {
+  if (on && (G.phase === 'lobby' || net.room || net.connected || (navigator.webdriver && !window.__allowPause))) return;
+  if (paused === on) return;
+  paused = on; $('pause').classList.toggle('show', on);
+}
+function resume() {
+  if (!paused) return;
+  setPaused(false);
+  if (G.phase === 'foot' && !mobile) { try { canvas.requestPointerLock?.()?.catch?.(() => {}); } catch { /* needs a real click */ } }
+}
+addEventListener('blur', () => setPaused(true));
+document.addEventListener('visibilitychange', () => { if (document.hidden) setPaused(true); });
+document.addEventListener('pointerlockchange', () => {
+  const locked = !!document.pointerLockElement;
+  if (hadLock && !locked && G.phase === 'foot' && !mobile) setPaused(true);
+  hadLock = locked;
+});
+$('pause').addEventListener('click', resume);
+addEventListener('keydown', (e) => { if (paused && e.code !== 'Escape') resume(); });
+window.__pause = setPaused;
+
 function frame() {
   timer.update();
   const dt = Math.min(0.05, timer.getDelta());
+  // The microphone keeps its meter and calibration running even while paused (its panel pauses the game).
+  const voice = mic.update(dt); micUI.frame();
+  if (paused) { composer.render(0); return; }
   G.time += dt;
-  input.onFoot = G.phase === 'foot';
+  input.onFoot = G.phase === 'foot'; input.playing = G.phase !== 'lobby';
   input.poll();
   const playing = G.phase !== 'lobby';
 
@@ -250,15 +302,25 @@ function frame() {
         if (best >= 0) flipSwitch(best);
       }
     } else {
-      if (input.consume('exit')) G.phase === 'drive' ? (G.cam === 'chase' && exitSkiff()) : boardSkiff();
+      if (input.consume('exit')) G.phase === 'drive' ? (G.cam === 'chase' && exitSkiff()) : (G.chapter === 2 && story.maze.pickUp()) || boardSkiff();
       if (input.consume('scan')) doScan();
       let fire = input.consume('sonic');
       if (input.consume('click')) {
         if (G.phase === 'foot' && !mobile && document.pointerLockElement !== canvas) canvas.requestPointerLock?.();
-        else fire = true;
+        else if (G.chapter !== 2) fire = true;   // down there a stray click must not roar; X still fires
       }
-      if (fire && G.cam !== 'cockpit') doSonic();
+      // No sonic blast in the maze: it is a stealth level, and the cannon would only wake everything.
+      if (fire && G.phase === 'foot' && story.inMaze) hud.toast(tr('Ljudkanonen är tyst här nere. Den skulle väcka allt.', 'The sonic cannon stays quiet down here. It would wake everything.'));
+      else if (fire && G.cam !== 'cockpit') doSonic();
       if (G.phase === 'foot' && input.consume('torch')) { foot.torchOn = !foot.torchOn; audio.click(foot.torchOn); }
+      if (input.consume('call')) story.callSkiff();
+      // Throw: hold (click, G or the Throw button) to see the arc, let go to throw.
+      const held = G.phase === 'foot' && G.chapter === 2 && input.throwHeld;
+      if (throwHeld && !held && G.phase === 'foot') {
+        const s = story.maze.throwStone(camera);
+        if (s) net.send({ k: 'throw', o: s.pos.toArray().map((v) => +v.toFixed(2)), y: +foot.yaw.toFixed(3), p: +foot.pitch.toFixed(3) });
+      }
+      throwHeld = held; story.maze.aiming = held;
     }
   }
 
@@ -266,8 +328,12 @@ function frame() {
   skiff.update(dt, input);
   if (skiff.hit > 0.15 && G.time - lastHit > 0.3) { audio.thud(skiff.hit); shake = Math.max(shake, skiff.hit); lastHit = G.time; }
   skiff.hit = 0;
+  foot.voice = G.phase === 'foot' && G.chapter === 2 ? voice : 0; story.maze.voiceOn = mic.on;
+  if (mic.on && G.chapter === 3) { mic.stop(); hud.toast(tr('Mikrofonen är av nu. Här uppe lyssnar inget.', 'The microphone is off now. Nothing up here is listening.')); }
   if (G.phase === 'foot') foot.update(dt, G.time, input);
-  if (foot.fell) hud.toast(tr('Klyftan spottade ut dig igen.', 'The fissure spat you back out.'));
+  if (G.phase === 'foot' && foot.fell) hud.toast(foot.fell !== 'fissure' ? tr('Du föll. Tillbaka till senaste säkra plats.', 'You fell. Back to the last safe spot.')
+    : mobile ? tr('Klyftan är för bred att springa över. Skanna för att se bron, hoppa i fart eller svinga över med Rep.', 'Too wide to run across. Scan to see the bridge, take a running Jump, or swing over with Rope.')
+      : tr('Klyftan är för bred att springa över. Tryck Q för att se bron, hoppa i fart eller svinga över med R.', 'Too wide to run across. Press Q to see the bridge, take a running jump (space), or swing over with R.'));
 
   // ---- gates / pickups / story triggers
   if (G.phase === 'drive') {
@@ -279,18 +345,18 @@ function frame() {
     }
   }
   const me = G.phase === 'foot' ? foot.pos : skiff.pos;
-  for (const h of world.hiddens) if (h.kind === 'beacon' && h.revealed && !h.taken && h.mesh.position.distanceTo(me) < 3.2) {
+  for (const h of world.hiddens) if (h.kind === 'beacon' && h.revealed && !h.taken && h.mesh.position.distanceTo(me) < 4) {
     world.takeHidden(h); G.beacons++; audio.pickup(); net.send({ k: 'take', i: h.id }); hud.toast(tr(`Minnesfyr ${G.beacons} av 4: en röst från tiden före Klyvningen`, `Memory beacon ${G.beacons} of 4: a voice from before the Sundering`));
   }
-  if (!world.relic.taken && G.phase === 'foot' && foot.pos.distanceTo(world.relic.pos) < 4.5) finish(true);
-  if (playing) {
+  if (!world.relic.taken && G.phase === 'foot' && foot.pos.distanceTo(world.relic.pos) < 4.5) takeRelic(true);
+  if (playing && G.chapter === 1) {
     const z = me.z;
-    if (G.cam === 'cockpit' && skiff.pos.z < world.deck.minZ - 3) { G.cam = 'chase'; camPos.copy(camera.position); hud.say('launch'); hud.objective(tr('Flyg genom resonansportarna och nå graven', 'Thread the resonance gates and reach the trench')); }
+    if (G.cam === 'cockpit' && skiff.pos.z < world.deck.minZ - 3) { G.cam = 'chase'; camPos.copy(camera.position); hud.say('launch'); }
     if (z < -185) hud.say('crystal');
     if (z < -270) hud.say('salt');
-    if (z < -540) { hud.say('descent'); if (!G.done) hud.objective(tr('Sjunk ner. Var tyst.', 'Descend. Stay quiet.')); }
+    if (z < -540) hud.say('descent');
     if (z < -790) hud.say('trench');
-    if (z < STALL_Z - 6) { hud.say('stall'); if (!G.done) hud.objective(tr('Till fots: hitta ankarskärvan i den dränkta staden', 'On foot: find the Anchor Shard in the drowned city')); }
+    if (z < STALL_Z - 6) hud.say('stall');
     if (G.phase === 'foot' && z < FISSURE_Z + 26) hud.say('fissure');
   }
 
@@ -315,7 +381,18 @@ function frame() {
     camera.fov = damp(camera.fov, 62 + skiff.speed * 0.24 + skiff.boostT * 10, 4, dt); camera.updateProjectionMatrix();
   }
 
-  world.update(dt, camera.position);
+  if (G.phase === 'foot') {
+    // The maze narrows the view: lower FOV and a black vignette that closes further while chased.
+    const maze = story.inMaze, T = TUNE.maze;
+    const fov = maze ? (mobile && innerHeight > innerWidth ? T.fovPortrait : T.fov) : TUNE.foot.fov;
+    if (Math.abs(camera.fov - fov) > 0.05) { camera.fov = damp(camera.fov, fov, 5, dt); camera.updateProjectionMatrix(); }
+    const chased = maze && story.maze.chasing && !calm;
+    tunnel = damp(tunnel, chased ? T.tunnel.chasedClear : T.tunnel.clear, 3, dt);
+    const k = (tunnel - T.tunnel.clear) / (T.tunnel.chasedClear - T.tunnel.clear);
+    tunnelBlack = T.tunnel.black + (T.tunnel.chasedBlack - T.tunnel.black) * k;
+    hud.tunnel(maze ? tunnel : null, tunnelBlack);
+  } else hud.tunnel(null);
+  world.update(dt, camera.position, story.cave);
   tools.update(dt, camera, shockPass);
   remotes.update(dt, G.time);
 
@@ -324,41 +401,88 @@ function frame() {
 
   // ---- audio + HUD
   const noise = G.phase === 'foot' ? foot.noise : skiff.noise;
-  audio.update(dt, { speed: G.phase === 'foot' ? 0 : skiff.speed, flow: skiff.flow, boost: skiff.boostT, abyss: world.state.abyss, power: skiff.power, engine: skiff.power * (G.phase === 'foot' ? clamp(1 - foot.pos.distanceTo(skiff.pos) / 40, 0, 1) : 1) });
-  let prompt = '';
-  if (G.phase === 'cockpit') prompt = mobile ? tr('Tryck på de tre hologramknapparna', 'Tap the three holo-switches') : tr('Slå på hologramknapparna: klicka på dem eller tryck <b>1</b> <b>2</b> <b>3</b>', 'Flip the holo-switches: click them or press <b>1</b> <b>2</b> <b>3</b>');
-  else if (G.phase === 'drive') {
-    if (G.cam === 'cockpit') prompt = mobile ? tr('För spaken framåt för att starta', 'Push the stick forward to launch') : tr('Håll in <b>W</b> för att starta', 'Hold <b>W</b> to launch');
-    else if (skiff.stalled && skiff.speed < 9) prompt = mobile ? tr('Magnetdimman har stoppat motorn. Tryck på <b>Kliv ut</b>', 'The EM fog has stalled the drive. Tap <b>Exit</b>') : tr('Magnetdimman har stoppat motorn. Tryck <b>E</b> för att kliva ut', 'The EM fog has stalled the drive. Press <b>E</b> to step out');
-    else if (G.time < 60 && skiff.pos.z > -200) prompt = mobile ? tr('Drifta i kurvorna, flöde ger fart, ljudstöten krossar kristall', 'Drift through bends, Flow boosts, the sonic pulse breaks crystal') : tr('<b>WASD</b> flyg, <b>mellanslag</b> drifta, <b>skift</b> flöde, <b>Q</b> skanna, <b>klick</b> eller <b>X</b> ljudstöt, <b>E</b> kliv ut', '<b>WASD</b> fly, <b>space</b> drift, <b>shift</b> Flow boost, <b>Q</b> scan, <b>click</b> or <b>X</b> sonic pulse, <b>E</b> step out');
-  } else if (G.phase === 'foot') {
-    if (foot.pos.distanceTo(skiff.pos) < 7) prompt = mobile ? tr('Tryck på <b>Ombord</b> för att kliva in', 'Tap <b>Board</b> to get back in') : tr('Tryck <b>E</b> för att kliva ombord', 'Press <b>E</b> to board the skiff');
+  audio.update(dt, { speed: G.phase === 'foot' ? 0 : skiff.speed, flow: skiff.flow, boost: skiff.boostT, abyss: world.state.abyss, power: skiff.power, maze: G.chapter === 2, engine: skiff.power * (G.phase === 'foot' ? clamp(1 - foot.pos.distanceTo(skiff.pos) / 40, 0, 1) : 1) });
+  const { target } = story.update(dt);
+  // Fright: the view shakes (the first scare, being caught) and jolts a little on each hard heartbeat.
+  if (G.phase === 'foot' && G.chapter === 2 && !calm) {
+    const L = story.maze.look, k = Math.max(L.shake, story.maze.jolt * 0.8, story.maze.shot.shake) + L.pulse * L.throb * 0.12;
+    if (k > 0.01) {
+      camera.position.x += (Math.random() - 0.5) * 0.09 * k; camera.position.y += (Math.random() - 0.5) * 0.07 * k;
+      camera.rotation.x += (Math.random() - 0.5) * 0.03 * k; camera.rotation.z = (Math.random() - 0.5) * 0.05 * k;
+    }
   }
-  // Say what to do about glass in the way, and how far off the goal is.
-  if (G.phase === 'drive' && G.cam === 'chase' && world.crystals.some((c) => c.alive && skiff.pos.z - c.pos.z > 0 && skiff.pos.z - c.pos.z < 70 && Math.abs(skiff.pos.x - c.pos.x) < 14))
-    prompt = mobile ? tr('Tryck på <b>Ljudstöt</b> för att krossa glaset', 'Tap <b>Sonic</b> to break the glass') : tr('Tryck <b>X</b> eller klicka för att krossa glaset', 'Press <b>X</b> or click to break the glass');
-  if (G.phase === 'foot' && !world.relic.taken) {
-    const m = Math.round(Math.hypot(foot.pos.x - world.relic.pos.x, foot.pos.z - world.relic.pos.z));
-    hud.objective(tr(`Gå till ljuspelaren, ${m} meter`, `Walk to the pillar of light, ${m} metres`));
-    if (!prompt && !world.hiddens[0].revealed && foot.pos.z > FISSURE_Z - 8 && foot.pos.z < FISSURE_Z + 40) prompt = mobile ? tr('En klyfta ligger framför dig. Tryck på <b>Skanna</b> för att hitta vägen över', 'A fissure lies ahead. Tap <b>Scan</b> to find the way across') : tr('En klyfta ligger framför dig. Tryck <b>Q</b> för att hitta vägen över', 'A fissure lies ahead. Press <b>Q</b> to find the way across');
+  if (G.phase === 'foot' && G.chapter === 2) story.maze.shot.camera(camera);
+  camera.updateMatrixWorld();
+  // In the maze no distance marker, and no tool bars until one is used.
+  hud.mark('marker', story.inMaze ? null : target, camera);
+  const close = G.chapter === 2 && !!story.maze.shot.e;
+  if (close) story.teachT = 0;
+  document.body.classList.toggle('hush', G.chapter === 2 && story.maze.hushT > 0);
+  document.body.classList.toggle('notools', story.inMaze && tools.scanCd <= 0 && tools.sonicCd <= 0);
+  // A second, smaller marker on the nearest revealed beacon still to be picked up.
+  let beacon = null, near = 90;
+  if (G.chapter === 1 && G.phase === 'foot') for (const h of world.hiddens) {
+    if (h.kind !== 'beacon' || !h.revealed || h.taken) continue;
+    const d = h.mesh.position.distanceTo(foot.pos); if (d < near) { near = d; beacon = h.mesh.position; }
   }
-  hud.prompt(prompt);
+  hud.mark('marker2', beacon, camera);
+  // The hook the rope would grab.
+  const aim = G.phase === 'foot' && (foot.aim || foot.aimFar);
+  if (aim) v1.copy(aim).project(camera);
+  const seen = aim && v1.z < 1, ret = $('reticle');
+  ret.style.display = seen ? 'block' : 'none';
+  if (seen) {
+    ret.style.left = (clamp(v1.x, -0.94, 0.94) + 1) * 50 + '%'; ret.style.top = (1 - clamp(v1.y, -0.9, 0.9)) * 50 + '%';
+    ret.classList.toggle('on', !!foot.rope); ret.classList.toggle('far', !foot.aim);
+    ret.dataset.far = foot.aim ? '' : tr('utom räckhåll', 'out of reach');
+  }
   const others = remotes.count;
   let stats = tr(`Portar ${G.gates} av ${world.gates.length}, fyrar ${G.beacons} av 4`, `Gates ${G.gates} of ${world.gates.length}, beacons ${G.beacons} of 4`);
+  if (G.chapter === 2) stats = tr(`Stenar ${story.maze.stones.carried} av ${TUNE.maze.stone.carry}`, `Stones ${story.maze.stones.carried} of ${TUNE.maze.stone.carry}`);
   if (G.mode === 'clash' && others) stats += tr('. Rivaler: ', '. Rivals: ') + [...remotes.map.values()].map((r) => `${r.name} ${r.gates}`).join(', ');
   hud.update(dt, {
     speed: G.phase === 'foot' ? 0 : skiff.speed, flow: skiff.flow, boost: skiff.boostT, noise, abyss: world.state.abyss,
     scanCd: tools.scanCd / 3.5, sonicCd: tools.sonicCd / 0.9, frost: G.phase === 'lobby' ? 1 : 1 - skiff.ignition / 3, phase: G.phase,
     room: net.room ? tr(`${modeName(G.mode)}, rum ${net.room}, ${others + 1} uppkopplade`, `${modeName(G.mode)}, room ${net.room}, ${others + 1} online`) : '', stats,
   });
-  if (touch) touch.setPhase(G.phase, G.phase === 'foot' && foot.pos.distanceTo(skiff.pos) < 7);
+  if (touch) touch.setPhase(G.phase, {
+    nearSkiff: G.phase === 'foot' && foot.pos.distanceTo(skiff.pos) < 7, rope: G.phase === 'foot' && (foot.zone.ropeOk?.(foot.pos) ?? true) && foot.zone.anchors.some((a) => a.distanceTo(foot.pos) < 80),
+    pickup: G.phase === 'foot' && G.chapter === 2 && story.maze.stones.canPick(foot.pos), throwable: G.phase === 'foot' && story.inMaze && story.maze.stones.carried > 0, maze: G.phase === 'foot' && story.inMaze,
+    call: G.phase === 'foot' && story.openSky && foot.pos.distanceTo(skiff.pos) > 12, flying: G.phase === 'drive' && skiff.flight,
+  });
   document.body.dataset.phase = G.phase;
+
+  // ---- look: ink, the dark-adapted eye, grade and tunnel vision
+  const maze = G.phase === 'foot' && story.inMaze, hollow = G.chapter === 2;
+  LOOK.uTime.value = G.time; LOOK.uEye.value.copy(camera.position);
+  LOOK.uInk.value = hollow ? 3 : 1.2;
+  LOOK.uInkLo.value = hollow || world.state.abyss > 0.6 ? 0.004 : 0.03; LOOK.uInkHi.value = hollow || world.state.abyss > 0.6 ? 0.06 : 0.2;
+  darkT = maze && !foot.torchOn ? darkT + dt : 0;
+  LOOK.uAdapt.value = 0.05 * (foot.adapt || 0);
+  LOOK.uInkOn.value = 1 - 0.6 * (foot.adapt || 0);   // the dark-adapted eye sees shapes, not hatching
+  // His heart: a red throb at the edges of his eyes, a thump on every beat (fear.js). Steady with reduced motion.
+  const fear = maze ? story.maze.threat : 0, look = story.maze.look, scared = hollow && G.phase === 'foot';
+  S.uThrob.value = scared ? look.throb * look.ring * (close ? 0.5 : 1) : Math.max(0, S.uThrob.value - dt);
+  S.uPulse.value = scared ? (calm ? 0.3 : look.pulse) : 0;   // reduced motion: a faint steady ring
+  S.uTunnel.value = close ? 0.35 : damp(S.uTunnel.value, maze ? 1 : 0, 4, dt);
+  S.uClear.value = tunnel / 100 - (maze && !foot.torchOn ? 0.05 : 0) - 0.07 * story.maze.dread; S.uBlack.value = tunnelBlack / 100;
+  S.uFear.value = damp(S.uFear.value, fear, calm ? 0.5 : 3, dt);
+  S.uTime.value = calm ? 0 : G.time;
+  if ((grainT -= dt) <= 0 && !calm) { grainT = 1 / 12; S.uGrainShift.value.set(Math.random(), Math.random()); }
+  const abyss = world.state.abyss;
+  S.uVig.value = G.phase === 'lobby' ? 0.3 : 0.35 + 0.35 * abyss;
+  S.uShadow.value.setRGB(0.95 - 0.06 * abyss, 0.96 - 0.02 * abyss, 1.02 + 0.05 * abyss);
+  S.uHigh.value.setRGB(1.05 + 0.04 * abyss, 1.0, 0.92 - 0.04 * abyss);
+  S.uSat.value = 0.92 - 0.12 * abyss;
+  shockPass.enabled = shockPass.uniforms.uW.value.some((w) => w.w > 0);
+  setFlameScale(innerHeight * renderer.getPixelRatio(), camera.fov);
 
   input.endFrame();
   composer.render(dt);
 }
 renderer.setAnimationLoop(frame);
+$('lobby-msg').textContent = '';   // we started: clear any early "failed to start" note
 
 // Debug / test hooks (harmless in production; used by tests/smoke.mjs).
-window.__aetheris = { G, skiff, foot, world, tools, net, remotes, input, camera, flipSwitch, exitSkiff, boardSkiff, doScan, doSonic,
+window.__aetheris = { G, skiff, foot, world, tools, net, remotes, input, camera, story, hud, renderer, mic, micUI, flipSwitch, exitSkiff, boardSkiff, doScan, doSonic, mazeLib,
   warp(z) { const x = centerX(z); skiff.pos.set(x, world.terrainHeight(x, z) + 2.4, z); skiff.vel.set(0, 0, 0); skiff.yaw = 0; camPos.copy(skiff.pos); } };

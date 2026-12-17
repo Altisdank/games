@@ -9,7 +9,7 @@ const DELAY = 130;
 
 function createAvatar(color) {
   const g = new THREE.Group();
-  const suit = new THREE.MeshStandardMaterial({ color: 0x26303a, metalness: 0.5, roughness: 0.6 });
+  const suit = new THREE.MeshStandardMaterial({ color: 0x5a4a3a, metalness: 0.1, roughness: 0.85 });
   const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.3, 0.85, 6, 12), suit); body.position.y = 0.95; body.castShadow = true;
   const head = new THREE.Mesh(new THREE.SphereGeometry(0.2, 12, 10), suit); head.position.y = 1.72; head.castShadow = true;
   const visor = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.07, 0.1), new THREE.MeshBasicMaterial({ color })); visor.position.set(0, 1.74, -0.16);
@@ -52,8 +52,9 @@ export class RemotePlayers {
       r.skiff.position.set(lerp(A.p[0], B.p[0], k), lerp(A.p[1], B.p[1], k), lerp(A.p[2], B.p[2], k));
       r.skiff.rotation.set(lerp(A.r[0], B.r[0], k), angleLerp(A.r[1], B.r[1], k), lerp(A.r[2], B.r[2], k));
       const u = r.skiff.userData, pw = B.pw || 0, bo = B.b || 0;
-      for (const t of u.thrusters) t.material.color.copy(u.accent).multiplyScalar(0.25 + pw * (0.6 + bo * 2.2));
-      u.under.material.opacity = 0.03 + 0.09 * pw + 0.16 * bo;
+      for (const t of u.thrusters) t.material.color.setRGB(1, 0.6, 0.27).multiplyScalar(0.15 + pw * (0.55 + bo * 0.6));
+      u.exhaust.material.uniforms.uP.value = pw * (0.5 + bo * 0.8);
+      u.under.material.opacity = 0.12 + 0.3 * pw;
       u.headlight.intensity = 0;   // keep remote lights cheap
       const foot = B.m === 1 && B.f;
       r.avatar.visible = !!foot;

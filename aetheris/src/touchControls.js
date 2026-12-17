@@ -1,6 +1,6 @@
 // Auto-detecting multi-touch controls for Android / iPhone / iPad (and touch laptops).
 // Left half: floating virtual joystick. Right half: drag to look (on foot), tap to press cockpit switches.
-// Buttons: SONIC, SCAN, FLOW/SPRINT, DRIFT/JUMP, TORCH, EXIT/ENTER.
+// Buttons: SONIC, SCAN, FLOW/RUN, DRIFT/JUMP, TORCH, EXIT/BOARD/PICK UP, SNEAK, THROW (maze), ROPE, CALL.
 import { input } from './input.js';
 import { tr } from './i18n.js';
 
@@ -16,11 +16,16 @@ export function initTouchControls(canvas, root) {
       <button data-h="drift" class="tb" id="tb-drift">${tr('Drifta', 'Drift')}</button>
       <button data-a="scan"  class="tb" id="tb-scan">${tr('Skanna', 'Scan')}</button>
       <button data-h="boost" class="tb" id="tb-boost">${tr('Flöde', 'Flow')}</button>
+      <button data-t="crouch" class="tb small" id="tb-sneak">${tr('Smyg', 'Sneak')}</button>
+      <button data-a="call" class="tb small" id="tb-call">${tr('Kalla', 'Call')}</button>
+      <button data-h="rope" class="tb" id="tb-rope">${tr('Rep', 'Rope')}</button>
+      <button data-h="throw" class="tb" id="tb-throw">${tr('Kasta', 'Throw')}</button>
       <button data-a="sonic" class="tb big" id="tb-sonic">${tr('Ljudstöt', 'Sonic')}</button>
     </div>`;
   const stick = root.querySelector('#stick'), knob = root.querySelector('#knob');
   const R = 58;
   let stickId = null, sx = 0, sy = 0, lookId = null, lx = 0, ly = 0, lookStart = null;
+  let aimId = null, ax = 0, ay = 0;   // the thumb holding Throw (or Rope) also drags to aim
 
   canvas.addEventListener('pointerdown', (e) => {
     if (e.pointerType !== 'touch') return;
@@ -40,6 +45,8 @@ export function initTouchControls(canvas, root) {
       knob.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
       const dead = (v) => (Math.abs(v) < 0.12 ? 0 : v);
       input.touch.x = dead(dx / R); input.touch.y = dead(-dy / R);
+    } else if (e.pointerId === aimId) {
+      input.addLook((e.clientX - ax) * 0.0052, (e.clientY - ay) * 0.0052); ax = e.clientX; ay = e.clientY;
     } else if (e.pointerId === lookId) {
       input.addLook((e.clientX - lx) * 0.0052, (e.clientY - ly) * 0.0052); lx = e.clientX; ly = e.clientY;
     }
@@ -56,23 +63,43 @@ export function initTouchControls(canvas, root) {
   addEventListener('pointerup', end); addEventListener('pointercancel', end);
 
   for (const b of root.querySelectorAll('.tb')) {
-    const hold = b.dataset.h, act = b.dataset.a;
+    const hold = b.dataset.h, act = b.dataset.a, toggle = b.dataset.t;
+    if (toggle) {
+      b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); input.touch[toggle] = b.classList.toggle('on'); });
+      // Flying, this button is Down: held like Up, not latched.
+      const lift = () => { if (b.dataset.fly) { input.touch[toggle] = false; b.classList.remove('on'); } };
+      for (const t of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(t, lift);
+      continue;
+    }
     b.addEventListener('pointerdown', (e) => {
       e.preventDefault(); e.stopPropagation(); b.classList.add('on');
       if (hold) { input.touch[hold] = true; if (hold === 'drift') input.press('jump'); } else input.press(act);
+      if (hold === 'throw' || hold === 'rope') { aimId = e.pointerId; ax = e.clientX; ay = e.clientY; b.setPointerCapture?.(e.pointerId); }
     });
-    const up = (e) => { e.preventDefault(); b.classList.remove('on'); if (hold) input.touch[hold] = false; };
-    b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up); b.addEventListener('pointerleave', up);
+    const up = (e) => { e.preventDefault(); b.classList.remove('on'); if (hold) input.touch[hold] = false; if (e.pointerId === aimId) aimId = null; };
+    b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up);
+    // Sliding off a held aim button keeps it held: the thumb is aiming, not letting go.
+    b.addEventListener('pointerleave', (e) => { if (e.pointerId !== aimId) up(e); });
   }
   addEventListener('contextmenu', (e) => e.preventDefault());
 
   // Relabel buttons to match what the player is doing.
   return {
-    setPhase(phase, nearSkiff) {
+    setPhase(phase, { nearSkiff, rope, call, flying, pickup, throwable, maze }) {
       const q = (id) => root.querySelector(id);
-      q('#tb-exit').textContent = phase === 'foot' ? tr('Ombord', 'Board') : tr('Kliv ut', 'Exit');
-      q('#tb-exit').style.opacity = phase === 'foot' && !nearSkiff ? 0.35 : 1;
-      q('#tb-drift').textContent = phase === 'foot' ? tr('Hoppa', 'Jump') : tr('Drifta', 'Drift');
+      q('#tb-exit').textContent = pickup ? tr('Plocka upp', 'Pick up') : phase === 'foot' ? tr('Ombord', 'Board') : tr('Kliv ut', 'Exit');
+      q('#tb-exit').style.opacity = phase === 'foot' && !nearSkiff && !pickup ? 0.35 : 1;
+      q('#tb-throw').style.display = throwable ? '' : 'none';
+      q('#tb-sonic').style.display = maze ? 'none' : '';   // no sonic blast in the maze
+      if (!throwable) input.touch.throw = false;
+      q('#tb-throw').textContent = tr('Kasta', 'Throw');
+      q('#tb-drift').textContent = phase === 'foot' ? tr('Hoppa', 'Jump') : flying ? tr('Upp', 'Up') : tr('Drifta', 'Drift');
+      q('#tb-rope').style.display = rope ? '' : 'none';
+      q('#tb-call').style.display = call ? '' : 'none';
+      q('#tb-sneak').style.display = phase === 'foot' || flying ? '' : 'none';
+      if (!!q('#tb-sneak').dataset.fly !== !!flying) { q('#tb-sneak').dataset.fly = flying ? '1' : ''; input.touch.crouch = false; q('#tb-sneak').classList.remove('on'); }
+      q('#tb-sneak').textContent = flying ? tr('Ner', 'Down') : tr('Smyg', 'Sneak');
+      if (phase !== 'foot' && !flying) { input.touch.crouch = false; q('#tb-sneak').classList.remove('on'); }
       q('#tb-boost').textContent = phase === 'foot' ? tr('Spring', 'Run') : tr('Flöde', 'Flow');
       q('#tb-torch').style.display = phase === 'foot' ? '' : 'none';
       q('#tb-torch').textContent = tr('Fackla', 'Torch'); q('#tb-scan').textContent = tr('Skanna', 'Scan'); q('#tb-sonic').textContent = tr('Ljudstöt', 'Sonic');

@@ -28,18 +28,22 @@ export class Tools {
     this.scanCd = 0; this.sonicCd = 0;
     this.onShatter = null; this.onReveal = null;
 
-    this.ringGeo = new THREE.TorusGeometry(1, 0.045, 8, 48);
+    this.ringGeo = new THREE.TorusGeometry(1, 0.07, 6, 48);
+    // The sonic pulse: broken chalk rings of air, drawn in bone (no glow).
     this.ringMat = () => new THREE.ShaderMaterial({
-      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, side: THREE.DoubleSide,
-      uniforms: { uA: { value: 1 } },
-      vertexShader: `varying vec3 vN; varying vec3 vV; void main(){ vec4 mv = modelViewMatrix * vec4(position, 1.0); vN = normalMatrix * normal; vV = -mv.xyz; gl_Position = projectionMatrix * mv; }`,
-      fragmentShader: `uniform float uA; varying vec3 vN; varying vec3 vV; void main(){ float f = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), 1.5);
-        gl_FragColor = vec4(mix(vec3(0.3, 0.85, 1.0), vec3(1.0), f) * uA * (0.5 + f), 1.0); }`,
+      transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide,
+      uniforms: { uA: { value: 1 }, uSeed: { value: Math.random() * 10 } },
+      vertexShader: `varying vec3 vN; varying vec3 vV; varying vec3 vP; void main(){ vP = position; vec4 mv = modelViewMatrix * vec4(position, 1.0); vN = normalMatrix * normal; vV = -mv.xyz; gl_Position = projectionMatrix * mv; }`,
+      fragmentShader: `uniform float uA; uniform float uSeed; varying vec3 vN; varying vec3 vV; varying vec3 vP;
+        void main(){ float f = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), 1.2);
+          float a = atan(vP.y, vP.x);
+          float broken = step(0.3, fract(sin(floor(a * 9.0 + uSeed) * 43.7) * 917.3)) * (0.6 + 0.4 * sin(a * 31.0 + uSeed));
+          gl_FragColor = vec4(vec3(0.9, 0.86, 0.76), uA * broken * (0.35 + 0.65 * f)); }`,
     });
 
     // Crystal shard particle pool.
     this.shardN = 160; this.shardI = 0;
-    this.shards = new THREE.InstancedMesh(new THREE.TetrahedronGeometry(0.5, 0), new THREE.MeshBasicMaterial({ color: 0x9ff3ff, fog: true }), this.shardN);
+    this.shards = new THREE.InstancedMesh(new THREE.TetrahedronGeometry(0.5, 0), new THREE.MeshStandardMaterial({ color: 0xd2dad6, roughness: 0.3, flatShading: true }), this.shardN);
     this.shards.frustumCulled = false; this.shardData = [];
     const m = new THREE.Matrix4().makeScale(0, 0, 0);
     for (let i = 0; i < this.shardN; i++) { this.shards.setMatrixAt(i, m); this.shardData.push({ p: new THREE.Vector3(), v: new THREE.Vector3(), life: 0, s: 1, r: new THREE.Euler() }); }
