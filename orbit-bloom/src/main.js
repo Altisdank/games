@@ -56,6 +56,7 @@
     paused: false,
     time: 0,
     score: 0,
+    top: 0,              // the highest world index reached this run
     best: loadBest(),
     newBest: false,
     hops: 0,
@@ -116,10 +117,16 @@
   function loadCheckpoint() {
     try {
       const data = JSON.parse(localStorage.getItem(CHECK_KEY));
-      if (!data || !(data.index >= CFG.stationEvery) || data.index % CFG.stationEvery) return null;
+      const whole = (n, lo, hi) => Number.isInteger(n) && n >= lo && n <= hi;
+      if (!data || typeof data !== 'object' || !whole(data.index, CFG.stationEvery, 100000) || data.index % CFG.stationEvery) return null;
+      if (!whole(data.score, 0, data.index) || !data.up || typeof data.up !== 'object') return null;
       const up = {};
-      for (const key of ['steer', 'thrust', 'brake', 'ring']) up[key] = Math.max(0, Math.min(20, data.up && data.up[key] | 0));
-      return { index: data.index, score: Math.max(0, Math.min(data.index, data.score | 0)), up };
+      for (const key of ['steer', 'thrust', 'brake', 'ring']) {
+        const level = data.up[key] === undefined ? 0 : data.up[key];
+        if (!whole(level, 0, 50)) return null;
+        up[key] = level;
+      }
+      return { index: data.index, score: data.score, up };
     } catch (err) {
       return null;
     }
@@ -127,6 +134,7 @@
 
   function saveCheckpoint(world) {
     if (START_LEVEL > 1) return;   // test runs never leave a checkpoint
+    if (checkpoint && checkpoint.index >= world.index) return;   // keep the furthest station
     checkpoint = { index: world.index, score: state.score, up: { ...state.up } };
     try {
       localStorage.setItem(CHECK_KEY, JSON.stringify(checkpoint));
@@ -154,6 +162,7 @@
     state.onEarth = !from && START_LEVEL === 1;
     ui.hint.textContent = from ? TEXT.hintStation : TEXT.hint;
     state.score = from ? from.score : START_LEVEL - 1;
+    state.top = home.index;   // the highest world reached this run: drives the pace
     state.hops = 0;
     state.newBest = false;
     state.cause = '';
@@ -233,7 +242,7 @@
   // ---------- the seed ----------
 
   function orbitSpeed() {
-    return lerp(CFG.orbitSpeedStart, CFG.orbitSpeedEnd, paceLevel(state.score));
+    return lerp(CFG.orbitSpeedStart, CFG.orbitSpeedEnd, paceLevel(state.top));
   }
 
   function placeOnOrbit() {
@@ -342,21 +351,12 @@
     syncDom();
   }
 
-  // The station the beam belongs to: the next one up, if no unbloomed world is left
-  // between it and the world the astronaut last stood on.
+  // The next station up not yet docked at: its beam guards it.
   function beamGate() {
-    let gate = null;
     for (const w of state.worlds) {
-      if (w.station && !w.bloomed) {
-        gate = w;
-        break;
-      }
+      if (w.station && !w.bloomed) return state.anchor && state.anchor.y > w.y ? w : null;
     }
-    if (!gate || !state.anchor || state.anchor.y <= gate.y) return null;
-    for (const w of state.worlds) {
-      if (!w.bloomed && !w.station && w.y < state.anchor.y && w.y > gate.y) return null;
-    }
-    return gate;
+    return null;
   }
 
   function startBeam(world) {
@@ -471,7 +471,9 @@
     // No flight gets past a station not yet docked at: its tractor beam takes the
     // astronaut in, whether the flight overshoots it or flies off the screen.
     const gate = beamGate();
-    if (gate && (lost || ship.y < gate.y - 6)) {
+    // Passing its height always triggers it; leaving the screen does when the
+    // station is no more than a screen away (a wild throw far below it just fails).
+    if (gate && (ship.y < gate.y - 6 || (lost && ship.y - gate.y < view.height))) {
       startBeam(gate);
       return;
     }
@@ -534,6 +536,7 @@
 
     world.bloomed = true;
     world.bloomAngle = ship.angle;
+    state.top = Math.max(state.top, world.index);
     state.score += 1;
     showScore();
     bumpScore();
@@ -594,6 +597,7 @@
     bar.entry = bar.visits === 1 ? 1.9 : 0.8;   // quick on later visits
     bar.leaveT = 0;
     state.offer = upgradeOffer(world.index);
+    ui.stationTitle.textContent = TEXT.stationNo(world.index / CFG.stationEvery);
     ui.stationKeys.textContent = TEXT.keyHint(state.offer.length);
     ui.choices.textContent = '';
     state.offer.forEach((key, i) => {
@@ -785,7 +789,9 @@
     if (state.beam) return;   // the fire holds while the beam brings the astronaut in
     // The fire waits until the first hop, so nobody is rushed on the home world.
     if (state.hops > 0) {
-      const speed = state.score < CFG.easyUntil ? CFG.fireSpeedEasy : lerp(CFG.fireSpeedStart, CFG.fireSpeedEnd, paceLevel(state.score));
+      // By the highest world reached, like the worlds themselves, so skipping
+      // worlds does not keep the slow early fire.
+      const speed = state.top < CFG.easyUntil ? CFG.fireSpeedEasy : lerp(CFG.fireSpeedStart, CFG.fireSpeedEnd, paceLevel(state.top));
       state.fireY -= speed * dt;
     }
     state.fireY = Math.min(state.fireY, state.camY + view.height + CFG.fireMaxLag);
@@ -973,8 +979,8 @@
     body.dataset.barPhase = state.mode === 'station' ? state.bar.phase : '';
     body.dataset.checkpoint = checkpoint ? 'yes' : 'no';
     if (checkpoint) {
-      ui.continueBtn.textContent = TEXT.continueFrom(checkpoint.index);
-      ui.againStation.textContent = TEXT.againFrom(checkpoint.index);
+      ui.continueBtn.textContent = TEXT.continueFrom(checkpoint.index / CFG.stationEvery);
+      ui.againStation.textContent = TEXT.againFrom(checkpoint.index / CFG.stationEvery);
     }
     ui.overPrompt.textContent = checkpoint ? TEXT.againHint : TEXT.again;
   }
@@ -1006,6 +1012,7 @@
 
   function setPaused(on) {
     if (on && state.mode !== 'playing') return;
+    if (on) Sound.music(null, 0);
     state.paused = on;
     syncDom();
   }
@@ -1180,6 +1187,9 @@
       return;
     }
     if (event.repeat) return;
+    // A focused button (Continue, Start from Earth...) takes Space and Enter itself.
+    const focused = document.activeElement;
+    if ((event.code === 'Space' || event.code === 'Enter') && focused && focused.tagName === 'BUTTON' && focused !== ui.sound) return;
     if (event.code === 'Space' || event.code === 'Enter' || event.code === 'ArrowUp') {
       event.preventDefault();
       act();
