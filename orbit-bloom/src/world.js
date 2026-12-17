@@ -33,7 +33,12 @@ function difficulty(index) {
 
 // The two steps of the climb: wider gaps first, then a faster pace.
 function gapLevel(index) {
-  return 1 - Math.exp(-Math.max(0, index) / CFG.gapWorlds);
+  return 1 - Math.exp(-Math.max(0, index - CFG.easyUntil) / CFG.gapWorlds);
+}
+
+// How far outside its drawn ring a world catches the astronaut: wider on the easy stretch.
+function slackOf(world) {
+  return world.index < CFG.easyUntil ? CFG.captureSlackEasy : CFG.captureSlack;
 }
 
 function paceLevel(index) {

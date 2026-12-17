@@ -353,82 +353,207 @@ body[data-mode="intro"] #intro-3 {
   opacity: 0.7;
 }
 
-/* ---------- the space station: three upgrade cards ---------- */
+/* ---------- checkpoints: continue from the last station ---------- */
+
+.pill-button {
+  display: block;
+  min-height: 48px;
+  padding: 0.5em 1.1em;
+  border: 2px solid rgba(191, 238, 228, 0.7);
+  border-radius: 999px;
+  background: rgba(20, 30, 48, 0.92);
+  color: var(--cream);
+  font: inherit;
+  font-size: max(15px, calc(var(--u) * 19));
+  font-weight: 600;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.pill-button.quiet {
+  border-color: rgba(255, 244, 214, 0.35);
+  background: rgba(20, 14, 30, 0.85);
+  font-weight: 400;
+}
+
+.pill-button:focus-visible {
+  outline: 2px solid var(--cream);
+  outline-offset: 3px;
+}
+
+.continue {
+  margin: calc(var(--u) * 18) 0 0 calc(var(--u) * 26);
+}
+
+.again-choices {
+  display: grid;
+  justify-items: start;
+  gap: calc(var(--u) * 10);
+  padding: calc(var(--u) * 22) calc(var(--u) * 26) 0;
+}
+
+body[data-checkpoint="no"] .continue,
+body[data-checkpoint="no"] .again-choices {
+  display: none;
+}
+
+/* With two ways to start again the buttons say it; the bottom line only gives keys. */
+body[data-checkpoint="yes"] #over-prompt:empty {
+  display: none;
+}
+
+/* ---------- inside the space station: the bar ----------
+   The room, the keeper and the walking astronaut are drawn on the canvas
+   (render.js, drawBar). Over it: a small title, the keeper's speech bubble,
+   and the upgrade cards on the floor in front of the counter. */
 
 #station {
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-start;
-  padding-top: calc(var(--u) * 56) !important;
-  gap: calc(var(--u) * 12);
-  padding: 0 calc(var(--u) * 24);
-  background: rgba(10, 8, 24, 0.55);
+  left: 50%;
+  right: auto;
+  width: min(100vw - 16px, 520px);
+  transform: translateX(-50%);
 }
 
 .station-title {
-  font-size: max(26px, calc(var(--u) * 46));
+  position: absolute;
+  top: 1.5%;
+  left: 16px;
+  right: 60px;
+  font-size: max(15px, calc(var(--u) * 22));
   font-weight: 700;
   font-stretch: 75%;
-  line-height: 1;
   color: #bfeee4;
+  text-shadow: 0 1px 8px rgba(10, 8, 20, 0.9);
 }
 
 .station-sub {
-  font-size: max(14px, calc(var(--u) * 18));
-  line-height: 1.35;
-  opacity: 0.85;
+  position: absolute;
+  top: calc(1.5% + max(19px, calc(var(--u) * 27)));
+  left: 16px;
+  right: 60px;
+  font-size: max(12px, calc(var(--u) * 14));
+  opacity: 0.75;
+  text-shadow: 0 1px 8px rgba(10, 8, 20, 0.9);
+}
+
+.bar-bubble {
+  position: absolute;
+  top: 12%;
+  left: 16px;
+  max-width: 56%;
+  padding: 0.5em 0.8em;
+  border-radius: 14px 14px 4px 14px;
+  background: #f3ead2;
+  color: #2a1a20;
+  box-shadow: 0 3px 0 rgba(10, 8, 20, 0.5);
+  opacity: 0;
+  transform: scale(0.85);
+  transform-origin: right bottom;
+  transition: opacity 0.15s, transform 0.15s;
+}
+
+.bar-name {
+  font-size: max(11px, calc(var(--u) * 13));
+  opacity: 0.7;
+}
+
+.bar-line {
+  font-size: max(16px, calc(var(--u) * 23));
+  font-weight: 700;
+  line-height: 1.15;
+}
+
+body[data-bar-phase="shop"] .bar-bubble,
+body[data-bar-phase="leave"] .bar-bubble {
+  opacity: 1;
+  transform: none;
 }
 
 .choices {
+  position: absolute;
+  top: 57%;
+  bottom: 1.5%;
+  left: 8px;
+  right: 8px;
   display: grid;
-  gap: calc(var(--u) * 10);
-  margin-top: calc(var(--u) * 6);
+  align-content: start;
+  gap: calc(var(--u) * 8);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;   /* the cards scroll on short screens */
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+
+/* The cards fade in over the time they ignore input. */
+body[data-bar-phase="shop"] .choices {
+  pointer-events: auto;
+  opacity: 1;
+  transition: opacity 0.6s;
 }
 
 .choice {
   display: grid;
   grid-template-columns: 1fr auto;
   gap: 2px 12px;
-  min-height: 64px;
-  padding: calc(var(--u) * 12) calc(var(--u) * 16);
+  min-height: 56px;
+  padding: calc(var(--u) * 10) calc(var(--u) * 14);
   border: 2px solid rgba(191, 238, 228, 0.55);
   border-radius: 14px;
-  background: rgba(20, 30, 48, 0.92);
+  background: rgba(20, 30, 48, 0.94);
   color: var(--cream);
   font: inherit;
   text-align: left;
   cursor: pointer;
-  pointer-events: auto;
 }
 
 .choice:hover,
 .choice:focus-visible {
   border-color: #bfeee4;
-  background: rgba(32, 52, 72, 0.95);
+  background: rgba(32, 52, 72, 0.96);
   outline: none;
 }
 
 .choice-name {
-  font-size: max(17px, calc(var(--u) * 24));
+  font-size: max(16px, calc(var(--u) * 22));
   font-weight: 700;
 }
 
 .choice-level {
   align-self: center;
-  font-size: max(13px, calc(var(--u) * 16));
+  font-size: max(12px, calc(var(--u) * 15));
   opacity: 0.75;
 }
 
 .choice-what {
   grid-column: 1 / -1;
-  font-size: max(13px, calc(var(--u) * 16));
+  font-size: max(12px, calc(var(--u) * 15));
   line-height: 1.3;
   opacity: 0.85;
 }
 
 .station-keys {
-  font-size: max(13px, calc(var(--u) * 15));
+  position: absolute;
+  bottom: 0.3%;
+  right: 12px;
+  font-size: max(11px, calc(var(--u) * 13));
   opacity: 0.6;
+}
+
+/* Phones on their side: the scene keeps the top, the cards get more room and scroll. */
+@media (max-height: 480px) {
+  .station-sub {
+    display: none;
+  }
+
+  .bar-bubble {
+    top: 9%;
+  }
+
+  .choices {
+    top: 50%;
+  }
 }
 
 #paused {
@@ -456,6 +581,10 @@ body[data-mode="intro"] #intro-3 {
   .score.bump,
   .steer-arrow {
     animation: none;
+  }
+
+  .bar-bubble {
+    transition: none;
   }
 
   @keyframes intro-in {

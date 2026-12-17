@@ -49,6 +49,7 @@
       <h1 class="title"><span>Orbit</span><span>Bloom</span></h1>
       <p class="tagline" id="tagline"></p>
       <p class="start-best" id="start-best"></p>
+      <button class="pill-button continue" id="continue" type="button"></button>
       <p class="prompt" id="start-prompt"></p>
     </section>
 
@@ -56,12 +57,20 @@
       <h2 class="over-title" id="over-title"></h2>
       <p class="over-score" id="over-score"></p>
       <p class="over-best" id="over-best"></p>
+      <div class="again-choices">
+        <button class="pill-button" id="again-station" type="button"></button>
+        <button class="pill-button quiet" id="again-earth" type="button"></button>
+      </div>
       <p class="prompt" id="over-prompt"></p>
     </section>
 
     <section class="panel" id="station" aria-live="polite">
       <h2 class="station-title" id="station-title"></h2>
       <p class="station-sub" id="station-sub"></p>
+      <div class="bar-bubble">
+        <p class="bar-name" id="bar-name"></p>
+        <p class="bar-line" id="bar-line"></p>
+      </div>
       <div class="choices" id="choices"></div>
       <p class="station-keys" id="station-keys"></p>
     </section>

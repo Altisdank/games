@@ -20,11 +20,13 @@ const CFG = {
   gapStart: 175,
   gapEnd: 215,
   gapWorlds: 12,
-  paceFrom: 8,
+  paceFrom: 10,
   paceWorlds: 30,
   homeRadius: 40,        // the first bloom, on a stem straight out of the burning earth
   ringGap: 30,           // orbit ring distance from a world's surface
   captureSlack: 8,       // a ring catches the seed a little outside its drawn line
+  captureSlackEasy: 15,  // ... and further out on the easy stretch up to the first station
+  easyUntil: 10,         // worlds 1-9 are the easy stretch: gentle gaps, slow fire, wide catch
 
   bloomTime: 0.45,       // seconds for a world to bloom
   swayFromWorld: 10,     // worlds start drifting sideways after this one
@@ -32,7 +34,8 @@ const CFG = {
   moteRadius: 22,
   motePushback: 110,     // how far a sun mote shoves the fire down
 
-  fireSpeedStart: 24,    // a player resting on a world on a phone has about 11 s
+  fireSpeedEasy: 12,     // up to the first station: about 20 s of rest on a world on a phone
+  fireSpeedStart: 22,    // after it, climbing towards fireSpeedEnd
   fireSpeedEnd: 66,
   fireStartGap: -30,     // the fire starts just inside the bottom of the view (negative = inside)
   fireIntroGap: 170,     // where it starts before the intro brings it up
@@ -57,6 +60,8 @@ const CFG = {
   // there pauses the fire and offers one upgrade for the rest of the run.
   stationEvery: 10,
   stationRadius: 44,
+  cardLock: 0.6,
+  beamTime: 1.0,         // seconds the station's tractor beam takes to bring the astronaut in         // seconds the upgrade cards ignore input after they appear
   ringFrom: 20,          // the energy ring is offered from this station on, before the wisps come
   brakeFrom: 30,         // the brake is offered from this station on
   // Upgrades: small at level 1, growing with each pick.

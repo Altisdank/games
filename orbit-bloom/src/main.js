@@ -5,6 +5,7 @@
 (() => {
   const BEST_KEY = 'orbit-bloom-best';
   const STEER_KEY = 'orbit-bloom-steer-told';
+  const CHECK_KEY = 'orbit-bloom-checkpoint';
   // Testing aid: ?level=N starts each run just below world N (10 = the first station).
   const START_LEVEL = Math.max(1, Math.min(500, parseInt(new URLSearchParams(location.search).get('level'), 10) || 1));
   const canvas = document.getElementById('stage');
@@ -32,6 +33,11 @@
     stationSub: document.getElementById('station-sub'),
     stationKeys: document.getElementById('station-keys'),
     choices: document.getElementById('choices'),
+    barLine: document.getElementById('bar-line'),
+    continueBtn: document.getElementById('continue'),
+    againStation: document.getElementById('again-station'),
+    againEarth: document.getElementById('again-earth'),
+    barName: document.getElementById('bar-name'),
   };
   const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -76,6 +82,9 @@
     brake: false,        // the player is asking to stand still (needs the brake upgrade)
     up: { steer: 0, thrust: 0, brake: 0, ring: 0 },   // upgrade levels for this run
     offer: [],           // the upgrades offered at the station the seed is docked at
+    // Inside the station: walk in, the keeper talks, pick a card, walk out.
+    beam: null,          // the station's tractor beam pulling the astronaut in
+    bar: { phase: '', t: 0, entry: 0, shopAt: 0, leaveT: 0, fade: 0, talk: 0, visits: 0, line: '' },
     wisps: [],
     blastCd: 0,          // seconds until the energy ring can burst again
     shake: 0,
@@ -102,6 +111,32 @@
   // The opening plays once per visit, never again on a retry.
   let introSeen = START_LEVEL > 1;
 
+  // Stations are checkpoints: the last one docked at, with the score and the
+  // upgrades held there, survives closing the game.
+  function loadCheckpoint() {
+    try {
+      const data = JSON.parse(localStorage.getItem(CHECK_KEY));
+      if (!data || !(data.index >= CFG.stationEvery) || data.index % CFG.stationEvery) return null;
+      const up = {};
+      for (const key of ['steer', 'thrust', 'brake', 'ring']) up[key] = Math.max(0, Math.min(20, data.up && data.up[key] | 0));
+      return { index: data.index, score: Math.max(0, Math.min(data.index, data.score | 0)), up };
+    } catch (err) {
+      return null;
+    }
+  }
+
+  function saveCheckpoint(world) {
+    if (START_LEVEL > 1) return;   // test runs never leave a checkpoint
+    checkpoint = { index: world.index, score: state.score, up: { ...state.up } };
+    try {
+      localStorage.setItem(CHECK_KEY, JSON.stringify(checkpoint));
+    } catch (err) {
+      // Without storage the checkpoint lasts for this visit only.
+    }
+  }
+
+  let checkpoint = START_LEVEL > 1 ? null : loadCheckpoint();
+
   function saveBest(value) {
     try {
       localStorage.setItem(BEST_KEY, String(value));
@@ -112,9 +147,13 @@
 
   // ---------- setting up a run ----------
 
-  function newRun() {
-    const home = createHomeWorld(START_LEVEL - 1);
-    state.score = START_LEVEL - 1;
+  // from: a checkpoint to start at its station, or nothing to start on the earth.
+  function newRun(from) {
+    const home = createHomeWorld(from ? from.index : START_LEVEL - 1);
+    if (from) home.station = true;
+    state.onEarth = !from && START_LEVEL === 1;
+    ui.hint.textContent = from ? TEXT.hintStation : TEXT.hint;
+    state.score = from ? from.score : START_LEVEL - 1;
     state.hops = 0;
     state.newBest = false;
     state.cause = '';
@@ -122,7 +161,10 @@
     state.worlds = [home];
     state.motes = [];
     state.wisps = [];
-    state.up = { steer: 0, thrust: 0, brake: 0, ring: 0 };
+    state.beam = null;
+    state.up = from ? { ...from.up } : { steer: 0, thrust: 0, brake: 0, ring: 0 };
+    state.bar.visits = from ? 1 : 0;
+    state.bar.fade = 0;
     state.blastCd = 0;
     state.brake = false;
     state.particles = [];
@@ -218,10 +260,10 @@
     let nearest = Infinity;
     let targetX = 0;
     for (const world of state.worlds) {
-      if (world === ship.world || world.y + world.orbitR < ceiling) continue;
+      if (world === ship.world || world.y + world.orbitR < ceiling || aboveGate(world)) continue;
       // A drifting world will have moved by the time the seed gets there,
       // so judge the aim against where it will be, not where it is now.
-      const reach = world.orbitR + CFG.captureSlack;
+      const reach = world.orbitR + slackOf(world);
       let wx = world.x;
       if (world.swayAmp) {
         for (let i = 0; i < 4; i++) {
@@ -254,6 +296,15 @@
       }
     }
     return { tx, ty, world: target, x: targetX };
+  }
+
+  // A station not yet docked at is a gate: nothing above it can be aimed at or
+  // caught until the seed has docked there, so no station is ever skipped.
+  function aboveGate(world) {
+    for (const w of state.worlds) {
+      if (w.station && !w.bloomed) return world.y < w.y;
+    }
+    return false;
   }
 
   function swayX(world, time) {
@@ -291,8 +342,57 @@
     syncDom();
   }
 
+  // The station the beam belongs to: the next one up, if no unbloomed world is left
+  // between it and the world the astronaut last stood on.
+  function beamGate() {
+    let gate = null;
+    for (const w of state.worlds) {
+      if (w.station && !w.bloomed) {
+        gate = w;
+        break;
+      }
+    }
+    if (!gate || !state.anchor || state.anchor.y <= gate.y) return null;
+    for (const w of state.worlds) {
+      if (!w.bloomed && !w.station && w.y < state.anchor.y && w.y > gate.y) return null;
+    }
+    return gate;
+  }
+
+  function startBeam(world) {
+    const ship = state.ship;
+    state.beam = { t: 0, x0: ship.x, y0: ship.y, world };
+    ship.vx = 0;
+    ship.vy = 0;
+    ship.speed = 0;
+    Sound.beam();
+  }
+
+  // Pulled along the beam to the station's ring, shimmering, then docked.
+  function runBeam(dt) {
+    const ship = state.ship;
+    const beam = state.beam;
+    const world = beam.world;
+    beam.t += dt;
+    const a = Math.atan2(beam.y0 - world.y, beam.x0 - world.x);
+    const tx = world.x + Math.cos(a) * world.orbitR;
+    const ty = world.y + Math.sin(a) * world.orbitR;
+    const k = clamp((beam.t - 0.15) / 0.75, 0, 1);
+    const eased = k * k * (3 - 2 * k);
+    ship.x = lerp(beam.x0, tx, eased);
+    ship.y = lerp(beam.y0, ty, eased);
+    if (beam.t >= CFG.beamTime) {
+      state.beam = null;
+      capture(world, ship.x - world.x, ship.y - world.y, world.orbitR);
+    }
+  }
+
   function fly(dt) {
     const ship = state.ship;
+    if (state.beam) {
+      runBeam(dt);
+      return;
+    }
     // A small sideways push on screen, then back to full flight speed, so
     // steering bends the path a little and never speeds the seed up or slows it.
     // The aim guide is only drawn while circling, from the unsteered tangent,
@@ -331,7 +431,7 @@
       const fromX = ship.x - ship.vx * dt;
       const fromY = ship.y - ship.vy * dt;
       const gone = Math.hypot(fromX - ship.ignore.x, fromY - ship.ignore.y);
-      if (gone > ship.ignore.orbitR + CFG.captureSlack + 14) ship.ignore = null;
+      if (gone > ship.ignore.orbitR + slackOf(ship.ignore) + 14) ship.ignore = null;
     }
 
     // Check the whole step, not only where the seed ends up: a path that only
@@ -341,14 +441,14 @@
     const stepY = ship.vy * dt;
     const stepLen2 = stepX * stepX + stepY * stepY || 1;
     for (const world of state.worlds) {
-      if (world === ship.ignore) continue;
+      if (world === ship.ignore || aboveGate(world)) continue;
       const along = clamp(((world.x - (ship.x - stepX)) * stepX + (world.y - (ship.y - stepY)) * stepY) / stepLen2, 0, 1);
       const px = ship.x - stepX + stepX * along;
       const py = ship.y - stepY + stepY * along;
       const dx = px - world.x;
       const dy = py - world.y;
       const dist = Math.hypot(dx, dy);
-      if (dist <= world.orbitR + CFG.captureSlack) {
+      if (dist <= world.orbitR + slackOf(world)) {
         ship.x = px;
         ship.y = py;
         capture(world, dx, dy, dist);
@@ -368,6 +468,13 @@
       ship.x > CFG.viewWidth + CFG.edgeMargin ||
       ship.y < state.camY - CFG.topMargin ||
       ship.y > state.camY + view.height + CFG.bottomMargin;
+    // No flight gets past a station not yet docked at: its tractor beam takes the
+    // astronaut in, whether the flight overshoots it or flies off the screen.
+    const gate = beamGate();
+    if (gate && (lost || ship.y < gate.y - 6)) {
+      startBeam(gate);
+      return;
+    }
     if (lost) die('space');
   }
 
@@ -466,8 +573,26 @@
     return fresh.concat(rest).slice(0, 3);
   }
 
+  function pick(lines) {
+    return lines[Math.floor(Math.random() * lines.length)];
+  }
+
+  function say(line) {
+    state.bar.line = line;
+    state.bar.talk = 0.35 + line.length * 0.03;
+    ui.barLine.textContent = line;
+    Sound.grunt(2 + Math.min(5, Math.round(line.length / 8)));
+  }
+
   function dock(world) {
     state.mode = 'station';
+    const bar = state.bar;
+    bar.visits += 1;
+    bar.world = world;
+    bar.phase = 'enter';
+    bar.t = 0;
+    bar.entry = bar.visits === 1 ? 1.9 : 0.8;   // quick on later visits
+    bar.leaveT = 0;
     state.offer = upgradeOffer(world.index);
     ui.stationKeys.textContent = TEXT.keyHint(state.offer.length);
     ui.choices.textContent = '';
@@ -487,22 +612,60 @@
       body.className = 'choice-what';
       body.textContent = what;
       button.append(head, level, body);
-      button.addEventListener('click', () => choose(key));
+      // Pointer clicks only; keys are handled in the keydown handler, so a held
+      // or repeating Space or Enter can never press a card.
+      button.addEventListener('click', (event) => {
+        if (event.detail === 0) return;
+        if (cardsOpen() && pressAt >= state.bar.shopAt + CFG.cardLock) choose(key);
+      });
       ui.choices.append(button);
-      if (i === 0) setTimeout(() => button.focus({ preventScroll: true }), 50);
     });
+    ui.choices.scrollTop = 0;
+    syncDom();
+  }
+
+  // Cards take no input that started before they appeared, nor in their first moments.
+  function cardsOpen() {
+    return state.mode === 'station' && state.bar.phase === 'shop' && state.time - state.bar.shopAt >= CFG.cardLock;
+  }
+
+  function openShop() {
+    const bar = state.bar;
+    bar.phase = 'shop';
+    bar.shopAt = state.time;
+    say(pick(bar.visits === 1 ? TEXT.keeper.greet : TEXT.keeper.again));
     syncDom();
   }
 
   function choose(key) {
-    if (state.mode !== 'station') return;
+    if (!cardsOpen()) return;
     state.up[key] += 1;
-    state.mode = 'playing';
-    const ship = state.ship;
-    ring(ship.x, ship.y, 6, 60, 0.5, '#9be8d8', 3, 0.8);
+    state.bar.phase = 'leave';
+    state.bar.leaveT = 1.1;
+    say(pick(TEXT.keeper.buy));
     Sound.mote();
     if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
     syncDom();
+  }
+
+  function undock() {
+    saveCheckpoint(state.bar.world);
+    state.mode = 'playing';
+    state.bar.phase = '';
+    const ship = state.ship;
+    ring(ship.x, ship.y, 6, 60, 0.5, '#9be8d8', 3, 0.8);
+    syncDom();
+  }
+
+  function runBar(dt) {
+    const bar = state.bar;
+    bar.t += dt;
+    bar.talk = Math.max(0, bar.talk - dt);
+    if (bar.phase === 'enter' && bar.t >= bar.entry) openShop();
+    if (bar.phase === 'leave') {
+      bar.leaveT -= dt;
+      if (bar.leaveT <= 0) undock();
+    }
   }
 
   // ---------- fire wisps and the energy ring ----------
@@ -594,7 +757,7 @@
     if (state.score > state.best) {
       state.best = state.score;
       state.newBest = true;
-      saveBest(state.best);
+      if (START_LEVEL === 1) saveBest(state.best);   // test runs (?level=N) never set a best
     }
     if (!calm) state.shake = 1;
     const burned = cause === 'fire' || cause === 'wisp';
@@ -619,9 +782,11 @@
   // ---------- the world around it ----------
 
   function advanceFire(dt) {
+    if (state.beam) return;   // the fire holds while the beam brings the astronaut in
     // The fire waits until the first hop, so nobody is rushed on the home world.
     if (state.hops > 0) {
-      state.fireY -= lerp(CFG.fireSpeedStart, CFG.fireSpeedEnd, paceLevel(state.score)) * dt;
+      const speed = state.score < CFG.easyUntil ? CFG.fireSpeedEasy : lerp(CFG.fireSpeedStart, CFG.fireSpeedEnd, paceLevel(state.score));
+      state.fireY -= speed * dt;
     }
     state.fireY = Math.min(state.fireY, state.camY + view.height + CFG.fireMaxLag);
     state.burnY = Math.min(state.burnY, state.fireY);
@@ -772,6 +937,14 @@
     else fly(dt);
 
     if (state.mode === 'intro') runIntro(dt);
+    if (state.mode === 'station') runBar(dt);
+    // The bar scene fades in on docking and out as the astronaut leaves.
+    const inside = state.mode === 'station' && !(state.bar.phase === 'leave' && state.bar.leaveT < 0.3);
+    state.bar.fade = clamp(state.bar.fade + (inside ? dt : -dt) / 0.3, 0, 1);
+    // Music: the flight tune speeds up as the fire nears the seed; the bar has its own.
+    const heat = clamp(1 - (state.fireY - state.ship.y - 40) / 420, 0, 1);
+    const tune = state.paused ? null : state.mode === 'station' ? 'station' : state.mode === 'playing' || state.mode === 'intro' ? 'flight' : null;
+    Sound.music(tune, heat);
     if (state.mode !== 'dead') updateWisps(dt);
     if (state.mode === 'playing') {
       advanceFire(dt);
@@ -797,6 +970,13 @@
     body.dataset.paused = state.paused ? 'yes' : 'no';
     body.dataset.hops = state.hops > 0 ? 'some' : 'none';
     body.dataset.steerTip = state.steerTip ? 'on' : 'off';
+    body.dataset.barPhase = state.mode === 'station' ? state.bar.phase : '';
+    body.dataset.checkpoint = checkpoint ? 'yes' : 'no';
+    if (checkpoint) {
+      ui.continueBtn.textContent = TEXT.continueFrom(checkpoint.index);
+      ui.againStation.textContent = TEXT.againFrom(checkpoint.index);
+    }
+    ui.overPrompt.textContent = checkpoint ? TEXT.againHint : TEXT.again;
   }
 
   function showScore() {
@@ -871,13 +1051,26 @@
     } else if (state.mode === 'intro') {
       if (state.introT >= CFG.introLock) endIntro();
     } else if (state.mode === 'station') {
-      // Only the upgrade buttons do anything while docked.
+      // A tap skips the walk in or the walk out; the cards take their own taps.
+      if (state.bar.phase === 'enter') state.bar.t = state.bar.entry;
+      else if (state.bar.phase === 'leave') state.bar.leaveT = Math.min(state.bar.leaveT, 0.05);
     } else if (state.mode === 'playing') {
       release();
     } else if (state.deadFor > CFG.restartDelay) {
-      newRun();
+      restart(checkpoint);
+    }
+  }
+
+  // Start a run, from a checkpoint's station or (from = null) from the earth.
+  function restart(from) {
+    if (state.mode === 'dead' && state.deadFor <= CFG.restartDelay) return;
+    if (from) introSeen = true;
+    newRun(from);
+    if (introSeen) {
       state.mode = 'playing';
       syncDom();
+    } else {
+      startIntro();
     }
   }
 
@@ -913,8 +1106,14 @@
     state.steer = playing ? dir : 0;
   }
 
+  // When the latest press started, in game time: cards ignore presses older than themselves.
+  let pressAt = -Infinity;
+  window.addEventListener('pointerdown', () => {
+    pressAt = state.time;
+  }, true);
+
   window.addEventListener('pointerdown', (event) => {
-    if (event.target.closest('button')) return;
+    if (event.target.closest('button') || event.target.closest('.choices')) return;
     event.preventDefault();
     const ship = state.ship;
     const side = event.clientX < window.innerWidth / 2 ? -1 : 1;
@@ -952,13 +1151,21 @@
 
   window.addEventListener('keydown', (event) => {
     if (event.ctrlKey || event.metaKey || event.altKey) return;
-    if (state.mode === 'station' && !event.repeat && /^Digit[1-3]$/.test(event.code)) {
-      const key = state.offer[Number(event.code.slice(5)) - 1];
-      if (key) choose(key);
-      return;
+    if (state.mode === 'station') {
+      if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
+      if (/^Digit[1-3]$/.test(event.code)) {
+        const key = state.offer[Number(event.code.slice(5)) - 1];
+        if (key) choose(key);
+        return;
+      }
+      if (event.code === 'Space' || event.code === 'Enter') {
+        event.preventDefault();   // no native button press: only fresh key presses count
+        const focused = document.activeElement && document.activeElement.dataset && document.activeElement.dataset.key;
+        if (state.bar.phase === 'shop' && focused) choose(focused);
+        else act();
+        return;
+      }
     }
-    // While docked, Space and Enter press the focused upgrade button.
-    if (state.mode === 'station' && (event.code === 'Space' || event.code === 'Enter')) return;
     if (event.code === 'KeyS' || event.code === 'ArrowDown') {
       event.preventDefault();
       steerKeys.brake = true;
@@ -976,6 +1183,11 @@
     if (event.code === 'Space' || event.code === 'Enter' || event.code === 'ArrowUp') {
       event.preventDefault();
       act();
+    } else if (event.code === 'KeyC' && state.mode === 'title' && checkpoint) {
+      Sound.unlock();
+      restart(checkpoint);
+    } else if (event.code === 'KeyE' && state.mode === 'dead') {
+      restart(null);
     } else if (event.code === 'KeyM') {
       toggleSound();
     } else if (event.code === 'KeyP' || event.code === 'Escape') {
@@ -1009,6 +1221,18 @@
   ui.intro3.textContent = TEXT.intro3;
   ui.introSkip.textContent = TEXT.skip;
   ui.stationTitle.textContent = TEXT.station;
+  ui.barName.textContent = TEXT.keeper.name;
+  ui.againEarth.textContent = TEXT.fromEarth;
+  ui.continueBtn.addEventListener('click', () => {
+    Sound.unlock();
+    if (state.mode === 'title' && checkpoint) restart(checkpoint);
+  });
+  ui.againStation.addEventListener('click', () => {
+    if (state.mode === 'dead' && checkpoint) restart(checkpoint);
+  });
+  ui.againEarth.addEventListener('click', () => {
+    if (state.mode === 'dead') restart(null);
+  });
   ui.stationSub.textContent = TEXT.stationSub;
   ui.overPrompt.textContent = TEXT.again;
   ui.pausedTitle.textContent = TEXT.paused;

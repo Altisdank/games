@@ -508,6 +508,7 @@ const Render = (() => {
   }
 
   function drawGround(ctx, state, view) {
+    if (!state.onEarth) return;   // a run started at a station is far from the ground
     const bottom = state.camY + view.height;
     const top = groundTop(view);
     if (bottom < top - 60) return;
@@ -1301,6 +1302,62 @@ const Render = (() => {
     }
   }
 
+  // The station's tractor beam: a shimmering column of light from the station to
+  // the astronaut, who flickers out and back in as it is pulled along it.
+  function drawBeam(ctx, state) {
+    const beam = state.beam;
+    if (!beam) return;
+    const ship = state.ship;
+    const w = beam.world;
+    const t = state.time;
+    const grow = clamp(beam.t / 0.15, 0, 1);
+    const fade = clamp((CFG.beamTime - beam.t) / 0.2, 0, 1);
+    const dx = ship.x - w.x;
+    const dy = ship.y - w.y;
+    const len = Math.hypot(dx, dy) || 1;
+    const nx = -dy / len;
+    const ny = dx / len;
+    const ex = w.x + dx * grow;
+    const ey = w.y + dy * grow;
+    ctx.save();
+    ctx.globalAlpha = 0.5 * fade;
+    const fill = ctx.createLinearGradient(w.x, w.y, ex, ey);
+    fill.addColorStop(0, 'rgba(155,232,216,0.15)');
+    fill.addColorStop(1, 'rgba(200,255,245,0.6)');
+    ctx.fillStyle = fill;
+    ctx.beginPath();
+    ctx.moveTo(w.x + nx * 6, w.y + ny * 6);
+    ctx.lineTo(ex + nx * 18, ey + ny * 18);
+    ctx.lineTo(ex - nx * 18, ey - ny * 18);
+    ctx.lineTo(w.x - nx * 6, w.y - ny * 6);
+    ctx.closePath();
+    ctx.fill();
+    // Rings running down the beam.
+    ctx.strokeStyle = 'rgba(230,255,250,0.8)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    for (let i = 0; i < 5; i++) {
+      const k = ((i / 5 + t * 1.6) % 1) * grow;
+      const cx = w.x + dx * k;
+      const cy = w.y + dy * k;
+      const half = 6 + 12 * k;
+      ctx.moveTo(cx + nx * half, cy + ny * half);
+      ctx.lineTo(cx - nx * half, cy - ny * half);
+    }
+    ctx.stroke();
+    // Sparkles round the astronaut.
+    ctx.globalAlpha = fade;
+    ctx.fillStyle = '#eafffb';
+    for (let i = 0; i < 14; i++) {
+      const a = hash(i, 301) * TAU + t * (2 + hash(i, 302) * 3);
+      const r = 6 + hash(i, 303) * 14;
+      const tw = 0.5 + 0.5 * Math.sin(t * 25 + i);
+      ctx.globalAlpha = fade * tw;
+      ctx.fillRect(ship.x + Math.cos(a) * r - 1, ship.y + Math.sin(a) * r - 1, 2, 2);
+    }
+    ctx.restore();
+  }
+
   // Upgrades that show on the astronaut: the energy ring charging, the brake's fuel.
   function drawPowers(ctx, state) {
     const ship = state.ship;
@@ -1322,6 +1379,393 @@ const Render = (() => {
       ctx.fillStyle = '#9be8d8';
       ctx.fillRect(ship.x - 11, ship.y + 16, 22 * (ship.fuel / full), 2);
     }
+  }
+
+  // ---------- inside the space station: the bar ----------
+  //
+  // A dim metal room with a porthole onto the burning earth, a neon glass sign,
+  // a shelf of glowing bottles, a lamp over the counter, and behind the counter
+  // Grumbo Vex: a huge, lazy, teal-grey alien with three heavy-lidded eyes, an
+  // underbite with two small tusks, a crooked little cap, a stained maroon vest
+  // and a mug he never puts down. The little astronaut walks in up to the counter.
+  // Everything is drawn in playfield units, with y measured from the top of the screen.
+
+  function drawAstronautUpright(ctx, x, feet, size, walk, facing) {
+    ctx.save();
+    ctx.translate(x, feet);
+    ctx.scale(size * facing, size);
+    const swing = Math.sin(walk) * 0.5;
+    const bob = Math.abs(Math.sin(walk)) * -0.8;
+    ctx.translate(0, bob);
+    const ink = 'rgba(24,16,40,0.9)';
+    ctx.lineCap = 'round';
+    // Legs and arms: an outline pass then the suit.
+    for (let pass = 0; pass < 2; pass++) {
+      ctx.strokeStyle = pass ? '#eef0f4' : ink;
+      ctx.lineWidth = pass ? 3.6 : 5.6;
+      ctx.beginPath();
+      ctx.moveTo(-2, -8);
+      ctx.lineTo(-2 + swing * 4, -1.5);
+      ctx.moveTo(2, -8);
+      ctx.lineTo(2 - swing * 4, -1.5);
+      ctx.moveTo(-4.5, -15);
+      ctx.lineTo(-6 - swing * 3, -9);
+      ctx.moveTo(4.5, -15);
+      ctx.lineTo(6 + swing * 3, -9);
+      ctx.stroke();
+    }
+    // Backpack, body, chest stripe.
+    ctx.fillStyle = '#b9c2d0';
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = 1.2;
+    ctx.fillRect(-7.5, -18, 3.5, 9);
+    ctx.strokeRect(-7.5, -18, 3.5, 9);
+    ctx.fillStyle = '#eef0f4';
+    ctx.beginPath();
+    ctx.ellipse(0, -12.5, 5.2, 6, 0, 0, TAU);
+    ctx.fill();
+    ctx.stroke();
+    ctx.strokeStyle = '#ff9a4a';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(-3.6, -13);
+    ctx.lineTo(3.6, -13);
+    ctx.stroke();
+    // Helmet and visor, looking ahead.
+    ctx.fillStyle = '#f7f8fb';
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = 1.3;
+    ctx.beginPath();
+    ctx.arc(0, -23, 5.6, 0, TAU);
+    ctx.fill();
+    ctx.stroke();
+    const visor = ctx.createLinearGradient(0, -26, 4, -20);
+    visor.addColorStop(0, '#ffd27a');
+    visor.addColorStop(1, '#2f6f8f');
+    ctx.fillStyle = visor;
+    ctx.beginPath();
+    ctx.ellipse(1.8, -22.8, 3.4, 3.2, 0, 0, TAU);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.85)';
+    ctx.beginPath();
+    ctx.arc(2.8, -24.2, 0.9, 0, TAU);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function drawKeeper(ctx, kx, counterTop, R, state) {
+    const t = state.calm ? 0 : state.time;
+    const bar = state.bar;
+    const breathe = 1 + Math.sin(t * 1.4) * 0.025;
+    const by = counterTop - R * 0.5;
+    const ink = 'rgba(16,12,24,0.9)';
+    // Body and head in one big lump.
+    ctx.save();
+    ctx.translate(kx, by);
+    ctx.scale(1, breathe);
+    const skin = ctx.createRadialGradient(-R * 0.35, -R * 0.5, R * 0.1, 0, 0, R * 1.2);
+    skin.addColorStop(0, '#86b8ad');
+    skin.addColorStop(1, '#3c625d');
+    ctx.fillStyle = skin;
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(-R * 1.1, R * 0.6);
+    ctx.bezierCurveTo(-R * 1.2, -R * 0.4, -R * 0.7, -R * 1.05, 0, -R * 1.05);
+    ctx.bezierCurveTo(R * 0.7, -R * 1.05, R * 1.2, -R * 0.4, R * 1.1, R * 0.6);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    // Darker spots.
+    ctx.fillStyle = 'rgba(30,60,56,0.45)';
+    for (const [sx, sy, sr] of [[-0.6, -0.55, 0.08], [0.55, -0.7, 0.06], [0.75, -0.2, 0.09], [-0.8, -0.1, 0.07]]) {
+      ctx.beginPath();
+      ctx.arc(sx * R, sy * R, sr * R, 0, TAU);
+      ctx.fill();
+    }
+    // A stained maroon vest and a gold chain across it.
+    ctx.fillStyle = '#7a2e3a';
+    ctx.beginPath();
+    ctx.moveTo(-R * 1.06, R * 0.6);
+    ctx.quadraticCurveTo(-R * 0.95, R * 0.05, -R * 0.45, R * 0.05);
+    ctx.lineTo(-R * 0.25, R * 0.6);
+    ctx.closePath();
+    ctx.moveTo(R * 1.06, R * 0.6);
+    ctx.quadraticCurveTo(R * 0.95, R * 0.05, R * 0.45, R * 0.05);
+    ctx.lineTo(R * 0.25, R * 0.6);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = '#e8b84a';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(-R * 0.45, R * 0.12);
+    ctx.quadraticCurveTo(0, R * 0.42, R * 0.45, R * 0.12);
+    ctx.stroke();
+    // Three heavy-lidded eyes, lids lower when bored; now and then a slow blink.
+    const blink = !state.calm && Math.sin(t * 0.9) > 0.985 ? 1 : 0;
+    for (const [ex, ey, er] of [[-0.38, -0.6, 0.15], [0, -0.78, 0.13], [0.38, -0.6, 0.15]]) {
+      const X = ex * R;
+      const Y = ey * R;
+      const r = er * R;
+      ctx.fillStyle = '#f4ecd0';
+      ctx.beginPath();
+      ctx.arc(X, Y, r, 0, TAU);
+      ctx.fill();
+      ctx.fillStyle = '#7a3c8a';
+      ctx.beginPath();
+      ctx.arc(X + r * 0.15, Y + r * 0.2, r * 0.45, 0, TAU);
+      ctx.fill();
+      // The lid: covers the top half, or all of it in a blink.
+      ctx.fillStyle = '#4f7f78';
+      ctx.beginPath();
+      ctx.arc(X, Y, r + 0.5, Math.PI, TAU);
+      if (blink) ctx.arc(X, Y, r + 0.5, 0, Math.PI);
+      else ctx.lineTo(X - r - 0.5, Y + r * 0.1);
+      ctx.fill();
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.arc(X, Y, r, 0, TAU);
+      ctx.stroke();
+    }
+    // Underbite: the mouth opens while he talks; two small tusks stick up.
+    const open = bar.talk > 0 && !state.calm ? 0.35 + 0.35 * Math.abs(Math.sin(t * 16)) : bar.talk > 0 ? 0.4 : 0.08;
+    ctx.fillStyle = '#2a1020';
+    ctx.beginPath();
+    ctx.ellipse(0, -R * 0.2, R * 0.42, R * 0.22 * open + 1, 0, 0, TAU);
+    ctx.fill();
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(-R * 0.5, -R * 0.22 + R * 0.22 * open);
+    ctx.quadraticCurveTo(0, -R * 0.02 + R * 0.25 * open, R * 0.5, -R * 0.22 + R * 0.22 * open);
+    ctx.stroke();
+    ctx.fillStyle = '#f2e6c4';
+    for (const side of [-1, 1]) {
+      const tx = side * R * 0.3;
+      const ty = -R * 0.16 + R * 0.2 * open;
+      ctx.beginPath();
+      ctx.moveTo(tx - R * 0.05, ty);
+      ctx.lineTo(tx, ty - R * 0.17);
+      ctx.lineTo(tx + R * 0.05, ty);
+      ctx.fill();
+    }
+    // A crooked little cap.
+    ctx.save();
+    ctx.translate(R * 0.25, -R * 1.02);
+    ctx.rotate(0.25);
+    ctx.fillStyle = '#3b2a4a';
+    ctx.fillRect(-R * 0.2, -R * 0.16, R * 0.4, R * 0.16);
+    ctx.fillRect(-R * 0.28, -R * 0.02, R * 0.56, R * 0.05);
+    ctx.restore();
+    ctx.restore();
+
+    // Two fat arms resting on the counter; a third hand holds his mug.
+    const sip = !state.calm && bar.talk <= 0 ? Math.max(0, Math.sin(t * 0.7)) : 0;
+    ctx.fillStyle = '#5f948a';
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = 2;
+    for (const side of [-1, 1]) {
+      ctx.beginPath();
+      ctx.ellipse(kx + side * R * 0.75, counterTop - R * 0.06, R * 0.32, R * 0.15, side * 0.2, 0, TAU);
+      ctx.fill();
+      ctx.stroke();
+    }
+    const mx = kx + R * 1.15;
+    const my = counterTop - R * 0.12 - sip * R * 0.35;
+    ctx.fillStyle = '#c9c2b0';
+    ctx.fillRect(mx - R * 0.13, my - R * 0.3, R * 0.26, R * 0.32);
+    ctx.strokeRect(mx - R * 0.13, my - R * 0.3, R * 0.26, R * 0.32);
+    ctx.fillStyle = '#b8e05a';   // something green and fizzy
+    ctx.fillRect(mx - R * 0.11, my - R * 0.28, R * 0.22, R * 0.08);
+    ctx.beginPath();
+    ctx.fillStyle = '#5f948a';
+    ctx.arc(mx - R * 0.15, my - R * 0.08, R * 0.12, 0, TAU);
+    ctx.fill();
+    ctx.stroke();
+  }
+
+  function drawBar(ctx, view, state) {
+    const bar = state.bar;
+    if (bar.fade <= 0) return;
+    const { dpr, scale } = view;
+    ctx.setTransform(dpr * scale, 0, 0, dpr * scale, dpr * view.offsetX, 0);
+    ctx.globalAlpha = bar.fade;
+    const H = view.height;
+    const left = -view.offsetX / scale;
+    const right = (view.cw - view.offsetX) / scale;
+    const t = state.calm ? 0 : state.time;
+    const counterTop = H * 0.4;
+    const floorY = H * 0.5;
+
+    // Wall.
+    const wall = ctx.createLinearGradient(0, 0, 0, floorY);
+    wall.addColorStop(0, '#262a46');
+    wall.addColorStop(1, '#171a2c');
+    ctx.fillStyle = wall;
+    ctx.fillRect(left, 0, right - left, floorY);
+    ctx.strokeStyle = 'rgba(255,255,255,0.05)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    for (let x = Math.floor(left / 64) * 64; x < right; x += 64) {
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, floorY);
+    }
+    ctx.moveTo(left, H * 0.05);
+    ctx.lineTo(right, H * 0.05);
+    ctx.stroke();
+
+    // Porthole onto space and the burning earth.
+    const px = 400;
+    const py = H * 0.2;
+    ctx.fillStyle = '#05060c';
+    ctx.beginPath();
+    ctx.arc(px, py, 26, 0, TAU);
+    ctx.fill();
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(px, py, 26, 0, TAU);
+    ctx.clip();
+    ctx.fillStyle = '#d2cfdb';
+    for (let i = 0; i < 7; i++) ctx.fillRect(px - 20 + hash(i, 201) * 40, py - 20 + hash(i, 202) * 26, 1.4, 1.4);
+    ctx.fillStyle = '#2b5878';
+    ctx.beginPath();
+    ctx.arc(px - 6, py + 46, 34, 0, TAU);
+    ctx.fill();
+    ctx.fillStyle = `rgba(255,120,40,${0.7 + 0.2 * Math.sin(t * 3)})`;
+    ctx.beginPath();
+    ctx.arc(px - 6, py + 46, 34, Math.PI * 1.2, Math.PI * 1.7);
+    ctx.lineTo(px - 6, py + 46);
+    ctx.fill();
+    ctx.restore();
+    ctx.strokeStyle = '#8d97a8';
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.arc(px, py, 27, 0, TAU);
+    ctx.stroke();
+
+    // A neon glass on the wall, flickering now and then.
+    const neon = state.calm || Math.sin(t * 7.3) > -0.92 ? 1 : 0.3;
+    ctx.strokeStyle = `rgba(255,111,177,${0.9 * neon})`;
+    ctx.lineWidth = 2.5;
+    ctx.shadowColor = 'rgba(255,111,177,0.8)';
+    ctx.shadowBlur = 10 * scale * dpr;
+    ctx.beginPath();
+    ctx.moveTo(60, H * 0.31);
+    ctx.lineTo(96, H * 0.31);
+    ctx.lineTo(78, H * 0.31 + 20);
+    ctx.closePath();
+    ctx.moveTo(78, H * 0.31 + 20);
+    ctx.lineTo(78, H * 0.31 + 34);
+    ctx.moveTo(68, H * 0.31 + 34);
+    ctx.lineTo(88, H * 0.31 + 34);
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+
+    // Shelf of bottles behind the counter.
+    const shelfY = H * 0.27;
+    ctx.fillStyle = '#4a3a3a';
+    ctx.fillRect(170, shelfY, right - 170, 5);
+    const colours = ['#9be8d8', '#ffb45e', '#d3c1ff', '#b4e89a', '#ff8a8a', '#ffe39a'];
+    for (let i = 0; i < 9; i++) {
+      const bx = 182 + i * 32;
+      const bh = 16 + hash(i, 203) * 14;
+      ctx.fillStyle = colours[i % colours.length];
+      ctx.globalAlpha = bar.fade * 0.85;
+      ctx.fillRect(bx, shelfY - bh, 10, bh);
+      ctx.fillRect(bx + 3, shelfY - bh - 6, 4, 6);
+    }
+    ctx.globalAlpha = bar.fade;
+
+    // The lamp over the counter and its warm light.
+    ctx.strokeStyle = '#555b70';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(300, 0);
+    ctx.lineTo(300, H * 0.07);
+    ctx.stroke();
+    const cone = ctx.createLinearGradient(0, H * 0.08, 0, counterTop);
+    cone.addColorStop(0, 'rgba(255,210,140,0.22)');
+    cone.addColorStop(1, 'rgba(255,210,140,0.04)');
+    ctx.fillStyle = cone;
+    ctx.beginPath();
+    ctx.moveTo(285, H * 0.08);
+    ctx.lineTo(315, H * 0.08);
+    ctx.lineTo(430, counterTop);
+    ctx.lineTo(170, counterTop);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#ffd27a';
+    ctx.beginPath();
+    ctx.moveTo(286, H * 0.085);
+    ctx.lineTo(314, H * 0.085);
+    ctx.lineTo(306, H * 0.07);
+    ctx.lineTo(294, H * 0.07);
+    ctx.closePath();
+    ctx.fill();
+
+    // The keeper.
+    const R = Math.min(100, H * 0.12);
+    drawKeeper(ctx, 320, counterTop, R, state);
+
+    // Counter: a worn wooden top over a metal front with neon strips.
+    ctx.fillStyle = '#6b4a3a';
+    ctx.fillRect(36, counterTop, right - 36, 10);
+    ctx.fillStyle = 'rgba(255,230,190,0.25)';
+    ctx.fillRect(36, counterTop, right - 36, 2);
+    ctx.fillStyle = '#2e3348';
+    ctx.fillRect(44, counterTop + 10, right - 44, floorY - counterTop - 10);
+    ctx.fillStyle = `rgba(255,111,177,${0.75 * neon})`;
+    ctx.fillRect(44, counterTop + 12, right - 44, 2.5);
+    ctx.fillStyle = 'rgba(155,232,216,0.6)';
+    ctx.fillRect(44, floorY - 5, right - 44, 2);
+    ctx.fillStyle = 'rgba(255,255,255,0.18)';
+    for (let x = 60; x < right; x += 40) {
+      ctx.beginPath();
+      ctx.arc(x, counterTop + 24, 1.6, 0, TAU);
+      ctx.arc(x, floorY - 14, 1.6, 0, TAU);
+      ctx.fill();
+    }
+    // A dirty glass on the counter.
+    ctx.strokeStyle = 'rgba(220,230,240,0.6)';
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(150, counterTop - 14, 9, 14);
+
+    // Floor.
+    ctx.fillStyle = '#12142a';
+    ctx.fillRect(left, floorY, right - left, H - floorY);
+    ctx.strokeStyle = 'rgba(155,232,216,0.07)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (let i = -8; i <= 8; i++) {
+      ctx.moveTo(240 + i * 30, floorY);
+      ctx.lineTo(240 + i * 140, H);
+    }
+    for (let k = 1; k < 6; k++) {
+      const y = floorY + (H - floorY) * (k / 6) * (k / 6);
+      ctx.moveTo(left, y);
+      ctx.lineTo(right, y);
+    }
+    ctx.stroke();
+
+    // The little astronaut: walks in to the counter, waits, walks out.
+    const size = (H * 0.1) / 28;
+    const stand = 175;
+    let ax = stand;
+    let walk = 0;
+    let facing = 1;
+    if (bar.phase === 'enter') {
+      const k = clamp(bar.t / bar.entry, 0, 1);
+      ax = lerp(-40, stand, 1 - Math.pow(1 - k, 2));
+      walk = k < 1 ? bar.t * 11 : 0;
+    } else if (bar.phase === 'leave') {
+      const k = clamp(1 - bar.leaveT / 1.1, 0, 1);
+      ax = lerp(stand, -40, k * k);
+      walk = k > 0.15 ? bar.leaveT * 11 : 0;
+      facing = k > 0.15 ? -1 : 1;
+    }
+    drawAstronautUpright(ctx, ax, floorY + H * 0.055, size, walk, facing);
+    ctx.globalAlpha = 1;
   }
 
   // Dotted line showing where the seed would fly if released now.
@@ -1773,7 +2217,11 @@ const Render = (() => {
     drawFire(ctx, view, state);
     drawWisps(ctx, state, top, bottom);
     drawGuide(ctx, state);
+    drawBeam(ctx, state);
+    // In the beam the astronaut flickers, coming apart and back together.
+    if (state.beam && !state.calm) ctx.globalAlpha = 0.35 + 0.65 * Math.abs(Math.sin(state.time * 22));
     drawShip(ctx, state);
+    ctx.globalAlpha = 1;
     drawPowers(ctx, state);
     drawSteer(ctx, state);
     drawParticles(ctx, state.particles);
@@ -1784,6 +2232,7 @@ const Render = (() => {
     drawCurtains(ctx, view);
     drawTopShade(ctx, view, look);
     drawScrim(ctx, view, state);
+    drawBar(ctx, view, state);
   }
 
   return { draw };
