@@ -1503,5 +1503,5 @@
   ui.choices.addEventListener('scroll', markScroll, { passive: true });
   window.addEventListener('resize', () => requestAnimationFrame(markScroll));
 
-  window.orbitBloom = { state, view, update, act, aim, release, newRun, steerKeys, readSteer, choose };
+  window.orbitBloom = { state, view, update, act, aim, release, newRun, steerKeys, readSteer, choose, dock };
 })();
