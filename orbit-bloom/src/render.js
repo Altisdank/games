@@ -1659,8 +1659,10 @@ const Render = (() => {
     const left = -view.offsetX / scale;
     const right = (view.cw - view.offsetX) / scale;
     const t = state.calm ? 0 : state.time;
-    const counterTop = H * 0.4;
-    const floorY = H * 0.5;
+    // On short screens the room sits higher, leaving the cards more of the floor.
+    const short = view.ch < 700;
+    const counterTop = H * (short ? 0.34 : 0.4);
+    const floorY = H * (short ? 0.43 : 0.5);
 
     // Wall.
     const wall = ctx.createLinearGradient(0, 0, 0, floorY);
@@ -1681,7 +1683,7 @@ const Render = (() => {
 
     // Porthole onto space and the burning earth.
     const px = 400;
-    const py = H * 0.2;
+    const py = counterTop - H * 0.2;
     ctx.fillStyle = '#05060c';
     ctx.beginPath();
     ctx.arc(px, py, 26, 0, TAU);
@@ -1715,19 +1717,19 @@ const Render = (() => {
     ctx.shadowColor = 'rgba(255,111,177,0.8)';
     ctx.shadowBlur = 10 * scale * dpr;
     ctx.beginPath();
-    ctx.moveTo(60, H * 0.31);
-    ctx.lineTo(96, H * 0.31);
-    ctx.lineTo(78, H * 0.31 + 20);
+    ctx.moveTo(60, (counterTop - H * 0.09));
+    ctx.lineTo(96, (counterTop - H * 0.09));
+    ctx.lineTo(78, (counterTop - H * 0.09) + 20);
     ctx.closePath();
-    ctx.moveTo(78, H * 0.31 + 20);
-    ctx.lineTo(78, H * 0.31 + 34);
-    ctx.moveTo(68, H * 0.31 + 34);
-    ctx.lineTo(88, H * 0.31 + 34);
+    ctx.moveTo(78, (counterTop - H * 0.09) + 20);
+    ctx.lineTo(78, (counterTop - H * 0.09) + 34);
+    ctx.moveTo(68, (counterTop - H * 0.09) + 34);
+    ctx.lineTo(88, (counterTop - H * 0.09) + 34);
     ctx.stroke();
     ctx.shadowBlur = 0;
 
     // Shelf of bottles behind the counter.
-    const shelfY = H * 0.27;
+    const shelfY = counterTop - H * 0.13;
     ctx.fillStyle = '#4a3a3a';
     ctx.fillRect(170, shelfY, right - 170, 5);
     const colours = ['#9be8d8', '#ffb45e', '#d3c1ff', '#b4e89a', '#ff8a8a', '#ffe39a'];

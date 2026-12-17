@@ -580,6 +580,7 @@
     startCrumble(world);
 
     if (world.bloomed) {
+      state.combo = 0;   // back on a world already awake: the perfect run ends
       ring(ship.x, ship.y, 4, 22, 0.3, world.palette.petal, 2, 0.5);
       Sound.settle();
       return;
@@ -735,6 +736,7 @@
     if (locked.length % 2) locked[locked.length - 1].classList.add('wide');
     ui.choices.scrollTop = 0;
     syncDom();
+    requestAnimationFrame(markScroll);
   }
 
   // Cards take no input that started before they appeared, nor in their first moments.
@@ -1201,6 +1203,27 @@
     const root = document.documentElement.style;
     root.setProperty('--u', `${scale}px`);
     root.setProperty('--col-w', `${CFG.viewWidth * scale}px`);
+    root.setProperty('--side', `${view.offsetX}px`);
+    // Room beside the playfield: the title and game-over text move out there,
+    // clear of the home world and the astronaut.
+    document.body.dataset.wide = view.offsetX >= 240 ? 'yes' : 'no';
+    fitBubble();
+  }
+
+  // The keeper's speech bubble ends left of his face, wherever that is on screen.
+  function fitBubble() {
+    const panel = document.getElementById('station');
+    if (!panel) return;
+    const R = Math.min(100, view.height * 0.12);   // as in drawBar
+    const face = view.offsetX + (320 - R * 0.7) * view.scale;
+    const left = panel.getBoundingClientRect().left;
+    document.documentElement.style.setProperty('--bubble-max', `${Math.max(150, Math.round(face - left - 24))}px`);
+  }
+
+  // Cards that do not all fit say so: a fade and an arrow at the bottom until scrolled down.
+  function markScroll() {
+    const c = ui.choices;
+    c.dataset.more = c.scrollHeight - c.clientHeight - c.scrollTop > 4 ? 'yes' : 'no';
   }
 
   // ---------- input ----------
@@ -1477,5 +1500,8 @@
   }
 
   // Handle for playtesting from the browser console.
+  ui.choices.addEventListener('scroll', markScroll, { passive: true });
+  window.addEventListener('resize', () => requestAnimationFrame(markScroll));
+
   window.orbitBloom = { state, view, update, act, aim, release, newRun, steerKeys, readSteer, choose };
 })();
