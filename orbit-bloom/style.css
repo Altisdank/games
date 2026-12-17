@@ -134,11 +134,22 @@ body:not([data-mode="playing"]) .best {
   right: 0;
   bottom: calc(var(--u) * 84);   /* clear of the flames along the bottom edge */
   left: 0;
-  padding: 0 calc(var(--u) * 26);
+  width: fit-content;
+  max-width: calc(100% - var(--u) * 40);
+  margin: 0 auto;
+  padding: 0.3em 0.9em;
+  border-radius: 999px;
+  background: rgba(14, 8, 20, 0.62);   /* stands out on the earth, the fire and the sky */
   font-size: max(15px, calc(var(--u) * 20));
   text-align: center;
   /* Stays readable over the fire glow. */
   text-shadow: 0 1px 3px rgba(20, 8, 12, 0.95), 0 1px 12px rgba(20, 8, 12, 0.85);
+}
+
+/* Beats ".frame p { margin: 0 }", so the pill stays centred. */
+.frame .hint,
+.frame .prompt {
+  margin: 0 auto;
 }
 
 .hint {
@@ -146,9 +157,60 @@ body:not([data-mode="playing"]) .best {
   transition: opacity 0.3s;
 }
 
-body[data-mode="playing"][data-hops="none"][data-paused="no"] #hint,
-body[data-mode="playing"][data-steer-tip="on"][data-paused="no"] .steer-tip {
+body[data-mode="playing"][data-hops="none"][data-paused="no"] #hint {
   opacity: 0.9;
+}
+
+/* The steering tip: a line under the score and an arrow on each side of the
+   screen, where the thumbs go. Up high, clear of the worlds' rings and the fire. */
+.steer-tip {
+  position: absolute;
+  top: calc(var(--u) * 128);
+  right: 0;
+  left: 0;
+  opacity: 0;
+  transition: opacity 0.3s;
+}
+
+.steer-tip p {
+  width: fit-content;
+  max-width: calc(100% - var(--u) * 120);
+  margin: 0 auto;
+  padding: 0.3em 0.9em;
+  border-radius: 0.8em;
+  background: rgba(14, 8, 20, 0.7);
+  font-size: max(14px, calc(var(--u) * 18));
+  line-height: 1.3;
+  text-align: center;
+}
+
+.steer-arrow {
+  position: absolute;
+  top: 50%;
+  width: calc(var(--u) * 22);
+  height: calc(var(--u) * 22);
+  border: solid var(--cream);
+  border-width: 0 0 calc(var(--u) * 4) calc(var(--u) * 4);
+  filter: drop-shadow(0 0 4px rgba(14, 8, 20, 0.9));
+  animation: nudge 1s ease-in-out infinite;
+}
+
+.steer-arrow.left {
+  left: calc(var(--u) * 22);
+  transform: translateY(-50%) rotate(45deg);
+}
+
+.steer-arrow.right {
+  right: calc(var(--u) * 22);
+  transform: translateY(-50%) rotate(-135deg);
+}
+
+@keyframes nudge {
+  50% { opacity: 0.4; }
+}
+
+body[data-mode="playing"][data-steer-tip="on"][data-paused="no"] .steer-tip {
+  opacity: 1;
 }
 
 /* ---------- title, game over and pause ---------- */
@@ -269,15 +331,15 @@ body[data-mode="dead"] #over {
 }
 
 body[data-mode="intro"] .intro-line {
-  animation: intro-in 0.7s ease-out forwards;
+  animation: intro-in 0.45s ease-out forwards;
 }
 
 body[data-mode="intro"] #intro-2 {
-  animation-delay: 1.2s;
+  animation-delay: 0.7s;
 }
 
 body[data-mode="intro"] #intro-3 {
-  animation-delay: 2.6s;
+  animation-delay: 1.4s;
 }
 
 @keyframes intro-in {
@@ -312,7 +374,8 @@ body[data-mode="intro"] #intro-3 {
 
 @media (prefers-reduced-motion: reduce) {
   .prompt,
-  .score.bump {
+  .score.bump,
+  .steer-arrow {
     animation: none;
   }
 

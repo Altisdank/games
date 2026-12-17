@@ -8,7 +8,7 @@ const TEXT = (() => {
 
   const en = {
     lang: 'en',
-    tagline: 'The earth is on fire. Leap off it into the last blooms, and stay ahead of the flames.',
+    tagline: 'Leap from world to world, and bring the last blooms back to life.',
     start: touch ? 'Tap to start' : 'Click or press Space to start',
     hint: touch ? 'Tap to leap to the first bloom' : 'Click or press Space to leap to the first bloom',
     lost: 'Lost in space',
@@ -31,7 +31,7 @@ const TEXT = (() => {
 
   const sv = {
     lang: 'sv',
-    tagline: 'Jorden brinner. Hoppa från den till de sista blommorna och håll dig före lågorna.',
+    tagline: 'Hoppa från värld till värld och väck de sista blommorna till liv.',
     start: touch ? 'Tryck för att börja' : 'Klicka eller tryck på mellanslag för att börja',
     hint: touch ? 'Tryck för att hoppa till första blomman' : 'Klicka eller tryck på mellanslag för att hoppa till första blomman',
     lost: 'Vilse i rymden',

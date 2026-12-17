@@ -66,6 +66,7 @@
     steer: 0,            // -1 left, 0 none, 1 right: the sideways nudge in flight
     steerPuff: 0,
     steerTip: false,     // the one-time steering tip is on screen
+    burnY: 0,            // the highest the fire has reached this run: what burnt stays burnt
     shake: 0,
     scrim: 1,
     milestone: 0,        // 1 right after every 25th world, fading to 0
@@ -80,7 +81,7 @@
     }
   }
 
-  // The steering tip is shown once, ever: until the player has steered or seen it for a few worlds.
+  // The steering tip is shown from the second flight until the player has steered once, ever.
   let steerTold = false;
   try {
     steerTold = localStorage.getItem(STEER_KEY) === 'yes';
@@ -132,6 +133,8 @@
     };
     state.camY = home.y - view.height * CFG.anchor;
     state.fireY = state.camY + view.height + (introSeen ? CFG.fireStartGap : CFG.fireIntroGap);
+    state.burnY = state.fireY;
+    state.steerTip = false;
     placeOnOrbit();
     fillWorlds();
     showScore();
@@ -241,10 +244,12 @@
     const ty = Math.cos(ship.angle) * ship.dir;
     ship.vx = tx * CFG.flightSpeed;
     ship.vy = ty * CFG.flightSpeed;
+    ship.launchAngle = Math.atan2(ty, tx);
     ship.ignore = world;
     ship.world = null;
     state.aim = null;
     state.hops += 1;
+    if (!steerTold && state.hops >= 2 && !state.steerTip) showSteerTip();
     spray(ship.x, ship.y, 7, {
       colours: ['#fff4d6', world.palette.petal],
       heading: Math.atan2(-ty, -tx),
@@ -265,11 +270,15 @@
     // steering bends the path a little and never speeds the seed up or slows it.
     // The aim guide is only drawn while circling, from the unsteered tangent,
     // so steering can never make it lie.
+    // The bend is capped, so a held key or finger can save a near miss but
+    // cannot turn the seed round.
     if (state.steer) {
       ship.vx += state.steer * CFG.steerAccel * dt;
-      const speed = Math.hypot(ship.vx, ship.vy) || 1;
-      ship.vx *= CFG.flightSpeed / speed;
-      ship.vy *= CFG.flightSpeed / speed;
+      let turn = Math.atan2(ship.vy, ship.vx) - ship.launchAngle;
+      turn = Math.atan2(Math.sin(turn), Math.cos(turn));
+      const heading = ship.launchAngle + clamp(turn, -CFG.steerMaxAngle, CFG.steerMaxAngle);
+      ship.vx = Math.cos(heading) * CFG.flightSpeed;
+      ship.vy = Math.sin(heading) * CFG.flightSpeed;
       steerPuffs(dt);
       if (state.steerTip) hideSteerTip();
     }
@@ -354,6 +363,7 @@
     state.anchor = world;
     // A finger held from this flight must not steer the next one.
     steerTouches.clear();
+    readSteer();
 
     if (world.bloomed) {
       ring(ship.x, ship.y, 4, 22, 0.3, world.palette.petal, 2, 0.5);
@@ -366,8 +376,6 @@
     state.score += 1;
     showScore();
     bumpScore();
-    if (!steerTold && state.score === 1) showSteerTip();
-    if (state.steerTip && state.score >= 4) hideSteerTip();
     spray(ship.x, ship.y, 16, {
       colours: [world.palette.light, world.palette.petal, world.palette.deep],
       speed: [60, 230],
@@ -468,6 +476,7 @@
       state.fireY -= lerp(CFG.fireSpeedStart, CFG.fireSpeedEnd, paceLevel(state.score)) * dt;
     }
     state.fireY = Math.min(state.fireY, state.camY + view.height + CFG.fireMaxLag);
+    state.burnY = Math.min(state.burnY, state.fireY);
     if (state.ship.alive && state.ship.y + CFG.shipRadius > state.fireY) die('fire');
   }
 
@@ -484,17 +493,19 @@
   // The fire climbs into view while the three lines appear.
   function runIntro(dt) {
     state.introT += dt;
-    const k = clamp((state.introT - 0.4) / 2.6, 0, 1);
+    const k = clamp((state.introT - 0.2) / 1.6, 0, 1);
     const eased = 1 - Math.pow(1 - k, 3);
     state.fireY = lerp(state.introFrom, state.introTo, eased);
+    state.burnY = Math.min(state.burnY, state.fireY);
     // A jolt as the flames reach the bottom of the view.
-    if (!calm && state.introT > 2.6 && state.introT - dt <= 2.6) state.shake = Math.max(state.shake, 0.5);
+    if (!calm && state.introT > 1.8 && state.introT - dt <= 1.8) state.shake = Math.max(state.shake, 0.5);
     if (state.introT >= CFG.introTime) endIntro();
   }
 
   function endIntro() {
     introSeen = true;
     state.fireY = state.introTo;
+    state.burnY = Math.min(state.burnY, state.fireY);
     state.mode = 'playing';
     syncDom();
   }
@@ -709,7 +720,7 @@
         startIntro();
       }
     } else if (state.mode === 'intro') {
-      endIntro();
+      if (state.introT >= CFG.introLock) endIntro();
     } else if (state.mode === 'playing') {
       release();
     } else if (state.deadFor > CFG.restartDelay) {
@@ -719,16 +730,23 @@
     }
   }
 
-  // Steering. A key held counts at any time. A finger only steers if it went
-  // down while the seed was already flying: the tap that launched the seed can
-  // stay on the glass without bending the flight.
+  // Steering. A key held counts at once. A finger steers by the half of the
+  // screen it is on, but only once it has been held: a quick tap never steers.
+  // The finger that launched the seed may keep pressing to steer that flight
+  // (after holdLaunch); a finger put down in flight steers after holdNew.
   const steerKeys = { left: false, right: false };
-  const steerTouches = new Map();   // pointer id -> -1 or 1
+  const steerTouches = new Map();   // pointer id -> { side, at, need }
 
   function readSteer() {
     let dir = (steerKeys.right ? 1 : 0) - (steerKeys.left ? 1 : 0);
     if (!dir) {
-      for (const side of steerTouches.values()) dir = side;   // the latest finger wins
+      let latest = -Infinity;
+      for (const touch of steerTouches.values()) {
+        if (state.time - touch.at >= touch.need && touch.at > latest) {
+          latest = touch.at;
+          dir = touch.side;
+        }
+      }
     }
     state.steer = state.mode === 'playing' ? dir : 0;
   }
@@ -737,12 +755,16 @@
     if (event.target.closest('button')) return;
     event.preventDefault();
     const ship = state.ship;
+    const side = event.clientX < window.innerWidth / 2 ? -1 : 1;
     if (state.mode === 'playing' && !state.paused && ship.alive && !ship.world) {
-      steerTouches.set(event.pointerId, event.clientX < window.innerWidth / 2 ? -1 : 1);
-      readSteer();
+      steerTouches.set(event.pointerId, { side, at: state.time, need: CFG.holdNew });
       return;
     }
+    const launching = state.mode === 'playing' && !state.paused && ship.alive && ship.world;
     act();
+    if (launching && !state.ship.world) {
+      steerTouches.set(event.pointerId, { side, at: state.time, need: CFG.holdLaunch });
+    }
   });
 
   const liftPointer = (event) => {

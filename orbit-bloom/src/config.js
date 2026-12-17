@@ -20,7 +20,7 @@ const CFG = {
   gapStart: 175,
   gapEnd: 215,
   gapWorlds: 12,
-  paceFrom: 15,
+  paceFrom: 8,
   paceWorlds: 30,
   homeRadius: 40,        // the first bloom, on a stem straight out of the burning earth
   ringGap: 30,           // orbit ring distance from a world's surface
@@ -32,16 +32,19 @@ const CFG = {
   moteRadius: 22,
   motePushback: 110,     // how far a sun mote shoves the fire down
 
-  fireSpeedStart: 12,
-  fireSpeedEnd: 62,
+  fireSpeedStart: 24,    // a player resting on a world on a phone has about 11 s
+  fireSpeedEnd: 66,
   fireStartGap: -30,     // the fire starts just inside the bottom of the view (negative = inside)
   fireIntroGap: 170,     // where it starts before the intro brings it up
-  fireMaxLag: 200,       // the fire never falls further behind than this
-  introTime: 4.8,        // seconds of the opening, shown once per visit; a tap skips it
+  fireMaxLag: -10,       // the fire never falls further behind than this: its wall stays in view
+  introTime: 3.2,        // seconds of the opening, shown once per visit; a tap skips it
+  introLock: 0.5,        // no skipping before this, so a double tap on the title does not skip it
 
   // Steering in flight: a small sideways push, a last chance, not free flight.
-  // Over a typical 0.4 s flight it moves the seed about 25 units off its line.
-  steerAccel: 320,       // units per second squared, sideways on screen
+  steerAccel: 500,       // units per second squared, sideways on screen
+  steerMaxAngle: 0.45,   // the flight never bends more than this (radians) from where it was aimed
+  holdLaunch: 0.25,      // the launching finger steers only once held this long (a tap never steers)
+  holdNew: 0.15,         // a finger put down in flight steers once held this long
 
   edgeMargin: 50,        // how far past the sides the seed may drift
   topMargin: 60,

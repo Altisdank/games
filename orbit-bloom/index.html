@@ -32,7 +32,11 @@
     </button>
 
     <p class="hint" id="hint"></p>
-    <p class="hint steer-tip" id="steer-tip"></p>
+    <div class="steer-tip" aria-live="polite">
+      <span class="steer-arrow left" aria-hidden="true"></span>
+      <p id="steer-tip"></p>
+      <span class="steer-arrow right" aria-hidden="true"></span>
+    </div>
 
     <section class="panel" id="intro" aria-live="polite">
       <p class="intro-line" id="intro-1"></p>

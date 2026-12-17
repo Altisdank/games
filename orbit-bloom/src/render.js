@@ -702,7 +702,7 @@ const Render = (() => {
     ctx.globalAlpha = 1;
 
     // Where the fire has reached, the stem is burnt black, with embers on the line.
-    const burnLine = state.fireY - 40;
+    const burnLine = state.burnY - 40;   // the highest the fire reached: burnt stays burnt
     if (Math.max(a.y, b.y) > burnLine) {
       ctx.strokeStyle = CHAR;
       ctx.lineWidth = 7;
@@ -807,7 +807,7 @@ const Render = (() => {
     const { x, y, radius: r, palette } = world;
     const bloom = easeOutCubic(world.bloom);
     // A world the fire is reaching chars black and catches alight.
-    const burn = clamp(1 - (state.fireY - y - 40) / 170, 0, 1);
+    const burn = clamp(1 - (state.burnY - y - 40) / 170, 0, 1);
 
     // Blooms are the only warm light left, so they glow well past their rim.
     if (bloom > 0 && burn < 1) {
@@ -1455,19 +1455,20 @@ const Render = (() => {
     const ship = state.ship;
     if (!state.steer || ship.world || !ship.alive || state.mode !== 'playing') return;
     const d = state.steer;
-    const x = ship.x + d * 15;
-    ctx.strokeStyle = 'rgba(20,10,36,0.55)';
-    ctx.lineWidth = 4.5;
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
+    // Two chevrons on the side it is being pushed to, dark edge under cream.
     for (let pass = 0; pass < 2; pass++) {
+      ctx.strokeStyle = pass ? '#fff4d6' : 'rgba(20,10,36,0.6)';
+      ctx.lineWidth = pass ? 2.6 : 5.5;
       ctx.beginPath();
-      ctx.moveTo(x, ship.y - 6);
-      ctx.lineTo(x + d * 5, ship.y);
-      ctx.lineTo(x, ship.y + 6);
+      for (let n = 0; n < 2; n++) {
+        const x = ship.x + d * (17 + n * 8);
+        ctx.moveTo(x, ship.y - 9);
+        ctx.lineTo(x + d * 7, ship.y);
+        ctx.lineTo(x, ship.y + 9);
+      }
       ctx.stroke();
-      ctx.strokeStyle = '#fff4d6';
-      ctx.lineWidth = 2;
     }
   }
 
@@ -1526,11 +1527,13 @@ const Render = (() => {
   // Darkens the top of the view behind the title and the game-over text.
   function drawScrim(ctx, view, state) {
     if (state.scrim < 0.01) return;
-    const shade = ctx.createLinearGradient(0, 0, 0, view.ch * 0.62);
-    shade.addColorStop(0, `rgba(16,10,34,${0.8 * state.scrim})`);
-    shade.addColorStop(1, 'rgba(16,10,34,0)');
+    // Dark behind the title, intro and game-over text, so worlds behind never fight it.
+    const shade = ctx.createLinearGradient(0, 0, 0, view.ch * 0.72);
+    shade.addColorStop(0, `rgba(14,8,26,${0.88 * state.scrim})`);
+    shade.addColorStop(0.6, `rgba(14,8,26,${0.62 * state.scrim})`);
+    shade.addColorStop(1, 'rgba(14,8,26,0)');
     ctx.fillStyle = shade;
-    ctx.fillRect(0, 0, view.cw, view.ch * 0.62);
+    ctx.fillRect(0, 0, view.cw, view.ch * 0.72);
   }
 
   // Keeps the score readable on the bright skies higher up.
@@ -1550,7 +1553,7 @@ const Render = (() => {
     const look = {
       height,
       sky: skyAt(height),
-      fireScreen: (state.fireY - state.camY) * scale,
+      fireScreen: (state.burnY - state.camY) * scale,
       near: fireNear(view, state),
     };
 
