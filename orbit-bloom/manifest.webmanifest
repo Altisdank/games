@@ -1,7 +1,7 @@
 {
   "name": "Orbit Bloom",
   "short_name": "Orbit Bloom",
-  "description": "Sling a seed from world to world, bring each one into bloom and stay ahead of the frost.",
+  "description": "Sling a seed from world to world, bring each one into bloom and stay ahead of the fire.",
   "start_url": "./",
   "scope": "./",
   "display": "fullscreen",

@@ -1,0 +1,94 @@
+{
+ "note": "Head points right (+x), backpack up, belly down. Rotate by the heading. Frontal light only.",
+ "rotate": 0,
+ "frames": [
+  {
+   "name": "crouch",
+   "x": 0,
+   "y": 0,
+   "w": 128,
+   "h": 128,
+   "pivot": [
+    64,
+    64
+   ]
+  },
+  {
+   "name": "leap",
+   "x": 128,
+   "y": 0,
+   "w": 128,
+   "h": 128,
+   "pivot": [
+    64,
+    64
+   ]
+  },
+  {
+   "name": "stretch",
+   "x": 256,
+   "y": 0,
+   "w": 128,
+   "h": 128,
+   "pivot": [
+    64,
+    64
+   ]
+  },
+  {
+   "name": "tuck_left",
+   "x": 384,
+   "y": 0,
+   "w": 128,
+   "h": 128,
+   "pivot": [
+    64,
+    64
+   ]
+  },
+  {
+   "name": "tuck_right",
+   "x": 512,
+   "y": 0,
+   "w": 128,
+   "h": 128,
+   "pivot": [
+    64,
+    64
+   ]
+  },
+  {
+   "name": "land",
+   "x": 640,
+   "y": 0,
+   "w": 128,
+   "h": 128,
+   "pivot": [
+    64,
+    64
+   ]
+  },
+  {
+   "name": "flail1",
+   "x": 768,
+   "y": 0,
+   "w": 128,
+   "h": 128,
+   "pivot": [
+    64,
+    64
+   ]
+  },
+  {
+   "name": "flail2",
+   "x": 896,
+   "y": 0,
+   "w": 128,
+   "h": 128,
+   "pivot": [
+    64,
+    64
+   ]
+  }
+ ]
+}

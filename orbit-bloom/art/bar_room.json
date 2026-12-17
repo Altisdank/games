@@ -1,0 +1,17 @@
+{
+ "porthole_centre_px": [
+  1040,
+  186
+ ],
+ "porthole_diameter_px": 300,
+ "neon_centre_px": [
+  345,
+  150
+ ],
+ "counter_top_row": 640,
+ "pendant_px": [
+  734,
+  30
+ ],
+ "notes": "Room pixels (1440x1024 = 720x512 logical, 2x). Counter top line on row 640. Draw bar_window_view centred on porthole_centre_px behind the room; the hole is the room's alpha."
+}
