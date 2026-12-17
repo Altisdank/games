@@ -5,6 +5,8 @@
 (() => {
   const BEST_KEY = 'orbit-bloom-best';
   const STEER_KEY = 'orbit-bloom-steer-told';
+  // Testing aid: ?level=N starts each run just below world N (10 = the first station).
+  const START_LEVEL = Math.max(1, Math.min(500, parseInt(new URLSearchParams(location.search).get('level'), 10) || 1));
   const canvas = document.getElementById('stage');
   const ctx = canvas.getContext('2d');
   const ui = {
@@ -26,6 +28,10 @@
     overPrompt: document.getElementById('over-prompt'),
     pausedTitle: document.getElementById('paused-title'),
     pausedPrompt: document.getElementById('paused-prompt'),
+    stationTitle: document.getElementById('station-title'),
+    stationSub: document.getElementById('station-sub'),
+    stationKeys: document.getElementById('station-keys'),
+    choices: document.getElementById('choices'),
   };
   const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -40,7 +46,7 @@
   };
 
   const state = {
-    mode: 'title',       // 'title' | 'intro' | 'playing' | 'dead'
+    mode: 'title',       // 'title' | 'intro' | 'playing' | 'station' | 'dead'
     paused: false,
     time: 0,
     score: 0,
@@ -67,6 +73,11 @@
     steerPuff: 0,
     steerTip: false,     // the one-time steering tip is on screen
     burnY: 0,            // the highest the fire has reached this run: what burnt stays burnt
+    brake: false,        // the player is asking to stand still (needs the brake upgrade)
+    up: { steer: 0, thrust: 0, brake: 0, ring: 0 },   // upgrade levels for this run
+    offer: [],           // the upgrades offered at the station the seed is docked at
+    wisps: [],
+    blastCd: 0,          // seconds until the energy ring can burst again
     shake: 0,
     scrim: 1,
     milestone: 0,        // 1 right after every 25th world, fading to 0
@@ -89,7 +100,7 @@
     // Without storage the tip shows once per visit.
   }
   // The opening plays once per visit, never again on a retry.
-  let introSeen = false;
+  let introSeen = START_LEVEL > 1;
 
   function saveBest(value) {
     try {
@@ -102,14 +113,18 @@
   // ---------- setting up a run ----------
 
   function newRun() {
-    const home = createHomeWorld();
-    state.score = 0;
+    const home = createHomeWorld(START_LEVEL - 1);
+    state.score = START_LEVEL - 1;
     state.hops = 0;
     state.newBest = false;
     state.cause = '';
     state.deadFor = 0;
     state.worlds = [home];
     state.motes = [];
+    state.wisps = [];
+    state.up = { steer: 0, thrust: 0, brake: 0, ring: 0 };
+    state.blastCd = 0;
+    state.brake = false;
     state.particles = [];
     state.rings = [];
     state.milestone = 0;
@@ -128,6 +143,10 @@
       angle: Math.PI * 0.75,
       dir: 1,            // 1 = clockwise on screen, -1 = anticlockwise
       dist: home.orbitR,
+      heading: 0,        // direction of flight
+      launchAngle: 0,    // direction it was let go in; steering bends away from it only so far
+      speed: 0,
+      fuel: 0,           // seconds of brake left this flight
       alive: true,
       trail: [],
     };
@@ -144,7 +163,9 @@
     let top = state.worlds[state.worlds.length - 1];
     while (top.y > state.camY - CFG.spawnAhead) {
       const next = createNextWorld(top);
-      const mote = createMote(top, next);
+      const wisp = createWisp(top, next);
+      const mote = wisp ? null : createMote(top, next);
+      if (wisp) state.wisps.push(wisp);
       if (mote) state.motes.push(mote);
       state.worlds.push(next);
       top = next;
@@ -161,6 +182,9 @@
     }
     if (state.motes.length && (state.motes[0].taken || state.motes[0].y > floor)) {
       state.motes.shift();
+    }
+    if (state.wisps.length && (!state.wisps[0].alive || state.wisps[0].y > floor)) {
+      state.wisps.shift();
     }
   }
 
@@ -245,6 +269,9 @@
     ship.vx = tx * CFG.flightSpeed;
     ship.vy = ty * CFG.flightSpeed;
     ship.launchAngle = Math.atan2(ty, tx);
+    ship.heading = ship.launchAngle;
+    ship.speed = CFG.flightSpeed;
+    ship.fuel = state.up.brake ? CFG.brakeFuel + CFG.brakeFuelPerLevel * (state.up.brake - 1) : 0;
     ship.ignore = world;
     ship.world = null;
     state.aim = null;
@@ -271,17 +298,28 @@
     // The aim guide is only drawn while circling, from the unsteered tangent,
     // so steering can never make it lie.
     // The bend is capped, so a held key or finger can save a near miss but
-    // cannot turn the seed round.
-    if (state.steer) {
-      ship.vx += state.steer * CFG.steerAccel * dt;
-      let turn = Math.atan2(ship.vy, ship.vx) - ship.launchAngle;
+    // cannot turn the seed round, until thrusters raise the cap.
+    // The push is sideways on screen: what it does to the heading is the part of
+    // it across the flight (none when already flying straight that way).
+    if (state.steer && !(state.brake && ship.fuel > 0)) {
+      const accel = CFG.steerAccel * (1 + CFG.steerPerLevel * state.up.steer);
+      const bend = Math.min(CFG.bendMax, CFG.steerMaxAngle + CFG.bendPerLevel * state.up.thrust);
+      let turn = ship.heading + (state.steer * accel * dt * -Math.sin(ship.heading)) / CFG.flightSpeed - ship.launchAngle;
       turn = Math.atan2(Math.sin(turn), Math.cos(turn));
-      const heading = ship.launchAngle + clamp(turn, -CFG.steerMaxAngle, CFG.steerMaxAngle);
-      ship.vx = Math.cos(heading) * CFG.flightSpeed;
-      ship.vy = Math.sin(heading) * CFG.flightSpeed;
+      ship.heading = ship.launchAngle + clamp(turn, -bend, bend);
       steerPuffs(dt);
       if (state.steerTip) hideSteerTip();
     }
+    // The brake: stop for a moment while fuel lasts, then off again at full speed.
+    if (state.brake && ship.fuel > 0) {
+      ship.fuel = Math.max(0, ship.fuel - dt);
+      ship.speed = Math.max(0, ship.speed - (CFG.flightSpeed / 0.15) * dt);
+      brakePuffs(dt);
+    } else {
+      ship.speed = Math.min(CFG.flightSpeed, ship.speed + (CFG.flightSpeed / 0.1) * dt);
+    }
+    ship.vx = Math.cos(ship.heading) * ship.speed;
+    ship.vy = Math.sin(ship.heading) * ship.speed;
     ship.x += ship.vx * dt;
     ship.y += ship.vy * dt;
 
@@ -350,6 +388,22 @@
     });
   }
 
+  function brakePuffs(dt) {
+    state.steerPuff -= dt;
+    if (state.steerPuff > 0) return;
+    state.steerPuff = 0.05;
+    const ship = state.ship;
+    spray(ship.x + Math.cos(ship.heading) * 6, ship.y + Math.sin(ship.heading) * 6, 2, {
+      colours: ['#fff4d6', '#9be8d8'],
+      heading: ship.heading,
+      spread: 0.7,
+      speed: [60, 130],
+      life: [0.15, 0.3],
+      size: [1.2, 2],
+      kind: 'streak',
+    });
+  }
+
   function capture(world, dx, dy, dist) {
     const ship = state.ship;
     // The side the seed comes in on decides which way round it circles.
@@ -397,6 +451,100 @@
     Sound.land(state.score);
     if (!calm) state.shake = Math.max(state.shake, 0.35);
     if (state.score % 25 === 0) celebrate(world);
+    if (world.station) dock(world);
+  }
+
+  // ---------- the space station: one upgrade, while the fire waits ----------
+
+  function upgradeOffer(index) {
+    const all = ['steer', 'thrust'];
+    if (index >= CFG.ringFrom) all.push('ring');
+    if (index >= CFG.brakeFrom) all.push('brake');
+    // Something new first, then the rest at random; three at most.
+    const fresh = all.filter((k) => (k === 'ring' || k === 'brake') && !state.up[k]);
+    const rest = all.filter((k) => !fresh.includes(k)).sort(() => Math.random() - 0.5);
+    return fresh.concat(rest).slice(0, 3);
+  }
+
+  function dock(world) {
+    state.mode = 'station';
+    state.offer = upgradeOffer(world.index);
+    ui.stationKeys.textContent = TEXT.keyHint(state.offer.length);
+    ui.choices.textContent = '';
+    state.offer.forEach((key, i) => {
+      const [name, what] = TEXT.upgrades[key];
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'choice';
+      button.dataset.key = key;
+      const head = document.createElement('span');
+      head.className = 'choice-name';
+      head.textContent = name;
+      const level = document.createElement('span');
+      level.className = 'choice-level';
+      level.textContent = TEXT.level(state.up[key] + 1);
+      const body = document.createElement('span');
+      body.className = 'choice-what';
+      body.textContent = what;
+      button.append(head, level, body);
+      button.addEventListener('click', () => choose(key));
+      ui.choices.append(button);
+      if (i === 0) setTimeout(() => button.focus({ preventScroll: true }), 50);
+    });
+    syncDom();
+  }
+
+  function choose(key) {
+    if (state.mode !== 'station') return;
+    state.up[key] += 1;
+    state.mode = 'playing';
+    const ship = state.ship;
+    ring(ship.x, ship.y, 6, 60, 0.5, '#9be8d8', 3, 0.8);
+    Sound.mote();
+    if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+    syncDom();
+  }
+
+  // ---------- fire wisps and the energy ring ----------
+
+  function updateWisps(dt) {
+    const ship = state.ship;
+    let near = false;
+    const reach = CFG.blastRadius + CFG.blastPerLevel * (state.up.ring - 1);
+    for (const wisp of state.wisps) {
+      if (!wisp.alive) continue;
+      wisp.x = wisp.baseX + Math.sin(state.time * wisp.rate + wisp.phase) * wisp.amp;
+      const d = Math.hypot(wisp.x - ship.x, wisp.y - ship.y);
+      if (state.mode === 'playing' && ship.alive && d < CFG.wispRadius + CFG.shipRadius - 1) {
+        die('wisp');
+        return;
+      }
+      // Only in flight: a seed circling a world is out of every wisp's reach anyway.
+      if (d < reach - 10 && !ship.world) near = true;
+    }
+    state.blastCd = Math.max(0, state.blastCd - dt);
+    if (state.up.ring && near && state.blastCd <= 0 && state.mode === 'playing' && ship.alive) blast(reach);
+  }
+
+  // The energy ring bursts out by itself: no aiming and no button.
+  function blast(reach) {
+    const ship = state.ship;
+    state.blastCd = Math.max(CFG.blastCooldownMin, CFG.blastCooldown - CFG.blastCooldownPerLevel * (state.up.ring - 1));
+    ring(ship.x, ship.y, 8, reach, 0.45, '#9be8d8', 6, 0.9);
+    ring(ship.x, ship.y, 4, reach * 0.7, 0.35, '#fffbea', 2, 0.8);
+    if (!calm) state.shake = Math.max(state.shake, 0.3);
+    for (const wisp of state.wisps) {
+      if (!wisp.alive || Math.hypot(wisp.x - ship.x, wisp.y - ship.y) > reach) continue;
+      wisp.alive = false;
+      spray(wisp.x, wisp.y, 14, {
+        colours: ['#ffd27a', '#ff8a3c', '#fff4d6'],
+        speed: [60, 200],
+        life: [0.3, 0.7],
+        size: [1.5, 3],
+        kind: 'streak',
+      });
+    }
+    Sound.mote();
   }
 
   // Every 25 worlds: a wave of light from the new bloom and petals falling
@@ -449,7 +597,7 @@
       saveBest(state.best);
     }
     if (!calm) state.shake = 1;
-    const burned = cause === 'fire';
+    const burned = cause === 'fire' || cause === 'wisp';
     spray(ship.x, ship.y, 26, {
       colours: burned ? ['#ffd27a', '#ff8a3c', '#e0452a'] : ['#fff4d6', '#ffc857'],
       heading: burned ? -Math.PI / 2 : null,
@@ -462,7 +610,7 @@
     ring(ship.x, ship.y, 6, 70, 0.6, burned ? '#ffb45e' : '#fff4d6', 3, 0.8);
     Sound.lose();
     state.steerTip = false;   // told again next run, unless it was already used
-    ui.overTitle.textContent = burned ? TEXT.burned : TEXT.lost;
+    ui.overTitle.textContent = cause === 'wisp' ? TEXT.wisp : burned ? TEXT.burned : TEXT.lost;
     ui.overScore.textContent = TEXT.worlds(state.score);
     ui.overBest.textContent = state.newBest ? TEXT.newBest : TEXT.best(state.best);
     syncDom();
@@ -624,6 +772,7 @@
     else fly(dt);
 
     if (state.mode === 'intro') runIntro(dt);
+    if (state.mode !== 'dead') updateWisps(dt);
     if (state.mode === 'playing') {
       advanceFire(dt);
       state.aim = state.mode === 'playing' && ship.world ? aim() : null;
@@ -721,6 +870,8 @@
       }
     } else if (state.mode === 'intro') {
       if (state.introT >= CFG.introLock) endIntro();
+    } else if (state.mode === 'station') {
+      // Only the upgrade buttons do anything while docked.
     } else if (state.mode === 'playing') {
       release();
     } else if (state.deadFor > CFG.restartDelay) {
@@ -734,21 +885,32 @@
   // screen it is on, but only once it has been held: a quick tap never steers.
   // The finger that launched the seed may keep pressing to steer that flight
   // (after holdLaunch); a finger put down in flight steers after holdNew.
-  const steerKeys = { left: false, right: false };
+  const steerKeys = { left: false, right: false, brake: false };
   const steerTouches = new Map();   // pointer id -> { side, at, need }
 
+  // With the brake upgrade, both sides at once (or S, or A and D together) mean "stop".
   function readSteer() {
     let dir = (steerKeys.right ? 1 : 0) - (steerKeys.left ? 1 : 0);
-    if (!dir) {
+    let brake = steerKeys.brake || (steerKeys.left && steerKeys.right);
+    if (!dir && !brake) {
       let latest = -Infinity;
+      let sides = 0;
       for (const touch of steerTouches.values()) {
-        if (state.time - touch.at >= touch.need && touch.at > latest) {
+        if (state.time - touch.at < touch.need) continue;
+        sides |= touch.side < 0 ? 1 : 2;
+        if (touch.at > latest) {
           latest = touch.at;
           dir = touch.side;
         }
       }
+      if (sides === 3 && state.up.brake) {
+        brake = true;
+        dir = 0;
+      }
     }
-    state.steer = state.mode === 'playing' ? dir : 0;
+    const playing = state.mode === 'playing';
+    state.brake = playing && brake && state.up.brake > 0;
+    state.steer = playing ? dir : 0;
   }
 
   window.addEventListener('pointerdown', (event) => {
@@ -775,6 +937,7 @@
   window.addEventListener('blur', () => {
     steerKeys.left = false;
     steerKeys.right = false;
+    steerKeys.brake = false;
     steerTouches.clear();
     readSteer();
   });
@@ -782,12 +945,26 @@
   window.addEventListener('keyup', (event) => {
     if (event.code === 'KeyA' || event.code === 'ArrowLeft') steerKeys.left = false;
     else if (event.code === 'KeyD' || event.code === 'ArrowRight') steerKeys.right = false;
+    else if (event.code === 'KeyS' || event.code === 'ArrowDown') steerKeys.brake = false;
     else return;
     readSteer();
   });
 
   window.addEventListener('keydown', (event) => {
     if (event.ctrlKey || event.metaKey || event.altKey) return;
+    if (state.mode === 'station' && !event.repeat && /^Digit[1-3]$/.test(event.code)) {
+      const key = state.offer[Number(event.code.slice(5)) - 1];
+      if (key) choose(key);
+      return;
+    }
+    // While docked, Space and Enter press the focused upgrade button.
+    if (state.mode === 'station' && (event.code === 'Space' || event.code === 'Enter')) return;
+    if (event.code === 'KeyS' || event.code === 'ArrowDown') {
+      event.preventDefault();
+      steerKeys.brake = true;
+      readSteer();
+      return;
+    }
     if (event.code === 'KeyA' || event.code === 'ArrowLeft' || event.code === 'KeyD' || event.code === 'ArrowRight') {
       event.preventDefault();
       if (event.code === 'KeyA' || event.code === 'ArrowLeft') steerKeys.left = true;
@@ -831,6 +1008,8 @@
   ui.intro2.textContent = TEXT.intro2;
   ui.intro3.textContent = TEXT.intro3;
   ui.introSkip.textContent = TEXT.skip;
+  ui.stationTitle.textContent = TEXT.station;
+  ui.stationSub.textContent = TEXT.stationSub;
   ui.overPrompt.textContent = TEXT.again;
   ui.pausedTitle.textContent = TEXT.paused;
   ui.pausedPrompt.textContent = TEXT.resume;
@@ -900,5 +1079,5 @@
   }
 
   // Handle for playtesting from the browser console.
-  window.orbitBloom = { state, view, update, act, aim, release, newRun, steerKeys, readSteer };
+  window.orbitBloom = { state, view, update, act, aim, release, newRun, steerKeys, readSteer, choose };
 })();

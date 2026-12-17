@@ -52,4 +52,28 @@ const CFG = {
   spawnAhead: 900,
   cullBelow: 600,
   restartDelay: 0.6,     // seconds before a new run can start
+
+  // Space stations: every stationEvery worlds the world is a station. Docking
+  // there pauses the fire and offers one upgrade for the rest of the run.
+  stationEvery: 10,
+  stationRadius: 44,
+  ringFrom: 20,          // the energy ring is offered from this station on, before the wisps come
+  brakeFrom: 30,         // the brake is offered from this station on
+  // Upgrades: small at level 1, growing with each pick.
+  steerPerLevel: 0.22,   // extra steering strength per level (x steerAccel)
+  bendPerLevel: 0.16,    // thrusters: extra radians the flight may bend per level
+  bendMax: 1.5,
+  brakeFuel: 0.5,        // seconds of standing still per flight at level 1
+  brakeFuelPerLevel: 0.35,
+  // Fire wisps: drifting embers between worlds from this world on; touching one burns you.
+  wispFrom: 25,
+  wispChance: 0.25,
+  wispChanceMax: 0.45,
+  wispRadius: 8,
+  // Energy ring: bursts out by itself when a wisp comes close, then recharges.
+  blastRadius: 70,
+  blastPerLevel: 22,
+  blastCooldown: 5,
+  blastCooldownPerLevel: 0.9,
+  blastCooldownMin: 2.4,
 };

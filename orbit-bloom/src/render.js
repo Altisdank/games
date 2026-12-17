@@ -841,12 +841,18 @@ const Render = (() => {
     ctx.stroke();
     ctx.restore();
 
+    if (world.station) {
+      drawStation(ctx, world, state, burn);
+      return;
+    }
+
     ctx.save();
     ctx.beginPath();
     ctx.arc(x, y, r, 0, TAU);
     ctx.clip();
 
     // A sleeping world is a closed bud, folded shut, faintly in its own colour.
+    // (Stations are drawn by drawStation instead; see drawWorld's start.)
     if (world.bloom < 1) drawBud(ctx, world);
 
     // Then the bloom, opening from where the seed touched down with a petal-shaped edge.
@@ -1172,6 +1178,152 @@ const Render = (() => {
     ctx.restore();
   }
 
+  // A space station, in its own made-up design: a long truss with blue solar
+  // wings, a white living module across it and blinking lights at the ends.
+  // It turns slowly. Lit windows once docked.
+  function drawStation(ctx, world, state, burn) {
+    const { x, y, radius: r } = world;
+    const t = state.calm ? 0 : state.time;
+    const glow = ctx.createRadialGradient(x, y, r * 0.3, x, y, r * 2.2);
+    glow.addColorStop(0, `rgba(150,230,220,${0.32 * (1 - burn)})`);
+    glow.addColorStop(1, 'rgba(150,230,220,0)');
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(x, y, r * 2.2, 0, TAU);
+    ctx.fill();
+
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(-0.25 + t * 0.12 * world.spin);
+    const ink = 'rgba(20,14,36,0.9)';
+    // Truss.
+    ctx.fillStyle = '#8d97a8';
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = 1.2;
+    ctx.fillRect(-r * 1.25, -2, r * 2.5, 4);
+    ctx.strokeRect(-r * 1.25, -2, r * 2.5, 4);
+    // Solar wings, two on each side.
+    for (const side of [-1, 1]) {
+      for (const up of [-1, 1]) {
+        const px = side > 0 ? r * 0.5 : -r * 1.2;
+        const py = up > 0 ? 4 : -18;
+        ctx.fillStyle = '#2f5f9a';
+        ctx.fillRect(px, py, r * 0.7, 14);
+        ctx.strokeRect(px, py, r * 0.7, 14);
+        ctx.strokeStyle = 'rgba(140,190,240,0.7)';
+        ctx.lineWidth = 0.8;
+        ctx.beginPath();
+        for (let g = 1; g < 4; g++) {
+          ctx.moveTo(px + (r * 0.7 * g) / 4, py);
+          ctx.lineTo(px + (r * 0.7 * g) / 4, py + 14);
+        }
+        ctx.moveTo(px, py + 7);
+        ctx.lineTo(px + r * 0.7, py + 7);
+        ctx.stroke();
+        ctx.strokeStyle = ink;
+        ctx.lineWidth = 1.2;
+      }
+    }
+    // The module across the truss, and a round docking hub.
+    const hull = ctx.createLinearGradient(0, -r * 0.45, 0, r * 0.45);
+    hull.addColorStop(0, '#f2f4f8');
+    hull.addColorStop(1, '#9aa4b4');
+    ctx.fillStyle = hull;
+    ctx.beginPath();
+    ctx.rect(-6, -r * 0.5, 12, r);
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(0, 0, 9, 0, TAU);
+    ctx.fill();
+    ctx.stroke();
+    // Windows: dark until docked, then warm.
+    ctx.fillStyle = world.bloomed ? '#ffd27a' : '#3a4458';
+    for (const wy of [-r * 0.36, -r * 0.2, r * 0.2, r * 0.36]) {
+      ctx.fillRect(-2, wy - 1.6, 4, 3.2);
+    }
+    // Blinking lights at the ends of the truss.
+    const blink = state.calm ? 1 : (Math.sin(t * 4) > 0 ? 1 : 0.25);
+    ctx.fillStyle = `rgba(255,90,80,${blink})`;
+    ctx.beginPath();
+    ctx.arc(-r * 1.25, 0, 2.2, 0, TAU);
+    ctx.fill();
+    ctx.fillStyle = `rgba(120,255,170,${blink})`;
+    ctx.beginPath();
+    ctx.arc(r * 1.25, 0, 2.2, 0, TAU);
+    ctx.fill();
+    if (burn > 0) {
+      ctx.fillStyle = `rgba(30,16,14,${0.7 * burn})`;
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 1.3, 0, TAU);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  // Fire wisps: living embers with two dark eyes, drifting along a faint track.
+  function drawWisps(ctx, state, top, bottom) {
+    const t = state.calm ? 0 : state.time;
+    for (const wisp of state.wisps) {
+      if (!wisp.alive || wisp.y < top || wisp.y > bottom) continue;
+      ctx.strokeStyle = 'rgba(255,150,80,0.18)';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([3, 7]);
+      ctx.beginPath();
+      ctx.moveTo(wisp.baseX - wisp.amp, wisp.y);
+      ctx.lineTo(wisp.baseX + wisp.amp, wisp.y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      const { x, y } = wisp;
+      const halo = ctx.createRadialGradient(x, y, 2, x, y, 24);
+      halo.addColorStop(0, 'rgba(255,120,40,0.5)');
+      halo.addColorStop(1, 'rgba(255,120,40,0)');
+      ctx.fillStyle = halo;
+      ctx.beginPath();
+      ctx.arc(x, y, 24, 0, TAU);
+      ctx.fill();
+      const flick = 1 + Math.sin(t * 13 + wisp.phase) * 0.12;
+      for (let layer = 0; layer < 3; layer++) {
+        const k = 1 - layer * 0.3;
+        ctx.fillStyle = FLAME[layer];
+        ctx.beginPath();
+        ctx.moveTo(x - 8.5 * k, y + 3);
+        ctx.quadraticCurveTo(x - 8 * k, y - 8 * k, x + Math.sin(t * 6 + wisp.phase) * 2, y - 17 * k * flick);
+        ctx.quadraticCurveTo(x + 8 * k, y - 8 * k, x + 8.5 * k, y + 3);
+        ctx.arc(x, y + 3, 8.5 * k, 0, Math.PI);
+        ctx.fill();
+      }
+      ctx.fillStyle = '#2a0e0a';
+      ctx.beginPath();
+      ctx.ellipse(x - 3, y, 1.6, 2.3, 0, 0, TAU);
+      ctx.ellipse(x + 3, y, 1.6, 2.3, 0, 0, TAU);
+      ctx.fill();
+    }
+  }
+
+  // Upgrades that show on the astronaut: the energy ring charging, the brake's fuel.
+  function drawPowers(ctx, state) {
+    const ship = state.ship;
+    if (!ship.alive) return;
+    if (state.up.ring) {
+      const full = Math.max(CFG.blastCooldownMin, CFG.blastCooldown - CFG.blastCooldownPerLevel * (state.up.ring - 1));
+      const k = 1 - state.blastCd / full;
+      const beat = state.calm || k < 1 ? 0.5 : 0.4 + 0.3 * Math.sin(state.time * 5);
+      ctx.strokeStyle = `rgba(155,232,216,${k < 1 ? 0.35 : beat})`;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(ship.x, ship.y, 15, -Math.PI / 2, -Math.PI / 2 + TAU * k);
+      ctx.stroke();
+    }
+    if (state.up.brake && !ship.world && state.brake) {
+      const full = CFG.brakeFuel + CFG.brakeFuelPerLevel * (state.up.brake - 1);
+      ctx.fillStyle = 'rgba(20,10,36,0.7)';
+      ctx.fillRect(ship.x - 12, ship.y + 15, 24, 4);
+      ctx.fillStyle = '#9be8d8';
+      ctx.fillRect(ship.x - 11, ship.y + 16, 22 * (ship.fuel / full), 2);
+    }
+  }
+
   // Dotted line showing where the seed would fly if released now.
   // Long for a beginner, short once the player has the hang of it.
   function drawGuide(ctx, state) {
@@ -1239,43 +1391,71 @@ const Render = (() => {
     // The seed points where it is going: along its flight, or along its orbit.
     let heading;
     if (ship.world) heading = ship.angle + (Math.PI / 2) * ship.dir;
-    else heading = Math.atan2(ship.vy, ship.vx);
-    const r = CFG.shipRadius;
+    else heading = ship.heading || Math.atan2(ship.vy, ship.vx);
     const wobble = state.calm || ship.world ? 0 : Math.sin(state.time * 22) * 0.18;
 
     ctx.save();
     ctx.translate(ship.x, ship.y);
     ctx.rotate(heading);
-    // A little sprout leaf trailing behind.
-    ctx.fillStyle = '#7fd38c';
-    ctx.strokeStyle = 'rgba(24,52,36,0.7)';
-    ctx.lineWidth = 1;
-    ctx.save();
-    ctx.translate(-r * 0.9, 0);
-    ctx.rotate(Math.PI - 0.55 + wobble);
+    // A little astronaut in a white suit, head first along the way it goes:
+    // backpack, two legs kicking behind, round helmet with a gold visor.
+    const kick = wobble * 6;
+    ctx.scale(1.25, 1.25);   // a touch bigger than the seed was, so it reads on a phone
+    ctx.lineCap = 'round';
+    // Dark outline pass, then the suit, so it reads on any sky.
+    for (let pass = 0; pass < 2; pass++) {
+      ctx.strokeStyle = pass ? '#eef0f4' : 'rgba(24,16,40,0.85)';
+      ctx.lineWidth = pass ? 3.2 : 5.4;
+      ctx.beginPath();
+      ctx.moveTo(-5, -2.2);
+      ctx.lineTo(-11.5, -3 + kick * 0.3);
+      ctx.moveTo(-5, 2.2);
+      ctx.lineTo(-11, 3.2 - kick * 0.3);
+      ctx.moveTo(0.5, -3.8);
+      ctx.lineTo(2.5, -7);
+      ctx.moveTo(0.5, 3.8);
+      ctx.lineTo(3, 6.6);
+      ctx.stroke();
+    }
+    // Backpack.
+    ctx.fillStyle = '#b9c2d0';
+    ctx.strokeStyle = 'rgba(24,16,40,0.85)';
+    ctx.lineWidth = 1.2;
     ctx.beginPath();
-    ctx.moveTo(0, 0);
-    ctx.quadraticCurveTo(4.5, -4, 9, 0);
-    ctx.quadraticCurveTo(4.5, 3, 0, 0);
+    ctx.rect(-6.5, -7.4, 8, 3.6);
     ctx.fill();
     ctx.stroke();
-    ctx.restore();
-    // The seed: round at the back, coming to a point in front.
+    // Body.
+    ctx.fillStyle = '#eef0f4';
     ctx.beginPath();
-    ctx.moveTo(r * 1.45, 0);
-    ctx.bezierCurveTo(r * 0.9, -r * 0.95, -r * 1.05, -r * 1.05, -r * 1.05, 0);
-    ctx.bezierCurveTo(-r * 1.05, r * 1.05, r * 0.9, r * 0.95, r * 1.45, 0);
-    const body = ctx.createLinearGradient(0, -r, 0, r);
-    body.addColorStop(0, '#fffbea');
-    body.addColorStop(1, '#f2c77a');
-    ctx.fillStyle = body;
+    ctx.ellipse(-2, 0, 6, 4.6, 0, 0, TAU);
     ctx.fill();
-    ctx.strokeStyle = 'rgba(40,20,50,0.75)';
-    ctx.lineWidth = 1.4;
     ctx.stroke();
-    ctx.fillStyle = 'rgba(255,255,255,0.9)';
+    // An orange stripe across the chest.
+    ctx.strokeStyle = '#ff9a4a';
+    ctx.lineWidth = 1.6;
     ctx.beginPath();
-    ctx.ellipse(-r * 0.1, -r * 0.4, r * 0.42, r * 0.22, 0, 0, TAU);
+    ctx.moveTo(-1, -3.6);
+    ctx.lineTo(-1, 3.6);
+    ctx.stroke();
+    // Helmet and visor.
+    ctx.fillStyle = '#f7f8fb';
+    ctx.strokeStyle = 'rgba(24,16,40,0.85)';
+    ctx.lineWidth = 1.3;
+    ctx.beginPath();
+    ctx.arc(5, 0, 5.2, 0, TAU);
+    ctx.fill();
+    ctx.stroke();
+    const visor = ctx.createLinearGradient(5, -3.4, 8.5, 3.4);
+    visor.addColorStop(0, '#ffd27a');
+    visor.addColorStop(1, '#2f6f8f');
+    ctx.fillStyle = visor;
+    ctx.beginPath();
+    ctx.ellipse(6.6, 0.3, 2.9, 3.5, 0, 0, TAU);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.85)';
+    ctx.beginPath();
+    ctx.arc(7.4, -1.5, 0.9, 0, TAU);
     ctx.fill();
     ctx.restore();
   }
@@ -1591,8 +1771,10 @@ const Render = (() => {
     drawRings(ctx, state.rings);
     // The fire goes under the guide and the seed, so it never hides them.
     drawFire(ctx, view, state);
+    drawWisps(ctx, state, top, bottom);
     drawGuide(ctx, state);
     drawShip(ctx, state);
+    drawPowers(ctx, state);
     drawSteer(ctx, state);
     drawParticles(ctx, state.particles);
 

@@ -79,10 +79,10 @@ function makeWorld(index, x, y, radius, previousPalette) {
   };
 }
 
-function createHomeWorld() {
+function createHomeWorld(index = 0) {
   // The run starts on the last green bloom left on the burning earth: it stands
   // on a stem straight out of the ground, and the seed leaps off it.
-  const home = makeWorld(0, CFG.viewWidth / 2, 0, CFG.homeRadius, null);
+  const home = makeWorld(index, CFG.viewWidth / 2, 0, CFG.homeRadius, null);
   home.palette = BLOOMS[0];
   home.home = true;
   home.bloomed = true;
@@ -119,6 +119,13 @@ function createNextWorld(previous) {
     }
   }
 
+  // Every tenth world is a space station: big, still and near the middle.
+  if (index % CFG.stationEvery === 0) {
+    const station = makeWorld(index, clamp(previous.baseX + rand(-110, 110), 150, CFG.viewWidth - 150), previous.y - Math.max(gap, 190), CFG.stationRadius, previous.palette);
+    station.station = true;
+    return station;
+  }
+
   const world = makeWorld(index, x, previous.y - gap, radius, previous.palette);
 
   // Never two drifting worlds in a row: hopping between two moving targets
@@ -137,7 +144,7 @@ function createNextWorld(previous) {
 
 // A sun mote sits roughly on the flight path between two still worlds.
 function createMote(from, to) {
-  if (to.index < 3 || from.swayAmp || to.swayAmp) return null;
+  if (to.index < 3 || from.swayAmp || to.swayAmp || from.station || to.station) return null;
   if (Math.random() > CFG.moteChance) return null;
 
   const t = rand(0.4, 0.6);
@@ -150,5 +157,27 @@ function createMote(from, to) {
     y: lerp(from.y, to.y, t) + (dx / length) * sideways,
     phase: rand(0, TAU),
     taken: false,
+  };
+}
+
+// A fire wisp drifts from side to side half way between two worlds. It stays far
+// enough above and below both rings that a seed circling a world is never touched:
+// only a flight can run into it.
+function createWisp(from, to) {
+  if (to.index < CFG.wispFrom || from.station || to.station) return null;
+  const chance = lerp(CFG.wispChance, CFG.wispChanceMax, clamp((to.index - CFG.wispFrom) / 30, 0, 1));
+  if (Math.random() > chance) return null;
+  const y = (from.y + to.y) / 2;
+  const clear = CFG.wispRadius + CFG.shipRadius + 10;
+  if (from.y - y < from.orbitR + clear || y - to.y < to.orbitR + clear) return null;
+  const amp = rand(60, 150);
+  return {
+    x: CFG.viewWidth / 2,
+    y,
+    baseX: clamp(rand(140, CFG.viewWidth - 140), 30 + amp, CFG.viewWidth - 30 - amp),
+    amp,
+    rate: TAU / rand(3.5, 6),
+    phase: rand(0, TAU),
+    alive: true,
   };
 }
