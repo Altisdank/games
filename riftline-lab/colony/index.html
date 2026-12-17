@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en" data-lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#1a1612">
+<title>Riftline – PvP Tower Defense</title>
+<meta name="description" content="Riftline: a 3D tower defense where you face a friend right in the browser. Build towers, send enemies through the rift.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Saira+Stencil+One&family=Barlow+Semi+Condensed:wght@400;500;600;700&family=JetBrains+Mono:wght@700&display=swap" rel="stylesheet">
+  <script type="module" crossorigin src="./assets/index-D-BGhd5L.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-Ccuna8Y6.css">
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="vignette"></div>
+<div id="hitflash"></div>
+
+<!-- HUD -->
+<div id="hud" class="hidden">
+  <div id="topbar">
+    <div class="stat me"><span class="ico heart"></span><b id="hp">40</b></div>
+    <div class="stat"><span class="ico coin"></span><b id="gold">200</b><small id="income">+20</small></div>
+    <div class="stat round"><span id="roundLbl">Build</span><b id="timer">20</b><button id="nextBtn" class="iconbtn" title="Start the next wave now (bonus gold for time left)">⏩</button></div>
+    <div class="stat opp"><span id="oppName">Opponent</span><span class="ico heart opp"></span><b id="oppHp">40</b></div>
+    <button id="menuBtn" class="iconbtn" title="Menu">☰</button>
+  </div>
+  <div id="bossbar" class="hidden"><span>Boss</span><b><i></i></b></div>
+  <div id="underdog" class="hidden"><span lang="sv">Underdog: +20% bounty, −15% på att skicka</span><span lang="en">Underdog: +20% bounty, −15% send cost</span></div>
+  <div id="forecast"></div>
+  <button id="readyBtn" class="hidden"></button>
+  <div id="watchShade" class="hidden"></div>
+  <div id="mini"><div id="miniLabel"><span lang="sv">Rivalens dal</span><span lang="en">Rival basin</span></div><div id="miniStats"></div><div class="watchHint"><span lang="sv">Titta live</span><span lang="en">Watch live</span></div></div>
+  <div id="side">
+    <div id="tabs"><button data-tab="build" class="on"><span lang="sv">Bygg</span><span lang="en">Build</span></button><button data-tab="send"><span lang="sv">Skicka</span><span lang="en">Send</span></button></div>
+    <div id="buildPanel" class="panel"></div>
+    <div id="sendPanel" class="panel hidden"></div>
+    <div id="queue"></div>
+    <div id="abilities"></div>
+  </div>
+  <div id="towerPanel" class="hidden"></div>
+  <div id="tip" class="hidden"></div>
+<div id="streak"></div>
+<div id="toast"></div>
+  <div id="banner"></div>
+</div>
+
+<!-- Menus -->
+<div id="menu" class="screen">
+  <div class="card">
+    <h1>Riftline</h1>
+    <p class="tag"><span lang="sv">Håll kolonin. Skicka smittade bestar genom riften in i din rivals dal.</span><span lang="en">Hold the colony. Send infected beasts through the rift into your rival's basin.</span></p>
+    <div id="mainBtns">
+      <button class="primary" id="btnHost"><span lang="sv">Skapa match &amp; bjud in kompis</span><span lang="en">Create match &amp; invite a friend</span></button>
+      <button id="btnJoinShow"><span lang="sv">Har du en kod? Gå med</span><span lang="en">Got a code? Join</span></button>
+      <div class="row solo">
+        <span><span lang="sv">Mot datorn:</span><span lang="en">Versus computer:</span></span>
+        <button data-ai="easy"><span lang="sv">Lätt</span><span lang="en">Easy</span></button><button data-ai="normal">Normal</button><button data-ai="hard"><span lang="sv">Svår</span><span lang="en">Hard</span></button>
+      </div>
+    </div>
+    <div id="joinBox" class="hidden">
+      <input id="joinCode" maxlength="5" placeholder="CODE" autocomplete="off" spellcheck="false">
+      <button class="primary" id="btnJoin"><span lang="sv">Gå med</span><span lang="en">Join</span></button>
+      <button id="btnBack1" class="ghost"><span lang="sv">Tillbaka</span><span lang="en">Back</span></button>
+    </div>
+    <div id="lobby" class="hidden">
+      <div class="code" id="roomCode">-----</div>
+      <div class="lobbyhint"><span lang="sv">Skicka länken till din kompis. Matchen startar direkt när hen öppnar den.</span><span lang="en">Send the link to your friend. The match starts as soon as they open it.</span></div>
+      <button id="btnShare" class="primary hidden"><span lang="sv">Dela länken…</span><span lang="en">Share link…</span></button>
+      <button id="btnCopy" class="primary">Kopiera inbjudningslänk</button>
+      <input id="inviteLink" readonly>
+      <div class="slots">
+        <div class="slot a"><span class="dot"></span><span lang="sv">Du</span><span lang="en">You</span></div>
+        <div class="slot b" id="slotB"><span class="dot"></span><i><span lang="sv">Väntar på motståndare…</span><span lang="en">Waiting for opponent…</span></i></div>
+      </div>
+      <button id="btnBack2" class="ghost small"><span lang="sv">Avbryt</span><span lang="en">Cancel</span></button>
+    </div>
+    <div id="status"></div>
+    <div class="foot">
+      <button id="btnHelp" class="ghost small"><span lang="sv">Så spelar du</span><span lang="en">How to play</span></button>
+      <button id="btnQuality" class="ghost small"></button>
+      <button id="btnMute" class="ghost small"></button>
+      <button id="btnLang" class="ghost small">Svenska</button>
+    </div>
+  </div>
+</div>
+
+<div id="help" class="screen hidden">
+  <div class="card wide">
+    <h2><span lang="sv">Så spelar du</span><span lang="en">How to play</span></h2>
+    <ul lang="sv">
+      <li><b>Bygg torn</b> på plattan bredvid vägen. Välj torn i menyn (eller tangent 1–8) och klicka på en ruta.</li>
+      <li><b>Klicka på ett torn</b> för att uppgradera (nivå 1–4), sälja eller byta mål. På <b>nivå 5</b> väljer du ett element: ⚡ blixt (kedjeblixt), 🔥 eld (brinner), 💧 vatten (knuffar tillbaka, gör blöt), ❄ is (saktar ner) eller ☠ gift.</li>
+      <li>Fler torn låses upp ju längre matchen går. Var 10:e runda kommer en <b>boss</b>, och fienderna byter skepnad.</li>
+      <li>⏩ startar nästa våg direkt (mot datorn) och ger bonusguld för tiden som är kvar.</li>
+      <li><b>Skicka fiender</b> till motståndaren under Skicka. De kommer nästa runda, och din <b>inkomst</b> ökar för alltid.</li>
+      <li>Inkomsten betalas ut i början av varje runda. Döda fiender ger guld.</li>
+      <li>Läcker en fiende fram till din bas tappar du liv. Den som når 0 först förlorar.</li>
+      <li><b>Flygande</b> fiender kräver luftvärn: Skyhook, Arc eller Venom. <b>Osynliga</b> Wisps syns bara nära en Beacon, en Lance eller med Stasis.</li>
+      <li><b>Stasis</b> (Mellanslag) fryser din dal i 3 s. <b>Rally Horn</b> (H) ger dina skickade enheter +25% liv.</li>
+      <li>Ligger du 8 liv efter får du <b>Underdog</b>-bonus.</li>
+    </ul>
+    <ul lang="en">
+      <li><b>Build towers</b> on the pad next to the road. Pick a tower in the menu (or keys 1–8) and click a tile.</li>
+      <li><b>Click a tower</b> to upgrade it (levels 1–4), sell it or change its target. At <b>level 5</b> you pick an element: ⚡ electric (chain lightning), 🔥 fire (burning), 💧 water (knocks back, makes wet), ❄ ice (slows) or ☠ poison.</li>
+      <li>More towers unlock as the match goes on. Every 10th round a <b>boss</b> arrives, and the enemies change shape.</li>
+      <li>⏩ starts the next wave right away (against the computer) and gives bonus gold for the time left.</li>
+      <li><b>Send enemies</b> to your opponent under Send. They arrive next round, and your <b>income</b> goes up for good.</li>
+      <li>Income is paid at the start of every round. Killing enemies gives gold.</li>
+      <li>If an enemy reaches your habitat you lose lives. Whoever hits 0 first loses.</li>
+      <li><b>Flying</b> enemies need anti-air: Skyhook, Arc or Venom. <b>Invisible</b> Wisps are only seen near a Beacon, a Lance or with Stasis.</li>
+      <li><b>Stasis</b> (Space) freezes your basin for 3 s. <b>Rally Horn</b> (H) gives the units you send +25% health.</li>
+      <li>If you are 8 lives behind you get an <b>Underdog</b> bonus.</li>
+    </ul>
+    <button class="primary" id="btnHelpClose"><span lang="sv">Okej!</span><span lang="en">Got it!</span></button>
+  </div>
+</div>
+
+<div id="pause" class="screen hidden">
+  <div class="card">
+    <h2><span lang="sv">Meny</span><span lang="en">Menu</span></h2>
+    <button id="btnResume" class="primary"><span lang="sv">Fortsätt</span><span lang="en">Resume</span></button>
+    <button id="btnHelp2"><span lang="sv">Så spelar du</span><span lang="en">How to play</span></button>
+    <button id="btnQuality2"></button>
+    <button id="btnMute2"></button>
+    <button id="btnQuit" class="danger"><span lang="sv">Lämna matchen</span><span lang="en">Leave match</span></button>
+  </div>
+</div>
+
+<div id="end" class="screen hidden">
+  <div class="card">
+    <h1 id="endTitle">Victory</h1>
+    <p id="endSub"></p>
+    <table id="endStats"></table>
+    <button class="primary" id="btnRematch">Play again</button>
+    <button id="btnEndMenu" class="ghost"><span lang="sv">Till menyn</span><span lang="en">Main menu</span></button>
+  </div>
+</div>
+
+<div id="loading">Riftline</div>
+</body>
+</html>
