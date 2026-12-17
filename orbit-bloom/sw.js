@@ -2,7 +2,7 @@
 
 // Service worker: keeps a copy of the game so it still starts without a connection.
 // It always tries the network first, so a new version is never held back by an old copy.
-const CACHE = 'orbit-bloom-v15';
+const CACHE = 'orbit-bloom-v16';
 const FILES = [
   './',
   'index.html',
@@ -13,11 +13,13 @@ const FILES = [
   'src/audio.js',
   'src/world.js',
   'src/art.js',
+  'src/paint.js',
   'src/render.js',
   'src/main.js',
   // Pre-rendered art. A file that is not there yet is skipped; the game draws its own version.
   'art/bar_window_view.webp',
   'art/bar_room.webp',
+  'art/bar_room.json',
   'art/bar_counter.webp',
   'art/bar_neon.webp',
   'art/bar_neon.json',

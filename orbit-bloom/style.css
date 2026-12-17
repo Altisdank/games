@@ -463,11 +463,14 @@ body[data-checkpoint="yes"] #over-prompt:empty {
   text-shadow: 0 1px 8px rgba(10, 8, 20, 0.9);
 }
 
+/* The keeper's speech bubble: upper left, ends before his face (fitBubble in
+   main.js), with a small tail pointing at him. */
 .bar-bubble {
+  position: relative;
   margin-top: 6px;
   max-width: min(78%, var(--bubble-max, 78%));
-  padding: 0.5em 0.8em;
-  border-radius: 14px 14px 4px 14px;
+  padding: 0.45em 0.75em;
+  border-radius: 14px;
   background: #f3ead2;
   color: #2a1a20;
   box-shadow: 0 3px 0 rgba(10, 8, 20, 0.5);
@@ -477,13 +480,23 @@ body[data-checkpoint="yes"] #over-prompt:empty {
   transition: opacity 0.15s, transform 0.15s;
 }
 
+.bar-bubble::after {
+  content: '';
+  position: absolute;
+  right: -10px;
+  bottom: 12px;
+  border-style: solid;
+  border-width: 7px 0 7px 11px;
+  border-color: transparent transparent transparent #f3ead2;
+}
+
 .bar-name {
   font-size: max(11px, calc(var(--u) * 13));
   opacity: 0.7;
 }
 
 .bar-line {
-  font-size: max(15px, calc(var(--u) * 20));
+  font-size: max(14px, calc(var(--u) * 18));
   font-weight: 700;
   line-height: 1.15;
 }
@@ -697,6 +710,26 @@ body[data-bar-phase="shop"] .choices {
     width: min(36%, 380px);
     align-content: safe start;
   }
+}
+
+/* Wide screens (lots of room beside the playfield): the same layout as phones on
+   their side, so the room fills the left and the cards never cut into it. */
+body[data-wide="yes"] #station {
+  left: calc(-1 * var(--side));
+  width: 100vw;
+  transform: none;
+}
+
+body[data-wide="yes"] .station-top {
+  right: 40%;
+}
+
+body[data-wide="yes"] .choices {
+  top: 6%;
+  left: auto;
+  right: 8px;
+  width: min(36%, 380px);
+  align-content: safe start;
 }
 
 #paused {

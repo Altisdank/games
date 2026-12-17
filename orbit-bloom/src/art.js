@@ -13,7 +13,7 @@ const Art = (() => {
   // name: [has JSON, fallback frame grid [columns, rows, names] when the JSON is missing]
   const FILES = {
     bar_window_view: [false],
-    bar_room: [false],
+    bar_room: [true],   // the JSON only says where the porthole, neon and lamp are
     bar_counter: [false],
     bar_neon: [true, [2, 1, ['on', 'off']]],
     keeper: [true],
@@ -21,7 +21,12 @@ const Art = (() => {
     astro_flight: [true, [8, 1, ['crouch', 'leap', 'stretch', 'tuck_left', 'tuck_right', 'land', 'flail1', 'flail2']]],
     station: [false],
     station_lights: [true, [4, 1, ['window', 'nav_red', 'nav_green', 'dock']]],
-    worlds: [true],
+    // 256 px cells, 8 to a row: bloomed surfaces, dormant buds, then the overlays.
+    worlds: [true, [8, 4, [
+      'bloom1', 'bloom2', 'bloom3', 'bloom4', '', '', '', '',
+      'bud1', 'bud2', 'bud3', 'bud4', '', '', '', '',
+      'crack1', 'crack2', 'crack3', 'shade', 'rim', '', '', '',
+    ]]],
     earth_horizon: [false],
     sky_nebula: [false],
     sky_far: [false],
@@ -57,7 +62,17 @@ const Art = (() => {
       px *= w;
       py *= h;
     }
-    return { name, x, y, w, h, px, py };
+    // Where the frame belongs on its base picture (body or station pixels), if given.
+    const at = f.at || f.anchor || f.offset || f.pos;
+    let ax;
+    let ay;
+    if (Array.isArray(at)) { ax = num(at[0], undefined); ay = num(at[1], undefined); }
+    else if (at && typeof at === 'object') { ax = num(at.x, undefined); ay = num(at.y, undefined); }
+    // Or the frame's centre in the 3D scene (metres, x right and z up), as the
+    // Blender scripts write it; art users turn that into pixels with the sheet's scale.
+    const cx = num(f.cx, undefined);
+    const cz = num(f.cz, undefined);
+    return { name, x, y, w, h, px, py, ax, ay, cx, cz };
   }
 
   function readFrames(meta) {
@@ -92,7 +107,7 @@ const Art = (() => {
     const h = Math.floor(img.naturalHeight / rows);
     const out = {};
     names.forEach((name, i) => {
-      out[name] = { name, x: (i % cols) * w, y: Math.floor(i / cols) * h, w, h, px: w / 2, py: h / 2 };
+      if (name) out[name] ={ name, x: (i % cols) * w, y: Math.floor(i / cols) * h, w, h, px: w / 2, py: h / 2 };
     });
     return out;
   }
@@ -137,9 +152,23 @@ const Art = (() => {
     const f = s.frames;
     if (!key) return f.full || f[Object.keys(f)[0]];
     if (f[key]) return f[key];
-    const alt = [key.replace('_', '/'), key.replace('_', '-'), key.split('_').slice(1).join('_'), key.replace(/_?(\d+)$/, '$1')];
-    for (const k of alt) if (k && f[k]) return f[k];
-    return null;
+    // Each lookup is worked out once and remembered, hit or miss.
+    if (!s.found) s.found = new Map();
+    if (s.found.has(key)) return s.found.get(key);
+    const parts = key.split('_');
+    const alt = [
+      key.replace('_', '/'), key.replace('_', '-'), key.replace(/_/g, '/'), key.replace(/_/g, '-'),
+      parts.slice(1).join('_'), parts.slice(2).join('_'), key.replace(/_?(\d+)$/, '$1'),
+    ];
+    let hit = null;
+    for (const k of alt) {
+      if (k && f[k]) {
+        hit = f[k];
+        break;
+      }
+    }
+    s.found.set(key, hit);
+    return hit;
   }
 
   function meta(name) {
@@ -214,6 +243,31 @@ const Art = (() => {
     return true;
   }
 
+  // The same for a picture made in code (a canvas): drawn at x, y (top left), w x h
+  // units, through a scaled copy. id names the picture in the cache.
+  function drawCanvas(ctx, id, src, x, y, w, h, dev) {
+    const pw = Math.max(1, Math.round(w * dev));
+    const ph = Math.max(1, Math.round(h * dev));
+    if (pw * ph > 6e6) {
+      ctx.drawImage(src, x, y, w, h);
+      return;
+    }
+    const fr = { name: 'full', x: 0, y: 0, w: src.naturalWidth || src.width, h: src.naturalHeight || src.height };
+    ctx.drawImage(scaled({ name: id, img: src }, fr, pw, ph), x, y, w, h);
+  }
+
+  // The whole loaded picture (for files without frames), or null.
+  function image(name) {
+    const s = sheets[name];
+    return s && s.ready ? s.img : null;
+  }
+
+  // Width and height of the whole picture, or null before it has loaded.
+  function size(name) {
+    const s = sheets[name];
+    return s && s.ready ? { w: s.img.naturalWidth, h: s.img.naturalHeight } : null;
+  }
+
   // Throws away the scaled copies, e.g. after the window changed size.
   function reset() {
     cache = new Map();
@@ -239,5 +293,5 @@ const Art = (() => {
     return c;
   }
 
-  return { ready, frame, meta, draw, reset, glow, files: Object.keys(FILES) };
+  return { ready, frame, meta, draw, drawCanvas, image, size, reset, glow, files: Object.keys(FILES) };
 })();

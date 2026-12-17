@@ -87,7 +87,7 @@
     offer: [],           // the upgrades offered at the station the seed is docked at
     // Inside the station: walk in, the keeper talks, pick a card, walk out.
     beam: null,          // the station's tractor beam pulling the astronaut in
-    bar: { phase: '', t: 0, entry: 0, shopAt: 0, leaveT: 0, fade: 0, talk: 0, visits: 0, line: '' },
+    bar: { phase: '', t: 0, entry: 0, shopAt: 0, leaveT: 0, fade: 0, talk: 0, visits: 0, line: '', recommend: false },
     wisps: [],
     blastCd: 0,          // seconds until the energy ring can burst again
     shake: 0,
@@ -748,6 +748,8 @@
     const bar = state.bar;
     bar.phase = 'shop';
     bar.shopAt = state.time;
+    // The keeper raises a brow and points while he talks about a recommended card.
+    bar.recommend = state.offer.some((key) => recommended(key, bar.station || 0));
     // Once wisps are coming and the ring is not owned, he says so (gruffly).
     if (recommended('ring', bar.station || 0)) say(pick(TEXT.warn));
     else say(pick(bar.visits === 1 ? TEXT.keeper.greet : TEXT.keeper.again));
@@ -1200,6 +1202,7 @@
     canvas.width = Math.round(cw * dpr);
     canvas.height = Math.round(ch * dpr);
     ctx.imageSmoothingQuality = 'high';
+    Art.reset();   // scaled copies of the art are made again at the new size
     const root = document.documentElement.style;
     root.setProperty('--u', `${scale}px`);
     root.setProperty('--col-w', `${CFG.viewWidth * scale}px`);
@@ -1214,9 +1217,8 @@
   function fitBubble() {
     const panel = document.getElementById('station');
     if (!panel) return;
-    const R = Math.min(100, view.height * 0.12);   // as in drawBar
-    const face = view.offsetX + (320 - R * 0.7) * view.scale;
-    const left = panel.getBoundingClientRect().left;
+    const face = Render.barFaceLeft(view);
+    const left = panel.querySelector('.station-top').getBoundingClientRect().left;
     document.documentElement.style.setProperty('--bubble-max', `${Math.max(150, Math.round(face - left - 24))}px`);
   }
 

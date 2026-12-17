@@ -12,7 +12,6 @@
 // bare seed clocks, withered petals, broken shards, a dying red sun, the void.
 const Render = (() => {
   const TILE = 1600;
-  const ASH = { light: '#cbc4d3', deep: '#4f485e' };
   const STEM = '#2c6a4c';
   const STEM_LIGHT = '#7fc489';
   const LEAF = '#4c9d63';
@@ -31,7 +30,8 @@ const Render = (() => {
   const BURNS = [
     { x: -60, d: 22 }, { x: 70, d: 44 }, { x: 150, d: 8 }, { x: 345, d: 14 },
     { x: 430, d: 36 }, { x: 560, d: 10 }, { x: 760, d: 26 },
-  ];  const stars = [];
+  ];
+  const stars = [];
   const pollen = [];
   const rgbCache = new Map();
 
@@ -53,6 +53,10 @@ const Render = (() => {
   const BAND_EDGES = [2000, 4600, 7600, 11000, 15000];
   // Where the playfield column is on screen; scenery fades near its middle.
   const col = { left: 0, width: 1 };
+  // Device pixels per playfield unit in the frame being drawn (for scaled sprites).
+  let devNow = 1;
+  // Playfield units per pixel of astro_flight.webp (frames are 128 px).
+  const FLIGHT_UNIT = 0.62;
 
   // A fixed seed keeps the night sky the same on every visit.
   (function scatter() {
@@ -108,6 +112,14 @@ const Render = (() => {
     h = Math.imul(h ^ (h >>> 13), 1274126177);
     h ^= h >>> 16;
     return (h >>> 0) / 4294967296;
+  }
+
+  // A tall picture repeated down the screen, full width, moved by `offset` pixels.
+  function tileDown(ctx, id, src, cw, ch, offset, dev) {
+    const sw = src.naturalWidth || src.width;
+    const sh = src.naturalHeight || src.height;
+    const th = cw * (sh / sw);
+    for (let y = mod(offset, th) - th; y < ch; y += th) Art.drawCanvas(ctx, id, src, 0, y, cw, th, dev);
   }
 
   function rgbOf(hex) {
@@ -180,6 +192,17 @@ const Render = (() => {
     ctx.fillRect(0, 0, cw, ch);
 
     const climbed = look.height;
+    // A slow nebula behind everything, screened over the band's colours.
+    {
+      const art = Art.image('sky_nebula');
+      const src = art || Paint.nebula();
+      // 'lighter' (adding light) is the cheapest blend; the nebula is dark, so it only lifts.
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = art ? 0.75 : 0.85;
+      tileDown(ctx, art ? 'art:sky_nebula' : 'paint:nebula', src, cw, ch, climbed * scale * 0.03, view.dpr);
+      ctx.globalAlpha = 1;
+      ctx.globalCompositeOperation = 'source-over';
+    }
     const colLeft = view.offsetX;
     const colW = CFG.viewWidth * scale;
     col.left = colLeft;
@@ -252,33 +275,49 @@ const Render = (() => {
   // Big sleeping worlds far away. Flat and dim, with no ring, so they never read as a target.
   function drawFarWorlds(ctx, view, look, colLeft, colW) {
     const par = 0.07;
+    const far = Art.image('sky_far');
+    if (far) {
+      ctx.globalAlpha = 0.85;
+      tileDown(ctx, 'art:sky_far', far, view.cw, view.ch, look.height * view.scale * par, view.dpr);
+      ctx.globalAlpha = 1;
+      return;
+    }
     const cell = 640;
     const offset = look.height * par;
     const reach = (view.ch * 0.5 + 200) / view.scale;
-    const body = mix(look.sky.top, [196, 186, 228], 0.16 + look.sky.warm * 0.1);
-    const lit = mix(body, [255, 240, 220], 0.18);
+    const tint = css(look.sky.mid, 0.4);
     for (let k = Math.floor((offset - reach) / cell); k <= Math.floor((offset + reach) / cell); k++) {
       if (hash(k, 1) < 0.25) continue;
       const ly = k * cell + hash(k, 2) * cell * 0.8;
       const y = layerY(view, offset, ly);
       const r = (26 + hash(k, 3) * 48) * view.scale;
-      const x = colLeft + (hash(k, 4) < 0.5 ? -0.1 + hash(k, 5) * 0.4 : 0.7 + hash(k, 5) * 0.4) * colW;
+      const ringed = hash(k, 6) < 0.45;
+      // Kept whole on the screen, ring and all: nothing far away is cut by the edge.
+      const room = r * (ringed ? 1.8 : 1.1);
+      let x = colLeft + (hash(k, 4) < 0.5 ? hash(k, 5) * 0.25 : 0.75 + hash(k, 5) * 0.25) * colW;
+      x = clamp(x, room, Math.max(room, view.cw - room));
       if (y < -r * 2 || y > view.ch + r * 2) continue;
-      ctx.globalAlpha = sideFade(x);
-      ctx.fillStyle = css(body, 0.5);
+      const tilt = -0.3 + hash(k, 7) * 0.6;
+      ctx.globalAlpha = 0.55 * sideFade(x);
+      if (ringed) {
+        // The back half of the ring, behind the planet.
+        ctx.strokeStyle = css(mix(look.sky.haze, [220, 210, 240], 0.3), 0.22);
+        ctx.lineWidth = Math.max(1.5, r * 0.09);
+        ctx.beginPath();
+        ctx.ellipse(x, y, r * 1.7, r * 0.34, tilt, Math.PI, TAU);
+        ctx.stroke();
+      }
+      ctx.drawImage(Paint.planet(Math.floor(hash(k, 8) * 4)), x - r, y - r, r * 2, r * 2);
+      // Haze of the band's own colour, so far planets sit back in the sky.
+      ctx.fillStyle = tint;
       ctx.beginPath();
       ctx.arc(x, y, r, 0, TAU);
       ctx.fill();
-      ctx.strokeStyle = css(lit, 0.3);
-      ctx.lineWidth = Math.max(1, r * 0.05);
-      ctx.beginPath();
-      ctx.arc(x, y, r * 0.96, Math.PI * 1.02, Math.PI * 1.62);
-      ctx.stroke();
-      if (hash(k, 6) < 0.45) {
-        ctx.strokeStyle = css(lit, 0.18);
-        ctx.lineWidth = Math.max(1, r * 0.04);
+      if (ringed) {
+        ctx.strokeStyle = css(mix(look.sky.haze, [230, 220, 250], 0.4), 0.3);
+        ctx.lineWidth = Math.max(1.5, r * 0.09);
         ctx.beginPath();
-        ctx.ellipse(x, y, r * 1.7, r * 0.34, -0.3 + hash(k, 7) * 0.6, 0, TAU);
+        ctx.ellipse(x, y, r * 1.7, r * 0.34, tilt, 0, Math.PI);
         ctx.stroke();
       }
     }
@@ -373,8 +412,9 @@ const Render = (() => {
     const length = (150 + hash(k, 14) * 140) * s;
     const steps = 9;
     const bend = (hash(k, 15) - 0.5) * 0.5;
-    let width = (10 + hash(k, 16) * 7) * s;
-    ctx.strokeStyle = css(mix(look.sky.top, [0, 0, 0], 0.25), 0.62);
+    let width = (13 + hash(k, 16) * 8) * s;
+    // Soft and close to the sky's own colour: dark thin lines read as cracks in the screen.
+    ctx.strokeStyle = css(mix(look.sky.mid, look.sky.top, 0.6), 0.5 * sideFade(x + dir * 100 * s));
     ctx.lineCap = 'round';
     const tips = [];
     for (let i = 0; i < steps; i++) {
@@ -401,7 +441,7 @@ const Render = (() => {
       x = nx;
       py = ny;
       angle += bend * dir;
-      width *= 0.8;
+      width *= 0.86;
     }
     tips.push(x, py);
     // Embers smouldering on the tips, brighter as the fire comes.
@@ -517,78 +557,34 @@ const Render = (() => {
     const t = state.calm ? 0 : state.time;
     const arcTop = (px) => cy - Math.sqrt(Math.max(0, radius * radius - (px - x) * (px - x)));
 
-    // Blue air over the horizon: the one look that says "this is the earth".
-    const air = ctx.createRadialGradient(x, cy, radius - 4, x, cy, radius + 54);
-    air.addColorStop(0, 'rgba(140,196,255,0.55)');
-    air.addColorStop(0.35, 'rgba(96,150,220,0.22)');
-    air.addColorStop(1, 'rgba(96,150,220,0)');
-    ctx.fillStyle = air;
-    ctx.fillRect(-320, top - 60, 1120, 140);
-
-    ctx.save();
-    ctx.beginPath();
-    ctx.arc(x, cy, radius, 0, TAU);
-    ctx.clip();
-    // Sea.
-    const sea = ctx.createLinearGradient(0, top, 0, top + 280);
-    sea.addColorStop(0, '#3d76a4');
-    sea.addColorStop(0.18, '#22507a');
-    sea.addColorStop(1, '#0c1a2a');
-    ctx.fillStyle = sea;
-    ctx.fillRect(-320, top, 1120, 300);
-    // Land, flattened by the curve of the ground.
-    for (let i = 0; i < LANDS.length; i++) {
-      const land = LANDS[i];
-      const ly = arcTop(land.x) + land.d;
-      ctx.fillStyle = land.c;
-      ctx.beginPath();
-      for (let j = 0; j < 12; j++) {
-        const a = (j / 12) * TAU;
-        const wob = 0.72 + hash(i * 17 + j, 41) * 0.45;
-        const px = land.x + Math.cos(a) * land.w * wob;
-        const py = ly + Math.sin(a) * land.w * 0.26 * wob + land.w * 0.12;
-        if (j === 0) ctx.moveTo(px, py);
-        else ctx.lineTo(px, py);
+    // The earth itself: the rendered horizon if there is one, else the one painted
+    // in code (oceans, land, cloud, burn scars, air), drawn once and reused.
+    const dev = view.dpr * view.scale;
+    const art = Art.image('earth_horizon');
+    if (art) {
+      // 1440 x 512 at two pixels a unit; wider screens get it stretched to their width.
+      const visible = view.cw / view.scale + 40;
+      const w = Math.max(720, visible);
+      const h = w * (art.naturalHeight / art.naturalWidth);
+      Art.drawCanvas(ctx, 'art:earth_horizon', art, x - w / 2, top - 60 * (w / 720), w, h, dev);
+    } else {
+      const E = Paint.EARTH;
+      Art.drawCanvas(ctx, 'paint:earth', Paint.earth(GROUND, LANDS, BURNS), E.left, top - E.above, E.width, E.above + E.depth, dev);
+      // The wildfires on the land.
+      for (let i = 0; i < BURNS.length; i++) {
+        const b = BURNS[i];
+        const by = arcTop(b.x) + b.d;
+        drawTongues(ctx, b.x, by + 1, 4, 9, 13 + hash(i, 44) * 10, t + i * 1.7, i);
       }
-      ctx.closePath();
-      ctx.fill();
     }
-    // Thin cloud.
-    ctx.fillStyle = 'rgba(236,240,246,0.3)';
-    for (let i = 0; i < 5; i++) {
-      const cx = mod(i * 190 + t * 4, 1100) - 300;
-      ctx.beginPath();
-      ctx.ellipse(cx, arcTop(cx) + 14 + i * 13, 70, 5, -0.03, 0, TAU);
-      ctx.fill();
-    }
-    // Scorched ground round the wildfires, then the flames themselves.
-    for (let i = 0; i < BURNS.length; i++) {
-      const b = BURNS[i];
-      const by = arcTop(b.x) + b.d;
-      ctx.fillStyle = 'rgba(255,110,40,0.28)';
-      ctx.beginPath();
-      ctx.ellipse(b.x, by, 34, 9, 0, 0, TAU);
-      ctx.fill();
-      ctx.fillStyle = 'rgba(40,20,16,0.6)';
-      ctx.beginPath();
-      ctx.ellipse(b.x, by + 1, 22, 5, 0, 0, TAU);
-      ctx.fill();
-      drawTongues(ctx, b.x, by + 1, 4, 9, 13 + hash(i, 44) * 10, t + i * 1.7, i);
-    }
-    // Shadow deeper down, so the ground reads as a ball.
-    const deep = ctx.createLinearGradient(0, top + 40, 0, top + 300);
-    deep.addColorStop(0, 'rgba(10,8,20,0)');
-    deep.addColorStop(1, 'rgba(10,8,20,0.75)');
-    ctx.fillStyle = deep;
-    ctx.fillRect(-320, top + 40, 1120, 260);
-    ctx.restore();
-
-    // The bright rim of the air.
-    ctx.strokeStyle = 'rgba(190,226,255,0.85)';
-    ctx.lineWidth = 2.4;
+    // A slow pulse of firelight over the land.
+    const pulse = state.calm ? 0.5 : 0.5 + 0.5 * Math.sin(t * 1.3);
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.fillStyle = `rgba(255,96,36,${0.04 + 0.04 * pulse})`;
     ctx.beginPath();
-    ctx.arc(x, cy, radius - 1, Math.PI * 1.3, Math.PI * 1.7);
-    ctx.stroke();
+    ctx.arc(x, cy, radius, Math.PI * 1.2, Math.PI * 1.8);
+    ctx.fill();
+    ctx.globalCompositeOperation = 'source-over';
 
     // Smoke going up from the fires.
     for (let i = 0; i < BURNS.length; i++) {
@@ -771,39 +767,6 @@ const Render = (() => {
 
   // ---------- worlds ----------
 
-  // One light source, up and to the left, for every world.
-  function litGradient(ctx, world, light, deep) {
-    const r = world.radius;
-    const gradient = ctx.createRadialGradient(
-      world.x - r * 0.4, world.y - r * 0.45, r * 0.1,
-      world.x, world.y, r * 1.15
-    );
-    gradient.addColorStop(0, light);
-    gradient.addColorStop(1, deep);
-    return gradient;
-  }
-
-  function drawCraters(ctx, world, fill, rim) {
-    const r = world.radius;
-    for (const patch of world.patches) {
-      const cx = world.x + Math.cos(patch.angle) * patch.dist * r;
-      const cy = world.y + Math.sin(patch.angle) * patch.dist * r;
-      const size = patch.size * r;
-      ctx.fillStyle = fill;
-      ctx.beginPath();
-      ctx.arc(cx, cy, size, 0, TAU);
-      ctx.fill();
-      if (rim) {
-        // Light catches the lower right lip of each crater.
-        ctx.strokeStyle = rim;
-        ctx.lineWidth = 1.2;
-        ctx.beginPath();
-        ctx.arc(cx, cy, size - 0.6, Math.PI * -0.1, Math.PI * 0.6);
-        ctx.stroke();
-      }
-    }
-  }
-
   function drawWorld(ctx, world, state, hint, look) {
     const { x, y, radius: r, palette } = world;
     const bloom = easeOutCubic(world.bloom);
@@ -826,35 +789,44 @@ const Render = (() => {
 
     // The orbit ring: where the seed gets caught. A dark edge under the dashes
     // keeps it readable on every sky, from night to the sun side.
-    ctx.save();
-    ctx.lineWidth = 3.4 + hint * 2;
+    // The orbit ring: a dashed, moving ring only on the world to aim for; the
+    // others keep a faint solid line, so the screen is not full of dashes.
     const warm = look.sky.warm;
-    ctx.strokeStyle = `rgba(20,10,36,${0.16 + warm * 0.18 + hint * 0.2})`;
-    ctx.beginPath();
-    ctx.arc(x, y, world.orbitR, 0, TAU);
-    ctx.stroke();
-    ctx.setLineDash([2.5, 8]);
-    ctx.lineDashOffset = -state.time * 6 * world.spin;
-    ctx.lineWidth = 1.5 + hint * 1.4;
-    ctx.strokeStyle = `rgba(255,244,214,${Math.min(1, 0.3 + warm * 0.3 + hint * 0.55)})`;
+    ctx.save();
+    if (hint > 0.05) {
+      ctx.lineWidth = 3.4 + hint * 2;
+      ctx.strokeStyle = `rgba(20,10,36,${0.16 + warm * 0.18 + hint * 0.2})`;
+      ctx.beginPath();
+      ctx.arc(x, y, world.orbitR, 0, TAU);
+      ctx.stroke();
+      ctx.setLineDash([2.5, 8]);
+      ctx.lineDashOffset = -state.time * 6 * world.spin;
+      ctx.lineWidth = 1.5 + hint * 1.4;
+      ctx.strokeStyle = `rgba(255,244,214,${Math.min(1, 0.3 + warm * 0.3 + hint * 0.55)})`;
+    } else {
+      ctx.lineWidth = 1.2;
+      ctx.strokeStyle = `rgba(255,244,214,${0.16 + warm * 0.14})`;
+    }
     ctx.beginPath();
     ctx.arc(x, y, world.orbitR, 0, TAU);
     ctx.stroke();
     ctx.restore();
 
     if (world.station) {
-      drawStation(ctx, world, state, burn);
+      drawStation(ctx, world, state, burn, look);
       return;
     }
 
+    // The surface turns with the world; the light over it does not.
+    const turn = state.calm ? 0 : state.time * 0.25 * world.spin;
+    const cell = (worldCell(palette) % 4) + 1;
     ctx.save();
     ctx.beginPath();
     ctx.arc(x, y, r, 0, TAU);
     ctx.clip();
 
-    // A sleeping world is a closed bud, folded shut, faintly in its own colour.
-    // (Stations are drawn by drawStation instead; see drawWorld's start.)
-    if (world.bloom < 1) drawBud(ctx, world);
+    // A sleeping world is a closed stone bud, plates folded shut, light in the seams.
+    if (world.bloom < 1) drawSurface(ctx, `bud${cell}`, Paint.bud(palette), `paint:bud-${palette.name}`, x, y, r, turn, look.dev);
 
     // Then the bloom, opening from where the seed touched down with a petal-shaped edge.
     if (bloom > 0) {
@@ -864,22 +836,7 @@ const Render = (() => {
         bloomEdge(ctx, world, edge);
         ctx.clip();
       }
-      ctx.fillStyle = litGradient(ctx, world, palette.light, palette.deep);
-      ctx.fillRect(x - r, y - r, r * 2, r * 2);
-      ctx.globalAlpha = 0.4;
-      drawCraters(ctx, world, palette.deep, null);
-      ctx.globalAlpha = clamp((world.bloom - 0.5) * 2, 0, 1);
-      ctx.fillStyle = palette.petal;
-      for (const dot of world.dots) {
-        ctx.beginPath();
-        ctx.arc(
-          x + Math.cos(dot.angle) * dot.dist * r,
-          y + Math.sin(dot.angle) * dot.dist * r,
-          1.9, 0, TAU
-        );
-        ctx.fill();
-      }
-      ctx.globalAlpha = 1;
+      drawSurface(ctx, `bloom${cell}`, Paint.bloom(palette), `paint:bloom-${palette.name}`, x, y, r, turn, look.dev);
       ctx.restore();
       if (world.bloom < 1) {
         bloomEdge(ctx, world, edge);
@@ -891,12 +848,8 @@ const Render = (() => {
       }
     }
 
-    // Night side: shade towards the lower right, so each world reads as a ball.
-    const shade = ctx.createRadialGradient(x - r * 0.38, y - r * 0.42, r * 0.45, x - r * 0.1, y - r * 0.1, r * 1.3);
-    shade.addColorStop(0, 'rgba(18,8,36,0)');
-    shade.addColorStop(1, 'rgba(18,8,36,0.55)');
-    ctx.fillStyle = shade;
-    ctx.fillRect(x - r, y - r, r * 2, r * 2);
+    // The fixed light: lit upper left, night side lower right, warm rim below.
+    drawSurface(ctx, 'shade', Paint.shade(), 'paint:shade', x, y, r, 0, look.dev);
 
     if (burn > 0) {
       ctx.fillStyle = `rgba(30,16,14,${0.8 * burn})`;
@@ -924,37 +877,14 @@ const Render = (() => {
       ctx.stroke();
     }
 
-    // The closed tip of the bud, gone once it opens.
-    if (world.bloom < 1) {
-      const tint = budColours(palette);
-      ctx.globalAlpha = 1 - bloom;
-      ctx.fillStyle = tint.deep;
+    // Firelight from below, stronger as the fire gets closer to this world.
+    const glowUp = clamp(1 - (state.fireY - y) / 520, 0, 1);
+    if (glowUp > 0.02 && burn < 1) {
+      ctx.strokeStyle = `rgba(255,122,46,${0.5 * glowUp})`;
+      ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.moveTo(x - r * 0.3, y - r * 0.93);
-      ctx.quadraticCurveTo(x - r * 0.05, y - r * 1.12, x + r * 0.06, y - r * 1.3);
-      ctx.quadraticCurveTo(x + r * 0.12, y - r * 1.08, x + r * 0.3, y - r * 0.93);
-      ctx.fill();
-      // One spark of colour at the tip: the life still asleep inside.
-      ctx.fillStyle = tint.spark;
-      ctx.beginPath();
-      ctx.arc(x + r * 0.06, y - r * 1.22, 2.4, 0, TAU);
-      ctx.fill();
-      // Dry sepals cupping the bud from below, so it reads as a plant.
-      ctx.fillStyle = '#4b5249';
-      ctx.strokeStyle = 'rgba(16,40,26,0.6)';
-      ctx.lineWidth = 1;
-      for (const side of [-1, 0, 1]) {
-        const bx = x + side * r * 0.42;
-        const by = y + r * (side ? 0.86 : 1.0);
-        ctx.beginPath();
-        ctx.moveTo(bx - r * 0.2, by + r * 0.08);
-        ctx.quadraticCurveTo(bx + side * r * 0.25, by - r * 0.05, bx + side * r * 0.32, by - r * 0.42);
-        ctx.quadraticCurveTo(bx + side * r * 0.05, by - r * 0.08, bx + r * 0.2, by + r * 0.12);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-      }
-      ctx.globalAlpha = 1;
+      ctx.arc(x, y, r - 1, Math.PI * 0.15, Math.PI * 0.85);
+      ctx.stroke();
     }
 
     if (burn < 0.95) {
@@ -976,6 +906,29 @@ const Render = (() => {
     }
   }
 
+  // Which of the four world cells a palette uses.
+  const PALETTE_CELL = { moss: 0, coral: 1, marigold: 2, lilac: 3, lagoon: 0 };
+  function worldCell(palette) {
+    return PALETTE_CELL[palette.name] || 0;
+  }
+
+  // One round world picture (from worlds.webp, else the painted one) over the
+  // world's disc, turned by `angle`.
+  function drawSurface(ctx, key, painted, id, x, y, r, angle, dev) {
+    const fr = Art.frame('worlds', key);
+    if (angle) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(angle);
+      x = 0;
+      y = 0;
+    }
+    if (!fr || !Art.draw(ctx, 'worlds', key, x, y, (2 * r) / fr.w, dev)) {
+      Art.drawCanvas(ctx, id, painted, x - r, y - r, r * 2, r * 2, dev);
+    }
+    if (angle) ctx.restore();
+  }
+
   // A crumbling world: cracks show from afar; once landed on, it shakes harder
   // and harder, glows through the cracks, and a ring counts down the time left.
   function drawCrumbling(ctx, world, state, hint, look) {
@@ -989,7 +942,20 @@ const Render = (() => {
     drawWorld(ctx, world, state, hint, look);
     const { x, y, radius: r } = world;
     ctx.lineCap = 'round';
-    for (let pass = 0; pass < 2; pass++) {
+    const stage = going ? 1 + Math.min(2, Math.floor((1 - left) * 3)) : 1;
+    const crackArt = Art.frame('worlds', `crack${stage}`);
+    if (crackArt) {
+      Art.draw(ctx, 'worlds', `crack${stage}`, x, y, (2 * r) / crackArt.w, look.dev);
+      if (going) {
+        // The cracks glow hotter as the time runs out.
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalAlpha = 0.3 + 0.5 * (1 - left);
+        Art.draw(ctx, 'worlds', `crack${stage}`, x, y, (2 * r) / crackArt.w, look.dev);
+        ctx.globalAlpha = 1;
+        ctx.globalCompositeOperation = 'source-over';
+      }
+    }
+    for (let pass = 0; pass < (crackArt ? 0 : 2); pass++) {
       ctx.strokeStyle = pass ? (going ? `rgba(255,176,46,${0.5 + 0.5 * (1 - left)})` : 'rgba(255,241,168,0.35)') : 'rgba(18,10,24,0.85)';
       ctx.lineWidth = pass ? 1.3 : 3;
       ctx.beginPath();
@@ -1033,46 +999,6 @@ const Render = (() => {
     veil.addColorStop(1, 'rgba(4,4,8,0)');
     ctx.fillStyle = veil;
     ctx.fillRect(0, view.ch - h, view.cw, h);
-  }
-
-  const budCache = new Map();
-  function budColours(palette) {
-    let tint = budCache.get(palette.name);
-    if (!tint) {
-      const hex = (h) => { const n = parseInt(h.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; };
-      tint = {
-        light: css(mix(hex(ASH.light), hex(palette.light), 0.14), 0.95),
-        deep: css(mix(hex(ASH.deep), hex(palette.deep), 0.2), 1),
-        spark: palette.light,
-        fold: css(mix(hex(ASH.deep), hex(palette.deep), 0.3), 0.7),
-      };
-      budCache.set(palette.name, tint);
-    }
-    return tint;
-  }
-
-  // Five folded petals wrapped round each other, drawn inside the world's circle.
-  function drawBud(ctx, world) {
-    const { x, y, radius: r, palette } = world;
-    const tint = budColours(palette);
-    ctx.fillStyle = litGradient(ctx, world, tint.light, tint.deep);
-    ctx.fillRect(x - r, y - r, r * 2, r * 2);
-    const order = [-1, 1, -0.5, 0.5, 0];
-    for (let i = 0; i < order.length; i++) {
-      const f = order[i];
-      const top = x + f * r * 0.35;
-      const left = x + f * r * 1.05 - r * 0.62;
-      const right = x + f * r * 1.05 + r * 0.62;
-      ctx.beginPath();
-      ctx.moveTo(x + f * r * 0.2, y + r * 1.02);
-      ctx.quadraticCurveTo(left, y + r * 0.1, top, y - r * 1.02);
-      ctx.quadraticCurveTo(right, y + r * 0.1, x + f * r * 0.2, y + r * 1.02);
-      ctx.fillStyle = i % 2 ? 'rgba(255,255,255,0.08)' : 'rgba(20,10,40,0.1)';
-      ctx.fill();
-      ctx.strokeStyle = tint.fold;
-      ctx.lineWidth = 1.3;
-      ctx.stroke();
-    }
   }
 
   // The edge of a bloom that is still opening: a ring of rounded petal lobes.
@@ -1226,10 +1152,10 @@ const Render = (() => {
     ctx.restore();
   }
 
-  // A space station, in its own made-up design: a long truss with blue solar
-  // wings, a white living module across it and blinking lights at the ends.
-  // It turns slowly. Lit windows once docked.
-  function drawStation(ctx, world, state, burn) {
+  // The bar station, an original design: a round hub under a glowing glass dome,
+  // two solar wings, a docking ring underneath. It sways a little; nav lights
+  // blink, the dome lights up once docked, the docking ring glows in the beam.
+  function drawStation(ctx, world, state, burn, look) {
     const { x, y, radius: r } = world;
     const t = state.calm ? 0 : state.time;
     const glow = ctx.createRadialGradient(x, y, r * 0.3, x, y, r * 2.2);
@@ -1240,66 +1166,51 @@ const Render = (() => {
     ctx.arc(x, y, r * 2.2, 0, TAU);
     ctx.fill();
 
+    // The bar station, rendered or painted: a gentle sway, lights blinking on top.
+    const dev = look.dev;
+    const D = r * 3.1;
+    const sway = -0.06 + Math.sin(t * 0.5) * 0.1;
+    const blink = state.calm ? 1 : (Math.sin(t * 4) > 0 ? 1 : 0.2);
+    const blink2 = state.calm ? 1 : (Math.sin(t * 4 + Math.PI) > 0 ? 1 : 0.2);
+    const dockGlow = state.beam && state.beam.world === world ? 1 : 0.35 + 0.25 * Math.sin(t * 2.4);
     ctx.save();
     ctx.translate(x, y);
-    ctx.rotate(-0.25 + t * 0.12 * world.spin);
-    const ink = 'rgba(20,14,36,0.9)';
-    // Truss.
-    ctx.fillStyle = '#8d97a8';
-    ctx.strokeStyle = ink;
-    ctx.lineWidth = 1.2;
-    ctx.fillRect(-r * 1.25, -2, r * 2.5, 4);
-    ctx.strokeRect(-r * 1.25, -2, r * 2.5, 4);
-    // Solar wings, two on each side.
-    for (const side of [-1, 1]) {
-      for (const up of [-1, 1]) {
-        const px = side > 0 ? r * 0.5 : -r * 1.2;
-        const py = up > 0 ? 4 : -18;
-        ctx.fillStyle = '#2f5f9a';
-        ctx.fillRect(px, py, r * 0.7, 14);
-        ctx.strokeRect(px, py, r * 0.7, 14);
-        ctx.strokeStyle = 'rgba(140,190,240,0.7)';
-        ctx.lineWidth = 0.8;
-        ctx.beginPath();
-        for (let g = 1; g < 4; g++) {
-          ctx.moveTo(px + (r * 0.7 * g) / 4, py);
-          ctx.lineTo(px + (r * 0.7 * g) / 4, py + 14);
+    ctx.rotate(sway);
+    const body = Art.frame('station');
+    if (body) {
+      Art.draw(ctx, 'station', null, 0, 0, D / body.w, dev);
+      if (Art.ready('station_lights')) {
+        // Light frames sit where their "at" point says (station pixels), else centred.
+        const unit = D / body.w;
+        ctx.globalCompositeOperation = 'lighter';
+        const layers = [['window', world.bloomed ? 1 : 0.25], ['nav_red', blink], ['nav_green', blink2], ['dock', dockGlow]];
+        for (const [key, a] of layers) {
+          const fr = Art.frame('station_lights', key);
+          if (!fr || a <= 0.01) continue;
+          ctx.globalAlpha = a * (1 - burn);
+          const lx = fr.ax !== undefined ? (fr.ax - body.px) * unit : 0;
+          const ly = fr.ay !== undefined ? (fr.ay - body.py) * unit : 0;
+          Art.draw(ctx, 'station_lights', key, lx, ly, unit, dev);
         }
-        ctx.moveTo(px, py + 7);
-        ctx.lineTo(px + r * 0.7, py + 7);
-        ctx.stroke();
-        ctx.strokeStyle = ink;
-        ctx.lineWidth = 1.2;
+        ctx.globalAlpha = 1;
+        ctx.globalCompositeOperation = 'source-over';
       }
+    } else {
+      Art.drawCanvas(ctx, `paint:station-${world.bloomed}`, Paint.station(!!world.bloomed), -D / 2, -D / 2, D, D, dev);
+      ctx.globalCompositeOperation = 'lighter';
+      const k = D / 256;
+      const dot = (gx, gy, rgb, a, size) => {
+        if (a <= 0.01) return;
+        ctx.globalAlpha = a * (1 - burn);
+        ctx.drawImage(Art.glow(rgb), gx - size / 2, gy - size / 2, size, size);
+      };
+      dot(-124 * k, 6 * k, '255,90,80', blink, 16);
+      dot(124 * k, 6 * k, '120,255,170', blink2, 16);
+      dot(0, 50 * k, '143,211,199', dockGlow, 30);
+      if (world.bloomed) dot(0, -14 * k, '255,207,134', 0.8, D * 0.5);
+      ctx.globalAlpha = 1;
+      ctx.globalCompositeOperation = 'source-over';
     }
-    // The module across the truss, and a round docking hub.
-    const hull = ctx.createLinearGradient(0, -r * 0.45, 0, r * 0.45);
-    hull.addColorStop(0, '#f2f4f8');
-    hull.addColorStop(1, '#9aa4b4');
-    ctx.fillStyle = hull;
-    ctx.beginPath();
-    ctx.rect(-6, -r * 0.5, 12, r);
-    ctx.fill();
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.arc(0, 0, 9, 0, TAU);
-    ctx.fill();
-    ctx.stroke();
-    // Windows: dark until docked, then warm.
-    ctx.fillStyle = world.bloomed ? '#ffd27a' : '#3a4458';
-    for (const wy of [-r * 0.36, -r * 0.2, r * 0.2, r * 0.36]) {
-      ctx.fillRect(-2, wy - 1.6, 4, 3.2);
-    }
-    // Blinking lights at the ends of the truss.
-    const blink = state.calm ? 1 : (Math.sin(t * 4) > 0 ? 1 : 0.25);
-    ctx.fillStyle = `rgba(255,90,80,${blink})`;
-    ctx.beginPath();
-    ctx.arc(-r * 1.25, 0, 2.2, 0, TAU);
-    ctx.fill();
-    ctx.fillStyle = `rgba(120,255,170,${blink})`;
-    ctx.beginPath();
-    ctx.arc(r * 1.25, 0, 2.2, 0, TAU);
-    ctx.fill();
     if (burn > 0) {
       ctx.fillStyle = `rgba(30,16,14,${0.7 * burn})`;
       ctx.beginPath();
@@ -1649,196 +1560,325 @@ const Render = (() => {
     ctx.stroke();
   }
 
+  // The bar is drawn in its own units ("bar units"): the room picture is 720 x 512
+  // of them (1440 x 1024 pixels at two a unit) with the counter top at y = 320.
+  // Every layer is placed relative to that line, so one layout serves every screen.
+  const BAR = {
+    w: 720, h: 512, counter: 320,
+    neon: { x: 215, y: 130 },             // neon sign centre if bar_room.json does not say
+    feet: 478,                           // where the astronaut stands, in front of the counter
+    px: 0.5,                              // bar units per pixel of the bar art
+  };
+
+  // Where the room goes on the screen. Phones: the room is centred and the cards
+  // take the floor below it. Wide or short-and-wide screens: the cards stand in a
+  // column on the right and the room fills the height of the rest.
+  function barLayout(view) {
+    const { cw, ch } = view;
+    const side = ch <= 480 || view.offsetX >= 240;
+    let s;
+    let cx;
+    let ct;
+    if (side) {
+      const stage = cw - (Math.min(cw * 0.36, 380) + 16);
+      s = Math.max(ch / BAR.h, stage / 640);
+      cx = stage / 2;
+      ct = ch - (BAR.h - BAR.counter) * s;
+    } else {
+      s = Math.max(view.scale, cw / BAR.w);
+      ct = ch * (ch < 700 ? 0.34 : 0.4);
+      cx = cw / 2;
+    }
+    const x0 = cx - (BAR.w / 2) * s;
+    const y0 = ct - BAR.counter * s;
+    // The keeper stands a little right of the middle on narrow screens, so the
+    // speech bubble (upper left) has room and never covers his face.
+    const left = -x0 / s;
+    const right = (cw - x0) / s;
+    const keeperX = side ? BAR.w / 2 : clamp(left + (right - left) * 0.58, BAR.w / 2, BAR.w / 2 + 60);
+    // On phones the cards start part way down the screen (style.css, .choices top):
+    // the astronaut stands just above them.
+    const bottom = (ch - y0) / s;
+    const cards = side ? bottom : (ch * (ch <= 700 ? 0.51 : 0.58) - y0) / s;
+    const feet = Math.min(BAR.feet, cards - 8);
+    return { s, x0, y0, side, left, right, top: -y0 / s, bottom, keeperX, feet };
+  }
+
+  // Screen x of the left edge of the keeper's face (for the speech bubble).
+  function barFaceLeft(view) {
+    const L = barLayout(view);
+    return L.x0 + (L.keeperX - 58) * L.s;
+  }
+
+  // The porthole, neon and lamp positions: from bar_room.json when the rendered
+  // room is in use (it says where they are in its pixels), else the painted room's.
+  let spotsFrom = null;
+  function barSpots() {
+    const meta = Art.image('bar_room') ? Art.meta('bar_room') : null;
+    if (meta === spotsFrom && BAR.spots) return BAR.spots;
+    spotsFrom = meta;
+    const pt = (v, d) => (Array.isArray(v) && v.length > 1 ? { x: v[0] * BAR.px, y: v[1] * BAR.px } : d);
+    const R = Paint.ROOM;
+    const port = pt(meta && meta.porthole_centre_px, { x: R.port.x * BAR.px, y: R.port.y * BAR.px });
+    port.r = ((meta && meta.porthole_diameter_px) || R.port.r * 2) * BAR.px * 0.5;
+    BAR.spots = {
+      port,
+      neon: pt(meta && meta.neon_centre_px, meta ? BAR.neon : { x: 215, y: 150 }),
+      // pendant_px is the top of the shade; the light comes from a little under it.
+      lamp: meta && Array.isArray(meta.pendant_px)
+        ? { x: meta.pendant_px[0] * BAR.px, y: meta.pendant_px[1] * BAR.px + 10 }
+        : { x: R.lamp.x * BAR.px, y: R.lamp.y * BAR.px },
+    };
+    return BAR.spots;
+  }
+
+  // A whole bar picture: the art file if it has loaded, else the painted one.
+  function barImage(ctx, name, painted, x, y, w, h, dev) {
+    const img = Art.image(name);
+    if (img) Art.drawCanvas(ctx, `art:${name}`, img, x, y, w, h, dev);
+    else Art.drawCanvas(ctx, `paint:${name}`, painted(), x, y, w, h, dev);
+  }
+
   function drawBar(ctx, view, state) {
     const bar = state.bar;
     if (bar.fade <= 0) return;
-    const { dpr, scale } = view;
-    ctx.setTransform(dpr * scale, 0, 0, dpr * scale, dpr * view.offsetX, 0);
+    const L = barLayout(view);
+    const dev = view.dpr * L.s;
+    ctx.setTransform(dev, 0, 0, dev, view.dpr * L.x0, view.dpr * L.y0);
     ctx.globalAlpha = bar.fade;
-    const H = view.height;
-    const left = -view.offsetX / scale;
-    const right = (view.cw - view.offsetX) / scale;
     const t = state.calm ? 0 : state.time;
-    // On short screens the room sits higher, leaving the cards more of the floor.
-    const short = view.ch < 700;
-    const counterTop = H * (short ? 0.34 : 0.4);
-    const floorY = H * (short ? 0.43 : 0.5);
+    const CT = BAR.counter;
 
-    // Wall.
-    const wall = ctx.createLinearGradient(0, 0, 0, floorY);
-    wall.addColorStop(0, '#262a46');
-    wall.addColorStop(1, '#171a2c');
-    ctx.fillStyle = wall;
-    ctx.fillRect(left, 0, right - left, floorY);
-    ctx.strokeStyle = 'rgba(255,255,255,0.05)';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    for (let x = Math.floor(left / 64) * 64; x < right; x += 64) {
-      ctx.moveTo(x, 0);
-      ctx.lineTo(x, floorY);
-    }
-    ctx.moveTo(left, H * 0.05);
-    ctx.lineTo(right, H * 0.05);
-    ctx.stroke();
+    // Night colour everywhere the room does not reach.
+    ctx.fillStyle = '#120f22';
+    ctx.fillRect(L.left - 2, L.top - 2, L.right - L.left + 4, L.bottom - L.top + 4);
 
-    // Porthole onto space and the burning earth.
-    const px = 400;
-    const py = counterTop - H * 0.2;
-    ctx.fillStyle = '#05060c';
-    ctx.beginPath();
-    ctx.arc(px, py, 26, 0, TAU);
-    ctx.fill();
-    ctx.save();
-    ctx.beginPath();
-    ctx.arc(px, py, 26, 0, TAU);
-    ctx.clip();
-    ctx.fillStyle = '#d2cfdb';
-    for (let i = 0; i < 7; i++) ctx.fillRect(px - 20 + hash(i, 201) * 40, py - 20 + hash(i, 202) * 26, 1.4, 1.4);
-    ctx.fillStyle = '#2b5878';
-    ctx.beginPath();
-    ctx.arc(px - 6, py + 46, 34, 0, TAU);
-    ctx.fill();
-    ctx.fillStyle = `rgba(255,120,40,${0.7 + 0.2 * Math.sin(t * 3)})`;
-    ctx.beginPath();
-    ctx.arc(px - 6, py + 46, 34, Math.PI * 1.2, Math.PI * 1.7);
-    ctx.lineTo(px - 6, py + 46);
-    ctx.fill();
-    ctx.restore();
-    ctx.strokeStyle = '#8d97a8';
-    ctx.lineWidth = 5;
-    ctx.beginPath();
-    ctx.arc(px, py, 27, 0, TAU);
-    ctx.stroke();
+    // 0. The view out of the porthole, drifting slowly behind the glass.
+    const spots = barSpots();   // porthole, lamp (and the neon plate, unused)
+    const P = spots.port;
+    const drift = state.calm ? 0 : 1;
+    const wx = P.x + Math.sin(t * 0.05) * 18 * drift;
+    const wy = P.y + Math.cos(t * 0.04) * 10 * drift;
+    barImage(ctx, 'bar_window_view', Paint.windowView, wx - 128, wy - 128, 256, 256, dev);
 
-    // A neon glass on the wall, flickering now and then.
-    const neon = state.calm || Math.sin(t * 7.3) > -0.92 ? 1 : 0.3;
-    ctx.strokeStyle = `rgba(255,111,177,${0.9 * neon})`;
-    ctx.lineWidth = 2.5;
-    ctx.shadowColor = 'rgba(255,111,177,0.8)';
-    ctx.shadowBlur = 10 * scale * dpr;
-    ctx.beginPath();
-    ctx.moveTo(60, (counterTop - H * 0.09));
-    ctx.lineTo(96, (counterTop - H * 0.09));
-    ctx.lineTo(78, (counterTop - H * 0.09) + 20);
-    ctx.closePath();
-    ctx.moveTo(78, (counterTop - H * 0.09) + 20);
-    ctx.lineTo(78, (counterTop - H * 0.09) + 34);
-    ctx.moveTo(68, (counterTop - H * 0.09) + 34);
-    ctx.lineTo(88, (counterTop - H * 0.09) + 34);
-    ctx.stroke();
-    ctx.shadowBlur = 0;
+    // 1. The room.
+    barImage(ctx, 'bar_room', Paint.room, 0, 0, BAR.w, BAR.h, dev);
 
-    // Shelf of bottles behind the counter.
-    const shelfY = counterTop - H * 0.13;
-    ctx.fillStyle = '#4a3a3a';
-    ctx.fillRect(170, shelfY, right - 170, 5);
-    const colours = ['#9be8d8', '#ffb45e', '#d3c1ff', '#b4e89a', '#ff8a8a', '#ffe39a'];
-    for (let i = 0; i < 9; i++) {
-      const bx = 182 + i * 32;
-      const bh = 16 + hash(i, 203) * 14;
-      ctx.fillStyle = colours[i % colours.length];
-      ctx.globalAlpha = bar.fade * 0.85;
-      ctx.fillRect(bx, shelfY - bh, 10, bh);
-      ctx.fillRect(bx + 3, shelfY - bh - 6, 4, 6);
-    }
-    ctx.globalAlpha = bar.fade;
-
-    // The lamp over the counter and its warm light.
-    ctx.strokeStyle = '#555b70';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(300, 0);
-    ctx.lineTo(300, H * 0.07);
-    ctx.stroke();
-    const cone = ctx.createLinearGradient(0, H * 0.08, 0, counterTop);
-    cone.addColorStop(0, 'rgba(255,210,140,0.22)');
-    cone.addColorStop(1, 'rgba(255,210,140,0.04)');
+    // 2. The lamp's light: a soft cone, a warm pool on the counter, dust in the beam.
+    const lamp = spots.lamp;
+    ctx.globalCompositeOperation = 'lighter';
+    // Three nested cones, so the edge of the light is soft rather than a hard line.
+    const cone = ctx.createLinearGradient(0, lamp.y, 0, CT + 4);
+    cone.addColorStop(0, `rgba(255,207,134,${0.075 * bar.fade})`);
+    cone.addColorStop(1, `rgba(255,207,134,${0.012 * bar.fade})`);
     ctx.fillStyle = cone;
-    ctx.beginPath();
-    ctx.moveTo(285, H * 0.08);
-    ctx.lineTo(315, H * 0.08);
-    ctx.lineTo(430, counterTop);
-    ctx.lineTo(170, counterTop);
-    ctx.closePath();
-    ctx.fill();
-    ctx.fillStyle = '#ffd27a';
-    ctx.beginPath();
-    ctx.moveTo(286, H * 0.085);
-    ctx.lineTo(314, H * 0.085);
-    ctx.lineTo(306, H * 0.07);
-    ctx.lineTo(294, H * 0.07);
-    ctx.closePath();
-    ctx.fill();
-
-    // The keeper.
-    const R = Math.min(100, H * 0.12);
-    drawKeeper(ctx, 320, counterTop, R, state);
-
-    // Counter: a worn wooden top over a metal front with neon strips.
-    ctx.fillStyle = '#6b4a3a';
-    ctx.fillRect(36, counterTop, right - 36, 10);
-    ctx.fillStyle = 'rgba(255,230,190,0.25)';
-    ctx.fillRect(36, counterTop, right - 36, 2);
-    ctx.fillStyle = '#2e3348';
-    ctx.fillRect(44, counterTop + 10, right - 44, floorY - counterTop - 10);
-    ctx.fillStyle = `rgba(255,111,177,${0.75 * neon})`;
-    ctx.fillRect(44, counterTop + 12, right - 44, 2.5);
-    ctx.fillStyle = 'rgba(155,232,216,0.6)';
-    ctx.fillRect(44, floorY - 5, right - 44, 2);
-    ctx.fillStyle = 'rgba(255,255,255,0.18)';
-    for (let x = 60; x < right; x += 40) {
+    for (const k of [0.55, 0.78, 1]) {
       ctx.beginPath();
-      ctx.arc(x, counterTop + 24, 1.6, 0, TAU);
-      ctx.arc(x, floorY - 14, 1.6, 0, TAU);
+      ctx.moveTo(lamp.x - 30 * k, lamp.y);
+      ctx.lineTo(lamp.x + 30 * k, lamp.y);
+      ctx.lineTo(lamp.x + 190 * k, CT + 4);
+      ctx.lineTo(lamp.x - 190 * k, CT + 4);
+      ctx.closePath();
       ctx.fill();
     }
-    // A dirty glass on the counter.
-    ctx.strokeStyle = 'rgba(220,230,240,0.6)';
-    ctx.lineWidth = 1.5;
-    ctx.strokeRect(150, counterTop - 14, 9, 14);
-
-    // Floor.
-    ctx.fillStyle = '#12142a';
-    ctx.fillRect(left, floorY, right - left, H - floorY);
-    ctx.strokeStyle = 'rgba(155,232,216,0.07)';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    for (let i = -8; i <= 8; i++) {
-      ctx.moveTo(240 + i * 30, floorY);
-      ctx.lineTo(240 + i * 140, H);
+    ctx.globalAlpha = 0.42 * bar.fade;
+    ctx.drawImage(Art.glow('255,207,134'), lamp.x - 190, CT - 26, 380, 56);
+    ctx.globalAlpha = bar.fade;
+    ctx.fillStyle = 'rgba(255,236,200,0.7)';
+    for (let i = 0; i < 16; i++) {
+      const k = (hash(i, 501) + t * (0.015 + hash(i, 502) * 0.02)) % 1;
+      const my = lamp.y + 20 + k * (CT - lamp.y - 30);
+      const spread = 24 + (my - lamp.y) * 0.5;
+      const mx = lamp.x + (hash(i, 503) - 0.5) * 2 * spread + Math.sin(t * 0.7 + i) * 6;
+      ctx.globalAlpha = bar.fade * Math.sin(k * Math.PI) * 0.6;
+      ctx.fillRect(mx, my, 1.6, 1.6);
     }
-    for (let k = 1; k < 6; k++) {
-      const y = floorY + (H - floorY) * (k / 6) * (k / 6);
-      ctx.moveTo(left, y);
-      ctx.lineTo(right, y);
-    }
-    ctx.stroke();
+    ctx.globalAlpha = bar.fade;
+    ctx.globalCompositeOperation = 'source-over';
 
-    // The little astronaut: walks in to the counter, waits, walks out.
-    // Standing out on the floor, a step in front of the counter: a little bigger, as it is nearer.
-    const size = (H * 0.11) / 28;
-    const stand = 175;
+    // The neon glass sign on the back wall, flickering now and then. The speech
+    // bubble always covers the upper left (where bar_room.json puts the sign), so
+    // the sign hangs right of the keeper, over the right-hand shelf.
+    const lit = state.calm || Math.sin(t * 7.3) > -0.92;
+    const N = { x: 548, y: 214 };
+    const ns = L.side ? 112 : 92;
+    const neonFrame = Art.frame('bar_neon', lit ? 'on' : 'off');
+    if (lit) {
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = 0.35 * bar.fade;
+      ctx.drawImage(Art.glow('255,111,177'), N.x - ns * 0.86, N.y - ns * 0.86, ns * 1.72, ns * 1.72);
+      ctx.globalAlpha = bar.fade;
+      ctx.globalCompositeOperation = 'source-over';
+    }
+    if (neonFrame) Art.draw(ctx, 'bar_neon', lit ? 'on' : 'off', N.x, N.y, ns / neonFrame.w, dev);
+    else Art.drawCanvas(ctx, `paint:neon-${lit}`, Paint.neon(lit), N.x - ns / 2, N.y - ns / 2, ns, ns, dev);
+
+    // 3. Grumbo Vex behind the counter.
+    if (!drawKeeperArt(ctx, L.keeperX, CT, state, dev)) drawKeeper(ctx, L.keeperX, CT, 92, state);
+
+    // 4. The counter front, its top edge on the counter line.
+    barImage(ctx, 'bar_counter', Paint.counter, 0, CT - 24 * BAR.px, BAR.w, 320 * BAR.px, dev);
+
+    // 6. The floor shade: the floor in front of the counter goes down into the
+    // night colour, so the cards below sit on a calm, dark base.
+    const shadeTop = CT + 130;
+    const floor = ctx.createLinearGradient(0, shadeTop, 0, shadeTop + 110);
+    floor.addColorStop(0, 'rgba(18,15,34,0)');
+    floor.addColorStop(1, 'rgba(18,15,34,0.94)');
+    ctx.fillStyle = floor;
+    ctx.fillRect(L.left - 2, shadeTop, L.right - L.left + 4, 110);
+    ctx.fillStyle = 'rgba(18,15,34,0.94)';
+    if (L.bottom > shadeTop + 110) ctx.fillRect(L.left - 2, shadeTop + 110, L.right - L.left + 4, L.bottom - shadeTop - 108);
+
+    // 7. The astronaut: walks in to the counter, waits, walks out.
+    drawBarAstronaut(ctx, L, state, dev);
+
+    // Wide screens: the edges of the room fade into the night colour.
+    for (const [edge, dir] of [[0, 1], [BAR.w, -1]]) {
+      if ((dir > 0 && L.left < edge) || (dir < 0 && L.right > edge)) {
+        const fade = ctx.createLinearGradient(edge, 0, edge + dir * 130, 0);
+        fade.addColorStop(0, '#120f22');
+        fade.addColorStop(1, 'rgba(18,15,34,0)');
+        ctx.fillStyle = fade;
+        ctx.fillRect(Math.min(edge, edge + dir * 130), L.top, 130, L.bottom - L.top);
+      }
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  // The little astronaut in the bar: rendered frames from astro_bar.webp if
+  // there, else the code-drawn one. Waves on arrival, looks up while the keeper
+  // talks, cheers on a purchase; the backpack nozzles glow with Thrusters.
+  function drawBarAstronaut(ctx, L, state, dev) {
+    const bar = state.bar;
+    const stand = L.keeperX - 150;
+    const outside = L.left - 50;
     let ax = stand;
-    let walk = 0;
+    let walking = false;
     let facing = 1;
     if (bar.phase === 'enter') {
       const k = clamp(bar.t / bar.entry, 0, 1);
-      ax = lerp(-40, stand, 1 - Math.pow(1 - k, 2));
-      walk = k < 1 ? bar.t * 11 : 0;
+      ax = lerp(outside, stand, 1 - Math.pow(1 - k, 2));
+      walking = k < 1;
     } else if (bar.phase === 'leave') {
       const k = clamp(1 - bar.leaveT / 1.1, 0, 1);
-      ax = lerp(stand, -40, k * k);
-      walk = k > 0.15 ? bar.leaveT * 11 : 0;
-      facing = k > 0.15 ? -1 : 1;
+      ax = lerp(stand, outside, k * k);
+      walking = k > 0.25;
+      facing = walking ? -1 : 1;
     }
-    // Feet planted on the floor, with a soft shadow under them.
-    const feet = floorY + H * 0.07;
-    ctx.fillStyle = 'rgba(4,4,12,0.55)';
+    const feet = L.feet;
+    const t = state.time;
+    // Contact shadow.
+    ctx.fillStyle = 'rgba(4,4,12,0.6)';
     ctx.beginPath();
-    ctx.ellipse(ax, feet + size * 0.6, size * 9, size * 2.2, 0, 0, TAU);
+    ctx.ellipse(ax, feet + 2, 34, 7, 0, 0, TAU);
     ctx.fill();
-    drawAstronautUpright(ctx, ax, feet, size, walk, facing);
-    ctx.globalAlpha = 1;
+    if (Art.ready('astro_bar')) {
+      let key;
+      if (walking) key = `walk${1 + (Math.floor(t * 10) % 6)}`;
+      else if (bar.phase === 'leave') key = 'cheer';
+      else if (bar.phase === 'enter' || (bar.phase === 'shop' && state.time - bar.shopAt < 0.7)) key = 'wave';
+      else if (bar.talk > 0) key = 'look_up';
+      else key = Math.floor(t / 0.8) % 2 ? 'idle2' : 'idle1';
+      if (state.calm && !walking) key = 'idle1';
+      if (!Art.frame('astro_bar', key)) key = 'idle1';
+      if (Art.draw(ctx, 'astro_bar', key, ax, feet, BAR.px, dev, facing < 0)) {
+        // The nozzle glow is made to sit on the idle pose.
+        if (state.up.thrust && (key === 'idle1' || key === 'idle2') && Art.frame('astro_bar', 'nozzle_glow')) {
+          ctx.globalCompositeOperation = 'lighter';
+          ctx.globalAlpha = state.bar.fade * (state.calm ? 0.8 : 0.6 + 0.4 * Math.sin(t * 6));
+          Art.draw(ctx, 'astro_bar', 'nozzle_glow', ax, feet, BAR.px, dev, facing < 0);
+          ctx.globalAlpha = state.bar.fade;
+          ctx.globalCompositeOperation = 'source-over';
+        }
+        return;
+      }
+    }
+    drawAstronautUpright(ctx, ax, feet, 3.3, walking ? t * 11 : 0, facing);
+  }
+
+  // Grumbo Vex from keeper.webp: the body leaning on the counter, then the arm,
+  // eyes, lids, brows and mouth laid over it. Breathes, blinks (every 3 to 6 s),
+  // grumbles while talking, raises a brow and points when he recommends a card,
+  // nods and smirks on a purchase. False when the sheet is not there.
+  function drawKeeperArt(ctx, kx, counterY, state, dev) {
+    if (!Art.ready('keeper')) return false;
+    const body = Art.frame('keeper', 'body');
+    if (!body) {
+      // Only the whole keeper in one picture: draw that, breathing.
+      const full = Art.frame('keeper', 'full') || Art.frame('keeper');
+      if (!full) return false;
+      ctx.save();
+      ctx.translate(kx, counterY);
+      ctx.scale(1, 1 + (state.calm ? 0 : Math.sin(state.time * 1.4) * 0.012));
+      Art.draw(ctx, 'keeper', full.name, 0, 0, BAR.px, dev);
+      ctx.restore();
+      return true;
+    }
+    const bar = state.bar;
+    const meta = Art.meta('keeper') || {};
+    const spx = typeof meta.spx === 'number' ? meta.spx : 280;   // sheet pixels per metre
+    // keeper.json "anchors": where each layer's pivot sits, in pixels from the body
+    // pivot. Without them, the Blender script's lines in metres (x right, z up).
+    const anchors = meta.anchors || null;
+    const lines = meta.anchors ? null : meta;
+    const t = state.calm ? 0 : state.time;
+    const breathe = 1 + Math.sin(t * 1.4) * 0.012;
+    // A quick nod on a purchase.
+    const since = bar.phase === 'leave' ? 1.1 - bar.leaveT : 9;
+    const nod = since < 0.24 ? Math.sin((since / 0.24) * Math.PI) * 6 : 0;
+
+    // Where a layer's pivot goes, in body pixels from the body's pivot.
+    const place = (fr, group) => {
+      if (fr.ax !== undefined && fr.ay !== undefined) return [fr.ax - body.px, fr.ay - body.py];
+      if (fr.cx !== undefined && fr.cz !== undefined && body.cx !== undefined && body.cz !== undefined) {
+        const cxp = (fr.cx - body.cx) * spx + body.w / 2 - body.px;
+        const cyp = (body.cz - fr.cz) * spx + body.h / 2 - body.py;
+        return [cxp + fr.px - fr.w / 2, cyp + fr.py - fr.h / 2];
+      }
+      if (anchors) {
+        const a = anchors[group] || (group === 'lids' ? anchors.eyes : group === 'arm' ? anchors.arm_r : null);
+        return Array.isArray(a) ? [a[0], a[1]] : null;
+      }
+      const line = { eyes: 'eye_line', lids: 'eye_line', brows: 'brow_line', mouth: 'jaw_hinge', arm: 'shoulder_r' }[group];
+      const a = lines[line];
+      return Array.isArray(a) ? [a[0] * spx, -a[1] * spx] : null;
+    };
+    const layer = (key, group, lift) => {
+      const fr = Art.frame('keeper', key) || (group === 'arm' ? Art.frame('keeper', key.replace('arm_', 'arm_r_')) : null);
+      if (!fr) return;
+      key = fr.name;
+      const at = place(fr, group);
+      if (!at) return;
+      Art.draw(ctx, 'keeper', key, at[0] * BAR.px, at[1] * BAR.px * breathe + (lift ? nod : 0), BAR.px, dev);
+    };
+
+    ctx.save();
+    ctx.translate(kx, counterY);
+    // Body, breathing from the counter line up.
+    ctx.save();
+    ctx.scale(1, breathe);
+    Art.draw(ctx, 'keeper', 'body', 0, 0, BAR.px, dev);
+    ctx.restore();
+    // Face.
+    layer('eyes_open', 'eyes', true);
+    const cycle = Math.floor(t / 4.5);
+    const into = t - cycle * 4.5 - hash(cycle, 601) * 1.5;
+    const lid = state.calm ? '' : into > 0 && into < 0.04 ? 'half' : into >= 0.04 && into < 0.12 ? 'closed' : into >= 0.12 && into < 0.16 ? 'half' : '';
+    if (lid) layer(`lids_${lid}`, 'lids', true);
+    const brow = bar.recommend && bar.phase === 'shop' ? 'raised' : bar.talk > 0 ? 'scowl' : 'flat';
+    layer(`brows_${brow}`, 'brows', true);
+    let mouth = 'shut';
+    if (bar.phase === 'leave') mouth = 'smirk';
+    else if (bar.talk > 0 && !state.calm) mouth = Math.floor(t / 0.11) % 2 ? 'open' : 'grumble';
+    else if (bar.talk > 0) mouth = 'grumble';
+    layer(`mouth_${mouth}`, 'mouth', true);
+    // Right arm, in front: points at the recommended card while he talks about it,
+    // else wipes a glass.
+    const pointing = bar.recommend && bar.talk > 0 && bar.phase === 'shop';
+    layer(pointing ? 'arm_point' : `arm_wipe${1 + (Math.floor(t * 6) % 4)}`, 'arm', false);
+    ctx.restore();
+    return true;
   }
 
   // Dotted line showing where the seed would fly if released now.
@@ -1940,6 +1980,39 @@ const Render = (() => {
     }
   }
 
+  // The rendered astronaut in flight (astro_flight.webp), one pose frame at a
+  // time, turned to its heading. Lit from the front only; the fire's warm light
+  // from below is added here. False when the sheet is not there.
+  function drawFlightArt(ctx, state, heading, since, tuck, flail, fireGap) {
+    if (!Art.ready('astro_flight')) return false;
+    const ship = state.ship;
+    let key;
+    if (flail > 0.5) key = Math.floor(state.time * 8) % 2 ? 'flail2' : 'flail1';
+    else if (ship.world) key = ship.squash > 0.35 ? 'land' : 'crouch';
+    else if (since < 0.14) key = 'leap';
+    else if (tuck > 0.35 && state.steer) key = state.steer < 0 ? 'tuck_left' : 'tuck_right';
+    else key = 'stretch';
+    if (!Art.frame('astro_flight', key)) key = 'stretch';
+    if (!Art.frame('astro_flight', key)) return false;
+    const meta = Art.meta('astro_flight') || {};
+    const sq = ship.squash * ship.squash;
+    ctx.save();
+    ctx.translate(ship.x, ship.y);
+    ctx.rotate(heading + (typeof meta.rotate === 'number' ? meta.rotate : 0));
+    ctx.scale(1 - 0.3 * sq, 1 + 0.28 * sq);
+    Art.draw(ctx, 'astro_flight', key, 0, 0, FLIGHT_UNIT, devNow);
+    ctx.restore();
+    // Firelight from below, as a warm glow that does not turn with the sprite.
+    const heat = 0.25 + 0.5 * clamp(1 - fireGap / 400, 0, 1);
+    const alpha = ctx.globalAlpha;
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = alpha * heat;
+    ctx.drawImage(Art.glow('255,122,46'), ship.x - 22, ship.y - 6, 44, 36);
+    ctx.globalAlpha = alpha;
+    ctx.globalCompositeOperation = 'source-over';
+    return true;
+  }
+
   function drawShip(ctx, state) {
     const ship = state.ship;
     drawTrail(ctx, state);
@@ -1998,6 +2071,8 @@ const Render = (() => {
       }
     }
     const wobble = state.calm || ship.world ? 0 : Math.sin(state.time * 22) * 0.18 * (1 - stretch);
+
+    if (drawFlightArt(ctx, state, heading, since, tuck, flail, fireGap)) return;
 
     ctx.save();
     ctx.translate(ship.x, ship.y);
@@ -2456,7 +2531,15 @@ const Render = (() => {
       sky: skyAt(height),
       fireScreen: (state.burnY - state.camY) * scale,
       near: fireNear(view, state),
+      dev: dpr * scale,
     };
+    devNow = dpr * scale;
+
+    // Inside the bar, once it covers the screen, nothing behind it needs drawing.
+    if (state.bar.fade >= 1) {
+      drawBar(ctx, view, state);
+      return;
+    }
 
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     drawSky(ctx, view, state, look);
@@ -2505,13 +2588,14 @@ const Render = (() => {
     drawWisps(ctx, state, top, bottom);
     drawGuide(ctx, state);
     drawBeam(ctx, state);
+    // Sparks and petals go under the astronaut, so no effect ever hides or tints it.
+    drawParticles(ctx, state.particles);
     // In the beam the astronaut flickers, coming apart and back together.
     if (state.beam && !state.calm) ctx.globalAlpha = 0.35 + 0.65 * Math.abs(Math.sin(state.time * 22));
     drawShip(ctx, state);
     ctx.globalAlpha = 1;
     drawPowers(ctx, state);
     drawSteer(ctx, state);
-    drawParticles(ctx, state.particles);
     drawPops(ctx, state);
 
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -2523,5 +2607,5 @@ const Render = (() => {
     drawBar(ctx, view, state);
   }
 
-  return { draw };
+  return { draw, barFaceLeft };
 })();
