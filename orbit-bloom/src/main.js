@@ -1357,6 +1357,9 @@
         if (key) choose(key);
         return;
       }
+      // The focused sound button keeps Space and Enter for itself here too.
+      const button = document.activeElement;
+      if ((event.code === 'Space' || event.code === 'Enter') && button && button.tagName === 'BUTTON' && !button.dataset.key && buttonLive(button)) return;
       if (event.code === 'Space' || event.code === 'Enter') {
         event.preventDefault();   // no native button press: only fresh key presses count
         const focused = document.activeElement && document.activeElement.dataset && document.activeElement.dataset.key;
