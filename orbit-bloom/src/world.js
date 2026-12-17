@@ -6,7 +6,7 @@
 const TAU = Math.PI * 2;
 
 const BLOOMS = [
-  { name: 'moss', light: '#b4e89a', deep: '#3f8f5b', petal: '#ffe08a' },
+  { name: 'moss', light: '#7ee08a', deep: '#2f8f55', petal: '#ffe08a' },
   { name: 'coral', light: '#ffb9a8', deep: '#d4566b', petal: '#fff0d6' },
   { name: 'marigold', light: '#ffdd85', deep: '#dd8430', petal: '#fff7cf' },
   { name: 'lilac', light: '#d3c1ff', deep: '#7a5fd0', petal: '#ffd3ec' },
@@ -149,6 +149,14 @@ function createNextWorld(previous) {
     world.swayPhase = rand(0, TAU);
     world.baseX = clamp(world.baseX, margin + world.swayAmp, CFG.viewWidth - margin - world.swayAmp);
     world.x = world.baseX;
+  }
+
+  // Crumbling worlds, from world crumbleFrom: the first always, then now and
+  // then, never two in a row and never on a drifting world.
+  if (index >= CFG.crumbleFrom && !previous.crumble && !world.swayAmp && (index === CFG.crumbleFrom || Math.random() < CFG.crumbleChance)) {
+    world.crumble = true;
+    world.cracks = [];
+    for (let i = 0; i < 5; i++) world.cracks.push({ angle: (i / 5) * TAU + rand(-0.3, 0.3), bend: rand(-0.5, 0.5), reach: rand(0.55, 0.95) });
   }
 
   return world;

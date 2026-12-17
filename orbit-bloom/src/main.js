@@ -65,6 +65,8 @@
     worlds: [],
     motes: [],
     particles: [],
+    pops: [],            // floating words: "Perfect", "Crumbling"
+    combo: 0,            // perfect landings in a row
     rings: [],           // light rings that spread out on landing, launch and pickup
     calm,                // reduced motion: the renderer keeps the scenery still
     ship: null,
@@ -81,7 +83,7 @@
     steerTip: false,     // the one-time steering tip is on screen
     burnY: 0,            // the highest the fire has reached this run: what burnt stays burnt
     brake: false,        // the player is asking to stand still (needs the brake upgrade)
-    up: { steer: 0, thrust: 0, brake: 0, ring: 0 },   // upgrade levels for this run
+    up: { thrust: 0, brake: 0, ring: 0 },   // upgrade levels for this run
     offer: [],           // the upgrades offered at the station the seed is docked at
     // Inside the station: walk in, the keeper talks, pick a card, walk out.
     beam: null,          // the station's tractor beam pulling the astronaut in
@@ -121,11 +123,14 @@
       if (!data || typeof data !== 'object' || !whole(data.index, CFG.stationEvery, 100000) || data.index % CFG.stationEvery) return null;
       if (!whole(data.score, 0, data.index) || !data.up || typeof data.up !== 'object') return null;
       const up = {};
+      // 'steer' is the old steering jets, now part of the thrusters: saved levels add up.
       for (const key of ['steer', 'thrust', 'brake', 'ring']) {
         const level = data.up[key] === undefined ? 0 : data.up[key];
         if (!whole(level, 0, 50)) return null;
+        if (key === 'steer') continue;
         up[key] = level;
       }
+      up.thrust = Math.min(50, up.thrust + (data.up.steer || 0));
       return { index: data.index, score: data.score, up };
     } catch (err) {
       return null;
@@ -171,12 +176,15 @@
     state.motes = [];
     state.wisps = [];
     state.beam = null;
-    state.up = from ? { ...from.up } : { steer: 0, thrust: 0, brake: 0, ring: 0 };
+    state.up = from ? { ...from.up } : { thrust: 0, brake: 0, ring: 0 };
     state.bar.visits = from ? 1 : 0;
     state.bar.fade = 0;
     state.blastCd = 0;
     state.brake = false;
     state.particles = [];
+    state.pops = [];
+    state.combo = 0;
+    state.crumbleTold = false;
     state.rings = [];
     state.milestone = 0;
     state.anchor = home;
@@ -199,6 +207,10 @@
       speed: 0,
       fuel: 0,           // seconds of brake left this flight
       alive: true,
+      leftAt: -9,        // when it last leapt: the stretched pose right after
+      squash: 0,         // 1 right on landing, easing back to 0
+      tuck: 0,           // 0..1, knees pulled in while steering
+      jetT: 0,           // time to the next backpack puff
       trail: [],
     };
     state.camY = home.y - view.height * CFG.anchor;
@@ -269,7 +281,7 @@
     let nearest = Infinity;
     let targetX = 0;
     for (const world of state.worlds) {
-      if (world === ship.world || world.y + world.orbitR < ceiling || aboveGate(world)) continue;
+      if (world === ship.world || world.gone || world.y + world.orbitR < ceiling || aboveGate(world)) continue;
       // A drifting world will have moved by the time the seed gets there,
       // so judge the aim against where it will be, not where it is now.
       const reach = world.orbitR + slackOf(world);
@@ -334,6 +346,8 @@
     ship.fuel = state.up.brake ? CFG.brakeFuel + CFG.brakeFuelPerLevel * (state.up.brake - 1) : 0;
     ship.ignore = world;
     ship.world = null;
+    ship.leftAt = state.time;
+    ship.squash = 0;
     state.aim = null;
     state.hops += 1;
     if (!steerTold && state.hops >= 2 && !state.steerTip) showSteerTip();
@@ -402,7 +416,7 @@
     // The push is sideways on screen: what it does to the heading is the part of
     // it across the flight (none when already flying straight that way).
     if (state.steer && !(state.brake && ship.fuel > 0)) {
-      const accel = CFG.steerAccel * (1 + CFG.steerPerLevel * state.up.steer);
+      const accel = CFG.steerAccel * (1 + CFG.steerPerLevel * state.up.thrust);
       const bend = Math.min(CFG.bendMax, CFG.steerMaxAngle + CFG.bendPerLevel * state.up.thrust);
       let turn = ship.heading + (state.steer * accel * dt * -Math.sin(ship.heading)) / CFG.flightSpeed - ship.launchAngle;
       turn = Math.atan2(Math.sin(turn), Math.cos(turn));
@@ -422,6 +436,7 @@
     ship.vy = Math.sin(ship.heading) * ship.speed;
     ship.x += ship.vx * dt;
     ship.y += ship.vy * dt;
+    jetPuffs(dt);
 
     // The world just left stays ignored until the start of this step is already
     // out of its catch range. The seed flies straight and only gets farther from
@@ -441,7 +456,7 @@
     const stepY = ship.vy * dt;
     const stepLen2 = stepX * stepX + stepY * stepY || 1;
     for (const world of state.worlds) {
-      if (world === ship.ignore || aboveGate(world)) continue;
+      if (world === ship.ignore || world.gone || aboveGate(world)) continue;
       const along = clamp(((world.x - (ship.x - stepX)) * stepX + (world.y - (ship.y - stepY)) * stepY) / stepLen2, 0, 1);
       const px = ship.x - stepX + stepX * along;
       const py = ship.y - stepY + stepY * along;
@@ -497,6 +512,33 @@
     });
   }
 
+  // The backpack jet: soft puffs left behind along the flight, so a leap reads as pushed.
+  function jetPuffs(dt) {
+    const ship = state.ship;
+    ship.jetT -= dt;
+    if (ship.jetT > 0 || ship.speed < 1) return;
+    ship.jetT = calm ? 0.12 : 0.045;
+    const back = ship.heading + Math.PI;
+    // The pack sits behind the astronaut's back: a little behind and to the side.
+    const bx = ship.x + Math.cos(back) * 9 + Math.cos(ship.heading - Math.PI / 2) * 8;
+    const by = ship.y + Math.sin(back) * 9 + Math.sin(ship.heading - Math.PI / 2) * 8;
+    spray(bx, by, 1, {
+      colours: ['#fff1a8', '#ffb02e', '#f4f2ee'],
+      heading: back,
+      spread: 0.5,
+      speed: [30, 70],
+      life: [0.25, 0.45],
+      size: [2.2, 3.6],
+      kind: 'puff',
+    });
+  }
+
+  // A floating word over the play, in world space.
+  function pop(x, y, text, colour, big) {
+    state.pops.push({ x, y, text, colour, big, life: 1.1, max: 1.1 });
+    if (state.pops.length > 6) state.pops.shift();
+  }
+
   function brakePuffs(dt) {
     state.steerPuff -= dt;
     if (state.steerPuff > 0) return;
@@ -515,6 +557,12 @@
 
   function capture(world, dx, dy, dist) {
     const ship = state.ship;
+    // How close the flight line passes the world's centre: through the middle is perfect.
+    const speed = Math.hypot(ship.vx, ship.vy);
+    const miss = speed > 1 ? Math.abs(dx * ship.vy - dy * ship.vx) / speed : Infinity;
+    const perfect = !state.beam && !world.bloomed && miss < world.orbitR * CFG.perfectMiss;
+    // Landing: squash, a quick shock ring and a small jolt.
+    ship.squash = 1;
     // The side the seed comes in on decides which way round it circles.
     ship.dir = dx * ship.vy - dy * ship.vx >= 0 ? 1 : -1;
     ship.world = world;
@@ -527,6 +575,9 @@
     // A finger held from this flight must not steer the next one.
     steerTouches.clear();
     readSteer();
+
+    ring(ship.x, ship.y, 6, 44, 0.28, '#fff1a8', 3, 0.85);
+    startCrumble(world);
 
     if (world.bloomed) {
       ring(ship.x, ship.y, 4, 22, 0.3, world.palette.petal, 2, 0.5);
@@ -559,21 +610,55 @@
     ring(world.x, world.y, world.radius, world.orbitR * 1.75, 0.6, world.palette.light, 4, 0.6);
     ring(world.x, world.y, world.radius * 0.8, world.orbitR * 1.25, 0.45, '#fffbea', 2, 0.5);
     Sound.land(state.score);
-    if (!calm) state.shake = Math.max(state.shake, 0.35);
+    if (!calm) state.shake = Math.max(state.shake, 0.3);
+    // Sparks out of the touch point, away from the world.
+    spray(ship.x, ship.y, 10, {
+      colours: ['#fff1a8', '#ffb02e', '#ffffff'],
+      heading: ship.angle,
+      spread: 1.8,
+      speed: [120, 280],
+      life: [0.2, 0.45],
+      size: [1.4, 2.4],
+      kind: 'streak',
+    });
+    if (perfect) {
+      state.combo += 1;
+      pop(ship.x, ship.y - 30, TEXT.perfect(state.combo), '#fff1a8', state.combo > 1);
+      ring(world.x, world.y, world.orbitR, world.orbitR * 2.1, 0.5, '#fff1a8', 3, 0.9);
+      spray(world.x, world.y, 10 + Math.min(state.combo, 5) * 3, {
+        colours: ['#fff1a8', '#7ee08a', '#ffffff'],
+        speed: [90, 260],
+        life: [0.5, 1],
+        size: [2, 3.5],
+        kind: 'petal',
+      });
+      Sound.perfect(state.combo);
+    } else {
+      state.combo = 0;
+    }
     if (state.score % 25 === 0) celebrate(world);
     if (world.station) dock(world);
   }
 
   // ---------- the space station: one upgrade, while the fire waits ----------
 
-  function upgradeOffer(index) {
-    const all = ['steer', 'thrust'];
-    if (index >= CFG.ringFrom) all.push('ring');
-    if (index >= CFG.brakeFrom) all.push('brake');
-    // Something new first, then the rest at random; three at most.
-    const fresh = all.filter((k) => (k === 'ring' || k === 'brake') && !state.up[k]);
-    const rest = all.filter((k) => !fresh.includes(k)).sort(() => Math.random() - 0.5);
-    return fresh.concat(rest).slice(0, 3);
+  // Every upgrade, in the order they open up. Those not open yet are shown
+  // greyed out, so the player can see what is coming. from: station number, or 0 for later.
+  const UPGRADES = [
+    { key: 'thrust', from: 1 },
+    { key: 'ring', from: CFG.ringFrom / CFG.stationEvery },
+    { key: 'brake', from: CFG.brakeFrom / CFG.stationEvery },
+    { key: 'shield', from: 0 },
+    { key: 'magnet', from: 0 },
+  ];
+
+  function isOpen(entry, station) {
+    return entry.from > 0 && station >= entry.from;
+  }
+
+  // The energy ring is recommended once wisps are on the way, until it is owned.
+  function recommended(key, station) {
+    return key === 'ring' && !state.up.ring && station >= CFG.ringFrom / CFG.stationEvery;
   }
 
   function pick(lines) {
@@ -596,34 +681,58 @@
     bar.t = 0;
     bar.entry = bar.visits === 1 ? 1.9 : 0.8;   // quick on later visits
     bar.leaveT = 0;
-    state.offer = upgradeOffer(world.index);
-    ui.stationTitle.textContent = TEXT.stationNo(world.index / CFG.stationEvery);
+    const station = world.index / CFG.stationEvery;
+    bar.station = station;
+    state.offer = UPGRADES.filter((u) => isOpen(u, station)).map((u) => u.key);
+    ui.stationTitle.textContent = TEXT.stationNo(station);
     ui.stationKeys.textContent = TEXT.keyHint(state.offer.length);
     ui.choices.textContent = '';
-    state.offer.forEach((key, i) => {
+    for (const entry of UPGRADES) {
+      const key = entry.key;
+      const open = isOpen(entry, station);
       const [name, what] = TEXT.upgrades[key];
       const button = document.createElement('button');
       button.type = 'button';
-      button.className = 'choice';
-      button.dataset.key = key;
+      button.className = open ? 'choice' : 'choice locked';
       const head = document.createElement('span');
       head.className = 'choice-name';
       head.textContent = name;
       const level = document.createElement('span');
       level.className = 'choice-level';
-      level.textContent = TEXT.level(state.up[key] + 1);
-      const body = document.createElement('span');
-      body.className = 'choice-what';
-      body.textContent = what;
-      button.append(head, level, body);
-      // Pointer clicks only; keys are handled in the keydown handler, so a held
-      // or repeating Space or Enter can never press a card.
-      button.addEventListener('click', (event) => {
-        if (event.detail === 0) return;
-        if (cardsOpen() && pressAt >= state.bar.shopAt + CFG.cardLock) choose(key);
-      });
+      if (open) {
+        button.dataset.key = key;
+        level.textContent = TEXT.level(state.up[key] + 1);
+      } else {
+        // Locked: greyed, out of the tab order, and no touch, click or key reaches it.
+        button.disabled = true;
+        button.tabIndex = -1;
+        level.textContent = entry.from ? TEXT.fromStation(entry.from) : TEXT.comingLater;
+      }
+      button.append(head, level);
+      if (open && recommended(key, station)) {
+        button.classList.add('recommended');
+        const tag = document.createElement('span');
+        tag.className = 'choice-tag';
+        tag.textContent = TEXT.recommended;
+        button.append(tag);
+      }
+      if (open) {
+        const body = document.createElement('span');
+        body.className = 'choice-what';
+        body.textContent = what;
+        button.append(body);
+        // Pointer clicks only; keys are handled in the keydown handler, so a held
+        // or repeating Space or Enter can never press a card.
+        button.addEventListener('click', (event) => {
+          if (event.detail === 0) return;
+          if (cardsOpen() && pressAt >= state.bar.shopAt + CFG.cardLock) choose(key);
+        });
+      }
       ui.choices.append(button);
-    });
+    }
+    // Locked cards go two to a row; an odd one out takes the whole row.
+    const locked = ui.choices.querySelectorAll('.locked');
+    if (locked.length % 2) locked[locked.length - 1].classList.add('wide');
     ui.choices.scrollTop = 0;
     syncDom();
   }
@@ -637,12 +746,14 @@
     const bar = state.bar;
     bar.phase = 'shop';
     bar.shopAt = state.time;
-    say(pick(bar.visits === 1 ? TEXT.keeper.greet : TEXT.keeper.again));
+    // Once wisps are coming and the ring is not owned, he says so (gruffly).
+    if (recommended('ring', bar.station || 0)) say(pick(TEXT.warn));
+    else say(pick(bar.visits === 1 ? TEXT.keeper.greet : TEXT.keeper.again));
     syncDom();
   }
 
   function choose(key) {
-    if (!cardsOpen()) return;
+    if (!cardsOpen() || !state.offer.includes(key)) return;
     state.up[key] += 1;
     state.bar.phase = 'leave';
     state.bar.leaveT = 1.1;
@@ -849,7 +960,15 @@
     const ship = state.ship;
     let target = state.anchor.y - view.height * CFG.anchor;
     if (!ship.world && ship.alive) target += clamp((ship.y - state.anchor.y) * 0.3, -90, 50);
-    state.camY += (target - state.camY) * (1 - Math.exp(-dt * CFG.cameraEase));
+    let ease = CFG.cameraEase;
+    // In the tractor beam the camera follows the astronaut up to the station,
+    // so it never leaves the screen on the way.
+    if (state.beam) {
+      target = Math.min(target, ship.y - view.height * 0.35);
+      ease *= 2.5;
+    }
+    state.camY += (target - state.camY) * (1 - Math.exp(-dt * ease));
+    if (state.beam) state.camY = clamp(state.camY, ship.y - view.height + 90, ship.y - 90);
   }
 
   function spray(x, y, count, options) {
@@ -912,8 +1031,51 @@
     }
   }
 
+  // A crumbling world starts to break when the astronaut first lands on it, and
+  // holds for a set number of trips round it: the first one in a run, longer.
+  function startCrumble(world) {
+    if (!world.crumble || world.crumbleT !== undefined) return;
+    const first = !state.crumbleTold;
+    world.crumbleT = (TAU / orbitSpeed()) * CFG.crumbleOrbits * (first ? 1.6 : 1) + 0.5;
+    world.crumbleMax = world.crumbleT;
+    Sound.crack();
+    if (first) {
+      state.crumbleTold = true;
+      pop(world.x, world.y - world.orbitR - 26, TEXT.crumble, '#ffb02e', true);
+    }
+  }
+
+  function updateCrumbles(dt) {
+    for (const world of state.worlds) {
+      if (world.crumbleT === undefined || world.gone) continue;
+      world.crumbleT -= dt;
+      if (world.crumbleT > 0) continue;
+      world.gone = true;
+      ring(world.x, world.y, world.radius, world.orbitR * 1.6, 0.5, '#c9b8a8', 4, 0.6);
+      spray(world.x, world.y, 22, {
+        colours: ['#8a7a70', '#5e5048', '#c9b8a8', world.palette.deep],
+        speed: [40, 200],
+        life: [0.6, 1.2],
+        size: [2.5, 5],
+        kind: 'shard',
+      });
+      Sound.crumble();
+      if (!calm) state.shake = Math.max(state.shake, 0.4);
+      // Still on it: thrown off along the way it was going.
+      if (state.ship.world === world && state.mode === 'playing') release();
+    }
+  }
+
   function updateTrail() {
     const ship = state.ship;
+    ship.squash = Math.max(0, ship.squash - state.dt * 4);
+    ship.tuck += ((!ship.world && state.steer ? 1 : 0) - ship.tuck) * Math.min(1, state.dt * 12);
+    for (let i = state.pops.length - 1; i >= 0; i--) {
+      const p = state.pops[i];
+      p.life -= state.dt;
+      p.y -= 26 * state.dt;
+      if (p.life <= 0) state.pops.splice(i, 1);
+    }
     if (ship.alive) {
       ship.trail.push({ x: ship.x, y: ship.y });
       if (ship.trail.length > 24) ship.trail.shift();
@@ -926,6 +1088,7 @@
 
   function update(dt) {
     state.time += dt;
+    state.dt = dt;
     readSteer();
     const ship = state.ship;
 
@@ -952,6 +1115,7 @@
     const tune = state.paused ? null : state.mode === 'station' ? 'station' : state.mode === 'playing' || state.mode === 'intro' ? 'flight' : null;
     Sound.music(tune, heat);
     if (state.mode !== 'dead') updateWisps(dt);
+    if (state.mode === 'playing') updateCrumbles(dt);
     if (state.mode === 'playing') {
       advanceFire(dt);
       state.aim = state.mode === 'playing' && ship.world ? aim() : null;

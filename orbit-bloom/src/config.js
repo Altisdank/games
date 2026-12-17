@@ -60,12 +60,16 @@ const CFG = {
   ringFrom: 20,          // the energy ring is offered from this station on, before the wisps come
   brakeFrom: 30,         // the brake is offered from this station on
   // Upgrades: small at level 1, growing with each pick.
-  steerPerLevel: 0.22,   // extra steering strength per level (x steerAccel)
-  bendPerLevel: 0.16,    // thrusters: extra radians the flight may bend per level
+  steerPerLevel: 0.35,   // thrusters: extra steering strength per level (x steerAccel)
+  bendPerLevel: 0.2,     // thrusters: extra radians the flight may bend per level
   bendMax: 1.5,
   brakeFuel: 0.5,        // seconds of standing still per flight at level 1
   brakeFuelPerLevel: 0.35,
   // Fire wisps: drifting embers between worlds from this world on; touching one burns you.
+  crumbleFrom: 12,       // the first crumbling world; never two in a row, never a station
+  crumbleChance: 0.3,
+  crumbleOrbits: 1.5,    // a crumbling world holds for this many trips round it (the first, longer)
+  perfectMiss: 0.42,     // a flight passing this close to the centre (x ring radius) is a perfect landing
   wispFrom: 20,          // wisps fade in smoothly from here
   wispChanceMax: 0.45,
   wispRadius: 8,

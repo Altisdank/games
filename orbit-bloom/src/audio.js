@@ -142,6 +142,25 @@ const Sound = (() => {
     tone(1760, { type: 'triangle', dur: 0.3, gain: 0.1, delay: 0.07 });
   }
 
+  // A bright chime for a landing through the middle of the ring; climbs with the combo.
+  function perfect(combo) {
+    const up = Math.pow(2, Math.min(combo - 1, 7) / 12);
+    tone(1568 * up, { type: 'triangle', dur: 0.16, gain: 0.1, delay: 0.05 });
+    tone(2093 * up, { type: 'sine', dur: 0.3, gain: 0.08, delay: 0.11 });
+  }
+
+  // A world breaking apart: a low crunch and falling grit.
+  function crumble() {
+    tone(110, { type: 'sawtooth', dur: 0.35, gain: 0.12, slideTo: 60 });
+    hiss({ dur: 0.4, gain: 0.12, from: 1400, to: 300 });
+  }
+
+  // The first cracks when the astronaut lands on a crumbling world.
+  function crack() {
+    hiss({ dur: 0.12, gain: 0.1, from: 2400, to: 900 });
+    tone(180, { type: 'square', dur: 0.08, gain: 0.05 });
+  }
+
   function lose() {
     tone(220, { type: 'sawtooth', dur: 0.7, gain: 0.14, slideTo: 55 });
     hiss({ dur: 0.5, gain: 0.14, from: 1800, to: 200 });
@@ -374,5 +393,5 @@ const Sound = (() => {
     }
   }
 
-  return { unlock, launch, land, settle, mote, lose, toggle, isMuted, sleep, music, grunt, beam };
+  return { unlock, launch, land, settle, mote, perfect, crumble, crack, lose, toggle, isMuted, sleep, music, grunt, beam };
 })();

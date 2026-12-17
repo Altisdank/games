@@ -37,18 +37,18 @@ const Render = (() => {
 
   // Sky by height climbed (world units). Each stop is a band of scenery.
   const SKIES = [
-    // Dusk over the dying earth.
-    { at: 0, top: [16, 12, 26], mid: [34, 26, 46], low: [54, 40, 54], haze: [130, 110, 140], warm: 0 },
+    // Dusk over the dying earth. The deep space colour is #141024.
+    { at: 0, top: [20, 16, 36], mid: [42, 32, 62], low: [70, 48, 70], haze: [150, 120, 170], warm: 0 },
     // Falling ash.
-    { at: 2000, top: [12, 12, 18], mid: [26, 26, 34], low: [42, 40, 48], haze: [115, 115, 125], warm: 0 },
+    { at: 2000, top: [18, 16, 30], mid: [34, 32, 50], low: [54, 50, 64], haze: [130, 130, 150], warm: 0 },
     // Withered petals.
-    { at: 4600, top: [18, 12, 20], mid: [36, 26, 34], low: [54, 40, 44], haze: [130, 105, 105], warm: 0 },
+    { at: 4600, top: [24, 16, 32], mid: [46, 30, 46], low: [68, 46, 56], haze: [160, 115, 130], warm: 0 },
     // Cold stone.
-    { at: 7600, top: [8, 12, 20], mid: [18, 26, 38], low: [30, 40, 54], haze: [100, 120, 140], warm: 0 },
+    { at: 7600, top: [14, 18, 34], mid: [24, 36, 54], low: [38, 54, 72], haze: [110, 140, 170], warm: 0 },
     // Under a dying sun.
-    { at: 11000, top: [16, 8, 12], mid: [38, 18, 22], low: [58, 30, 30], haze: [150, 70, 60], warm: 0 },
+    { at: 11000, top: [24, 12, 22], mid: [50, 24, 32], low: [74, 38, 40], haze: [170, 80, 70], warm: 0 },
     // The void.
-    { at: 15000, top: [4, 4, 8], mid: [10, 10, 16], low: [20, 20, 28], haze: [80, 80, 100], warm: 0 },
+    { at: 15000, top: [12, 10, 22], mid: [20, 18, 32], low: [30, 28, 44], haze: [100, 100, 130], warm: 0 },
   ];
   const BAND_EDGES = [2000, 4600, 7600, 11000, 15000];
   // Where the playfield column is on screen; scenery fades near its middle.
@@ -236,7 +236,7 @@ const Render = (() => {
       const y = mod(star.y * stretch + climbed * scale * star.par, tile);
       if (y > ch + 4) continue;
       const twinkle = state.calm ? 0.7 : 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(state.time * star.rate + star.phase));
-      ctx.globalAlpha = twinkle * starLight * 0.6;
+      ctx.globalAlpha = twinkle * starLight * 0.75;
       ctx.fillStyle = star.warm ? '#bdb6c2' : '#d2cfdb';
       ctx.beginPath();
       ctx.arc(star.x * cw, y, star.r, 0, TAU);
@@ -319,7 +319,7 @@ const Render = (() => {
 
   // A little bunch of flame tongues standing on a point (any space; sizes given).
   // layer 0 draws red under orange under yellow; it is one path per colour.
-  const FLAME = ['rgba(214,58,28,0.9)', 'rgba(255,138,48,0.92)', 'rgba(255,222,120,0.95)'];
+  const FLAME = ['rgba(255,90,31,0.92)', 'rgba(255,176,46,0.94)', 'rgba(255,241,168,0.96)'];
   function drawTongues(ctx, x, base, count, spread, tall, t, seed) {
     for (let layer = 0; layer < 3; layer++) {
       const shrink = 1 - layer * 0.3;
@@ -976,6 +976,53 @@ const Render = (() => {
     }
   }
 
+  // A crumbling world: cracks show from afar; once landed on, it shakes harder
+  // and harder, glows through the cracks, and a ring counts down the time left.
+  function drawCrumbling(ctx, world, state, hint, look) {
+    const left = world.crumbleT === undefined ? 1 : clamp(world.crumbleT / world.crumbleMax, 0, 1);
+    const going = world.crumbleT !== undefined;
+    const shakeAmp = going && !state.calm ? (1 - left) * 3.2 : 0;
+    const bx = world.x;
+    const by = world.y;
+    world.x += shakeAmp ? Math.sin(state.time * 61) * shakeAmp : 0;
+    world.y += shakeAmp ? Math.cos(state.time * 47) * shakeAmp * 0.6 : 0;
+    drawWorld(ctx, world, state, hint, look);
+    const { x, y, radius: r } = world;
+    ctx.lineCap = 'round';
+    for (let pass = 0; pass < 2; pass++) {
+      ctx.strokeStyle = pass ? (going ? `rgba(255,176,46,${0.5 + 0.5 * (1 - left)})` : 'rgba(255,241,168,0.35)') : 'rgba(18,10,24,0.85)';
+      ctx.lineWidth = pass ? 1.3 : 3;
+      ctx.beginPath();
+      for (const c of world.cracks) {
+        const ax = x + Math.cos(c.angle) * r * 0.15;
+        const ay = y + Math.sin(c.angle) * r * 0.15;
+        const reach = r * c.reach * (going ? 0.75 + 0.25 * (1 - left) : 0.75);
+        const mx = x + Math.cos(c.angle + c.bend * 0.6) * reach * 0.55;
+        const my = y + Math.sin(c.angle + c.bend * 0.6) * reach * 0.55;
+        ctx.moveTo(ax, ay);
+        ctx.lineTo(mx, my);
+        ctx.lineTo(x + Math.cos(c.angle - c.bend * 0.3) * reach, y + Math.sin(c.angle - c.bend * 0.3) * reach);
+      }
+      ctx.stroke();
+    }
+    if (going) {
+      // Time left: an amber arc on the orbit ring, shrinking, red at the end.
+      ctx.strokeStyle = 'rgba(18,10,24,0.6)';
+      ctx.lineWidth = 6.5;
+      ctx.beginPath();
+      ctx.arc(x, y, world.orbitR + 6, 0, TAU);
+      ctx.stroke();
+      const beat = left < 0.35 && !state.calm ? 0.6 + 0.4 * Math.sin(state.time * 20) : 1;
+      ctx.strokeStyle = left > 0.35 ? '#ffb02e' : `rgba(255,90,31,${beat})`;
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(x, y, world.orbitR + 6, -Math.PI / 2, -Math.PI / 2 + TAU * left);
+      ctx.stroke();
+    }
+    world.x = bx;
+    world.y = by;
+  }
+
   // The dark gathering below as the earth goes out: stronger the higher you climb.
   function drawDeathBelow(ctx, view, look) {
     const dark = 1 - earthLife(look.height);
@@ -1401,7 +1448,7 @@ const Render = (() => {
     ctx.lineCap = 'round';
     // Legs and arms: an outline pass then the suit.
     for (let pass = 0; pass < 2; pass++) {
-      ctx.strokeStyle = pass ? '#eef0f4' : ink;
+      ctx.strokeStyle = pass ? '#f4f2ee' : ink;
       ctx.lineWidth = pass ? 3.6 : 5.6;
       ctx.beginPath();
       ctx.moveTo(-2, -8);
@@ -1420,12 +1467,12 @@ const Render = (() => {
     ctx.lineWidth = 1.2;
     ctx.fillRect(-7.5, -18, 3.5, 9);
     ctx.strokeRect(-7.5, -18, 3.5, 9);
-    ctx.fillStyle = '#eef0f4';
+    ctx.fillStyle = '#f4f2ee';
     ctx.beginPath();
     ctx.ellipse(0, -12.5, 5.2, 6, 0, 0, TAU);
     ctx.fill();
     ctx.stroke();
-    ctx.strokeStyle = '#ff9a4a';
+    ctx.strokeStyle = '#ff9a3d';
     ctx.lineWidth = 1.5;
     ctx.beginPath();
     ctx.moveTo(-3.6, -13);
@@ -1560,8 +1607,27 @@ const Render = (() => {
     ctx.restore();
     ctx.restore();
 
-    // Two fat arms resting on the counter; a third hand holds his mug.
+    // Two fat arms grow out of his sides and rest on the counter; a third,
+    // lower down, holds his mug. Each arm: dark outline, then skin, then the hand.
     const sip = !state.calm && bar.talk <= 0 ? Math.max(0, Math.sin(t * 0.7)) : 0;
+    const mx = kx + R * 1.15;
+    const my = counterTop - R * 0.12 - sip * R * 0.35;
+    const arms = [
+      [kx - R * 0.98, by - R * 0.05, kx - R * 1.25, counterTop - R * 0.3, kx - R * 0.75, counterTop - R * 0.06],
+      [kx + R * 0.98, by - R * 0.05, kx + R * 1.2, counterTop - R * 0.35, kx + R * 0.75, counterTop - R * 0.06],
+      [kx + R * 1.02, by + R * 0.3, kx + R * 1.3, my + R * 0.2, mx - R * 0.15, my - R * 0.08],
+    ];
+    ctx.lineCap = 'round';
+    for (let pass = 0; pass < 2; pass++) {
+      ctx.strokeStyle = pass ? '#5f948a' : ink;
+      ctx.lineWidth = R * (pass ? 0.2 : 0.2 + 4 / R);
+      ctx.beginPath();
+      for (const [x0, y0, cx, cy, x1, y1] of arms) {
+        ctx.moveTo(x0, y0);
+        ctx.quadraticCurveTo(cx, cy, x1, y1);
+      }
+      ctx.stroke();
+    }
     ctx.fillStyle = '#5f948a';
     ctx.strokeStyle = ink;
     ctx.lineWidth = 2;
@@ -1571,8 +1637,6 @@ const Render = (() => {
       ctx.fill();
       ctx.stroke();
     }
-    const mx = kx + R * 1.15;
-    const my = counterTop - R * 0.12 - sip * R * 0.35;
     ctx.fillStyle = '#c9c2b0';
     ctx.fillRect(mx - R * 0.13, my - R * 0.3, R * 0.26, R * 0.32);
     ctx.strokeRect(mx - R * 0.13, my - R * 0.3, R * 0.26, R * 0.32);
@@ -1749,7 +1813,8 @@ const Render = (() => {
     ctx.stroke();
 
     // The little astronaut: walks in to the counter, waits, walks out.
-    const size = (H * 0.1) / 28;
+    // Standing out on the floor, a step in front of the counter: a little bigger, as it is nearer.
+    const size = (H * 0.11) / 28;
     const stand = 175;
     let ax = stand;
     let walk = 0;
@@ -1764,7 +1829,13 @@ const Render = (() => {
       walk = k > 0.15 ? bar.leaveT * 11 : 0;
       facing = k > 0.15 ? -1 : 1;
     }
-    drawAstronautUpright(ctx, ax, floorY + H * 0.055, size, walk, facing);
+    // Feet planted on the floor, with a soft shadow under them.
+    const feet = floorY + H * 0.07;
+    ctx.fillStyle = 'rgba(4,4,12,0.55)';
+    ctx.beginPath();
+    ctx.ellipse(ax, feet + size * 0.6, size * 9, size * 2.2, 0, 0, TAU);
+    ctx.fill();
+    drawAstronautUpright(ctx, ax, feet, size, walk, facing);
     ctx.globalAlpha = 1;
   }
 
@@ -1808,88 +1879,193 @@ const Render = (() => {
     ctx.globalAlpha = 1;
   }
 
-  function drawShip(ctx, state) {
-    const ship = state.ship;
-    const trail = ship.trail;
-    const tint = state.anchor && state.anchor.palette ? rgbOf(state.anchor.palette.petal) : '255,244,214';
+  // The leap trail: a glowing ribbon that tapers to nothing behind the astronaut.
+  // A wide warm glow added on top of the scene, then a thin bright core.
+  function drawTrail(ctx, state) {
+    const trail = state.ship.trail;
+    if (trail.length < 2) return;
+    const tint = state.anchor && state.anchor.palette ? rgbOf(state.anchor.palette.petal) : '255,241,168';
     ctx.lineCap = 'round';
+    ctx.globalCompositeOperation = 'lighter';
     for (let i = 1; i < trail.length; i++) {
       const k = i / trail.length;
-      ctx.strokeStyle = `rgba(${k > 0.6 ? '255,244,214' : tint},${k * k * 0.6})`;
-      ctx.lineWidth = 1 + k * 7;
+      ctx.strokeStyle = `rgba(255,176,46,${k * k * 0.22})`;
+      ctx.lineWidth = 2 + k * 14;
       ctx.beginPath();
       ctx.moveTo(trail[i - 1].x, trail[i - 1].y);
       ctx.lineTo(trail[i].x, trail[i].y);
       ctx.stroke();
     }
+    ctx.globalCompositeOperation = 'source-over';
+    for (let i = 1; i < trail.length; i++) {
+      const k = i / trail.length;
+      ctx.strokeStyle = `rgba(${k > 0.55 ? '255,241,168' : tint},${k * k * 0.85})`;
+      ctx.lineWidth = 0.6 + k * 5;
+      ctx.beginPath();
+      ctx.moveTo(trail[i - 1].x, trail[i - 1].y);
+      ctx.lineTo(trail[i].x, trail[i].y);
+      ctx.stroke();
+    }
+  }
+
+  // Limb points for each pose, in the astronaut's own frame: x along the way it
+  // faces (the helmet), y towards its belly; -y is the back with the backpack.
+  // [back leg knee, foot, front leg knee, foot, back hand, front hand]
+  const POSE = {
+    fly: [[-9, -1.6], [-13.5, -2.4], [-9, 2.2], [-13, 3.4], [3, -7], [3.5, 6.5]],
+    crouch: [[-3.5, 5], [-9, 3.2], [-2.5, 6.6], [-8, 5.6], [2, -6], [0.5, 7.2]],
+    stretch: [[-10.5, -0.8], [-16.5, -1.2], [-10.5, 1.2], [-16.5, 1.8], [11, -2.6], [11.5, 2.2]],
+    tuck: [[0.5, 4.4], [-5, 2.6], [1.5, 6], [-4, 5.2], [2.5, 7.4], [4, 5.6]],
+  };
+  const LIMBS = POSE.fly.map(() => [0, 0]);
+  const SUIT = '#f4f2ee';
+  const SUIT_ORANGE = '#ff9a3d';
+  const INK = 'rgba(18,10,30,0.95)';
+
+  function blendPose(weights) {
+    for (let i = 0; i < LIMBS.length; i++) {
+      let x = 0;
+      let y = 0;
+      let total = 0;
+      for (const [name, w] of weights) {
+        if (w <= 0) continue;
+        x += POSE[name][i][0] * w;
+        y += POSE[name][i][1] * w;
+        total += w;
+      }
+      LIMBS[i][0] = x / total;
+      LIMBS[i][1] = y / total;
+    }
+  }
+
+  function drawShip(ctx, state) {
+    const ship = state.ship;
+    drawTrail(ctx, state);
     if (!ship.alive) return;
 
-    const glow = ctx.createRadialGradient(ship.x, ship.y, 2, ship.x, ship.y, 26);
-    glow.addColorStop(0, 'rgba(255,236,170,0.6)');
-    glow.addColorStop(1, 'rgba(255,236,170,0)');
+    const glow = ctx.createRadialGradient(ship.x, ship.y, 2, ship.x, ship.y, 34);
+    glow.addColorStop(0, 'rgba(255,241,168,0.55)');
+    glow.addColorStop(1, 'rgba(255,241,168,0)');
     ctx.fillStyle = glow;
     ctx.beginPath();
-    ctx.arc(ship.x, ship.y, 26, 0, TAU);
+    ctx.arc(ship.x, ship.y, 34, 0, TAU);
     ctx.fill();
 
-    // The seed points where it is going: along its flight, or along its orbit.
+    // Steering jets: a flame out of the side away from the turn, bigger with each
+    // thruster level, so even level 1 can be seen working.
+    if (state.steer && !ship.world && state.mode === 'playing') {
+      const level = state.up.thrust;
+      const len = (10 + level * 7) * (state.calm ? 1 : 0.85 + 0.15 * Math.sin(state.time * 50));
+      const side = -state.steer;
+      const fx = ship.x + side * 13;
+      ctx.fillStyle = level ? 'rgba(255,176,46,0.9)' : 'rgba(255,241,168,0.6)';
+      ctx.beginPath();
+      ctx.moveTo(fx, ship.y - 3 - level * 0.6);
+      ctx.lineTo(fx + side * len, ship.y);
+      ctx.lineTo(fx, ship.y + 3 + level * 0.6);
+      ctx.fill();
+      if (level) {
+        ctx.fillStyle = '#fff1a8';
+        ctx.beginPath();
+        ctx.moveTo(fx, ship.y - 1.5);
+        ctx.lineTo(fx + side * len * 0.55, ship.y);
+        ctx.lineTo(fx, ship.y + 1.5);
+        ctx.fill();
+      }
+    }
+
+    // The astronaut faces where it is going: along its flight, or along its orbit.
     let heading;
     if (ship.world) heading = ship.angle + (Math.PI / 2) * ship.dir;
     else heading = ship.heading || Math.atan2(ship.vy, ship.vx);
-    const wobble = state.calm || ship.world ? 0 : Math.sin(state.time * 22) * 0.18;
+
+    // Pose: crouched ready on a world, stretched out right after a leap, tucked
+    // while steering, squashed on landing, flailing when the fire is close.
+    const since = state.time - ship.leftAt;
+    const stretch = ship.world ? 0 : clamp(1 - since / 0.4, 0, 1);
+    const crouch = ship.world ? 1 : 0;
+    const tuck = ship.world ? 0 : ship.tuck * (1 - stretch);
+    blendPose([['fly', Math.max(0.001, 1 - crouch - stretch - tuck)], ['crouch', crouch], ['stretch', stretch], ['tuck', tuck]]);
+    const fireGap = state.fireY - ship.y;
+    const flail = state.mode === 'playing' && !state.calm ? clamp((170 - fireGap) / 90, 0, 1) : 0;
+    if (flail > 0) {
+      for (const [i, sign, ph] of [[4, -1, 0], [5, 1, 2.1]]) {
+        const a = 1.1 + Math.sin(state.time * 19 + ph) * 0.9;
+        LIMBS[i][0] = lerp(LIMBS[i][0], 1 + Math.cos(a) * 7, flail);
+        LIMBS[i][1] = lerp(LIMBS[i][1], sign * (2.5 + Math.sin(a) * 6), flail);
+      }
+    }
+    const wobble = state.calm || ship.world ? 0 : Math.sin(state.time * 22) * 0.18 * (1 - stretch);
 
     ctx.save();
     ctx.translate(ship.x, ship.y);
     ctx.rotate(heading);
-    // A little astronaut in a white suit, head first along the way it goes:
-    // backpack, two legs kicking behind, round helmet with a gold visor.
-    const kick = wobble * 6;
-    ctx.scale(1.25, 1.25);   // a touch bigger than the seed was, so it reads on a phone
+    // Drawn half again as big as before (the catch size is unchanged).
+    const sq = ship.squash * ship.squash;
+    ctx.scale(1.875 * (1 - 0.3 * sq + 0.12 * stretch), 1.875 * (1 + 0.28 * sq - 0.06 * stretch));
     ctx.lineCap = 'round';
-    // Dark outline pass, then the suit, so it reads on any sky.
-    for (let pass = 0; pass < 2; pass++) {
-      ctx.strokeStyle = pass ? '#eef0f4' : 'rgba(24,16,40,0.85)';
-      ctx.lineWidth = pass ? 3.2 : 5.4;
+    ctx.lineJoin = 'round';
+    const kick = wobble * 6;
+    const L = LIMBS;
+    const limbs = () => {
       ctx.beginPath();
-      ctx.moveTo(-5, -2.2);
-      ctx.lineTo(-11.5, -3 + kick * 0.3);
-      ctx.moveTo(-5, 2.2);
-      ctx.lineTo(-11, 3.2 - kick * 0.3);
-      ctx.moveTo(0.5, -3.8);
-      ctx.lineTo(2.5, -7);
-      ctx.moveTo(0.5, 3.8);
-      ctx.lineTo(3, 6.6);
-      ctx.stroke();
-    }
-    // Backpack.
-    ctx.fillStyle = '#b9c2d0';
-    ctx.strokeStyle = 'rgba(24,16,40,0.85)';
-    ctx.lineWidth = 1.2;
-    ctx.beginPath();
-    ctx.rect(-6.5, -7.4, 8, 3.6);
-    ctx.fill();
+      ctx.moveTo(-5, -2);
+      ctx.lineTo(L[0][0], L[0][1]);
+      ctx.lineTo(L[1][0], L[1][1] + kick * 0.3);
+      ctx.moveTo(-5, 2);
+      ctx.lineTo(L[2][0], L[2][1]);
+      ctx.lineTo(L[3][0], L[3][1] - kick * 0.3);
+      ctx.moveTo(0.5, -3);
+      ctx.lineTo(L[4][0], L[4][1]);
+      ctx.moveTo(0.5, 3);
+      ctx.lineTo(L[5][0], L[5][1]);
+    };
+    // Thick dark outline round everything first, then the suit on top.
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 5.6;
+    limbs();
     ctx.stroke();
-    // Body.
-    ctx.fillStyle = '#eef0f4';
+    ctx.fillStyle = INK;
+    ctx.beginPath();
+    ctx.roundRect ? ctx.roundRect(-8, -8.4, 9.5, 5.2, 1.4) : ctx.rect(-8, -8.4, 9.5, 5.2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.ellipse(-2, 0, 7.1, 5.7, 0, 0, TAU);
+    ctx.arc(5, 0, 6.3, 0, TAU);
+    ctx.fill();
+
+    ctx.strokeStyle = SUIT;
+    ctx.lineWidth = 3.2;
+    limbs();
+    ctx.stroke();
+    // Boots and gloves in orange.
+    ctx.fillStyle = SUIT_ORANGE;
+    for (const i of [1, 3, 4, 5]) {
+      ctx.beginPath();
+      ctx.arc(L[i][0], L[i][1] + (i === 1 ? kick * 0.3 : i === 3 ? -kick * 0.3 : 0), 1.7, 0, TAU);
+      ctx.fill();
+    }
+    // Backpack with its jet nozzle.
+    ctx.fillStyle = '#c3cad6';
+    ctx.fillRect(-7, -7.6, 7.5, 3.6);
+    ctx.fillStyle = '#6f7888';
+    ctx.fillRect(-8.6, -6.9, 1.8, 2.2);
+    // Body with an orange stripe.
+    ctx.fillStyle = SUIT;
     ctx.beginPath();
     ctx.ellipse(-2, 0, 6, 4.6, 0, 0, TAU);
     ctx.fill();
-    ctx.stroke();
-    // An orange stripe across the chest.
-    ctx.strokeStyle = '#ff9a4a';
-    ctx.lineWidth = 1.6;
+    ctx.strokeStyle = SUIT_ORANGE;
+    ctx.lineWidth = 1.8;
     ctx.beginPath();
-    ctx.moveTo(-1, -3.6);
-    ctx.lineTo(-1, 3.6);
+    ctx.moveTo(-1, -3.8);
+    ctx.lineTo(-1, 3.8);
     ctx.stroke();
     // Helmet and visor.
-    ctx.fillStyle = '#f7f8fb';
-    ctx.strokeStyle = 'rgba(24,16,40,0.85)';
-    ctx.lineWidth = 1.3;
+    ctx.fillStyle = '#fbfaf7';
     ctx.beginPath();
     ctx.arc(5, 0, 5.2, 0, TAU);
     ctx.fill();
-    ctx.stroke();
     const visor = ctx.createLinearGradient(5, -3.4, 8.5, 3.4);
     visor.addColorStop(0, '#ffd27a');
     visor.addColorStop(1, '#2f6f8f');
@@ -1897,11 +2073,42 @@ const Render = (() => {
     ctx.beginPath();
     ctx.ellipse(6.6, 0.3, 2.9, 3.5, 0, 0, TAU);
     ctx.fill();
-    ctx.fillStyle = 'rgba(255,255,255,0.85)';
+    ctx.fillStyle = 'rgba(255,255,255,0.9)';
     ctx.beginPath();
     ctx.arc(7.4, -1.5, 0.9, 0, TAU);
     ctx.fill();
+    // Warm rim light on the side facing the fire below.
+    const rim = Math.atan2(Math.cos(heading), Math.sin(heading));
+    const heat = 0.55 + 0.45 * clamp(1 - fireGap / 400, 0, 1);
+    ctx.strokeStyle = `rgba(255,154,61,${heat})`;
+    ctx.lineWidth = 1.3;
+    ctx.beginPath();
+    ctx.arc(5, 0, 4.6, rim - 0.9, rim + 0.9);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.ellipse(-2, 0, 5.4, 4, 0, rim - 0.8, rim + 0.8);
+    ctx.stroke();
     ctx.restore();
+  }
+
+  // Floating words: "Perfect" and its combo, the crumbling warning.
+  function drawPops(ctx, state) {
+    if (!state.pops.length) return;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.lineJoin = 'round';
+    for (const p of state.pops) {
+      const k = p.life / p.max;
+      const grow = easeOutBack(clamp((1 - k) / 0.25, 0, 1));
+      ctx.globalAlpha = clamp(k / 0.3, 0, 1);
+      ctx.font = `700 ${Math.round((p.big ? 24 : 20) * (0.6 + 0.4 * grow))}px system-ui, sans-serif`;
+      ctx.strokeStyle = 'rgba(18,10,30,0.9)';
+      ctx.lineWidth = 5;
+      ctx.strokeText(p.text, p.x, p.y);
+      ctx.fillStyle = p.colour;
+      ctx.fillText(p.text, p.x, p.y);
+    }
+    ctx.globalAlpha = 1;
   }
 
   function drawRings(ctx, rings) {
@@ -1931,6 +2138,12 @@ const Render = (() => {
         ctx.ellipse(0, 0, p.size * 1.5, p.size * 0.75, 0, 0, TAU);
         ctx.fill();
         ctx.restore();
+      } else if (p.kind === 'puff') {
+        // A soft jet puff that swells and fades.
+        ctx.globalAlpha = k * 0.55;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.size * (1 + (1 - k) * 1.8), 0, TAU);
+        ctx.fill();
       } else if (p.kind === 'streak' || p.kind === 'shard') {
         const speed = Math.hypot(p.vx, p.vy) || 1;
         const reach = p.kind === 'shard' ? p.size * 2.2 : Math.min(18, speed * 0.05) + p.size;
@@ -1951,27 +2164,91 @@ const Render = (() => {
     ctx.lineCap = 'round';
   }
 
-  // The fire climbing after the seed, in world space. Its edge is where the seed
-  // burns. Over the edge: heat, rising embers and three layers of flame tongues;
-  // under it: glowing coals going down into black ash. Near the edge it is see-
-  // through, so the worlds and the stem it is eating can still be seen burning.
+  // ---------- fire sprites, drawn once and reused every frame ----------
+  // A flame tongue in FIRE_FRAMES poses of one curl: red-orange outside, amber, then
+  // a white-yellow core. Drawing them as images keeps the fire cheap on phones.
+  const FIRE_FRAMES = 8;
+  const FIRE_W = 96;     // two pixels per unit, so the tongues stay sharp on phones
+  const FIRE_H = 224;
+  let fireSheet = null;
+  let smokeSprite = null;
+
+  function tonguePath(c, w, h, bend, curl) {
+    // Base centred at (0, 0), tip at (bend, -h), the tip curling over to one side.
+    c.beginPath();
+    c.moveTo(-w, 0);
+    c.bezierCurveTo(-w * 1.05, -h * 0.35, -w * 0.3 + bend * 0.4, -h * 0.6, bend + curl, -h);
+    c.bezierCurveTo(bend * 0.7 + w * 0.5, -h * 0.65, w * 1.1, -h * 0.3, w, 0);
+    c.quadraticCurveTo(0, h * 0.08, -w, 0);
+  }
+
+  function buildFire() {
+    fireSheet = document.createElement('canvas');
+    fireSheet.width = FIRE_W * FIRE_FRAMES;
+    fireSheet.height = FIRE_H * 2;   // second row: the same tongues mirrored
+    const c = fireSheet.getContext('2d');
+    for (let f = 0; f < FIRE_FRAMES * 2; f++) {
+      const ph = ((f % FIRE_FRAMES) / FIRE_FRAMES) * TAU;
+      const row = f >= FIRE_FRAMES ? 1 : 0;
+      c.save();
+      c.translate(FIRE_W * (f % FIRE_FRAMES) + FIRE_W / 2, FIRE_H * (row + 1) - 8);
+      c.scale(row ? -2 : 2, 2);
+      const bend = Math.sin(ph) * 7;
+      const curl = Math.sin(ph + 1.2) * 6;
+      c.shadowColor = 'rgba(255,90,31,0.8)';
+      c.shadowBlur = 6;
+      c.fillStyle = '#ff5a1f';
+      tonguePath(c, 15, 100, bend, curl);
+      c.fill();
+      c.shadowBlur = 0;
+      c.fillStyle = '#ffb02e';
+      tonguePath(c, 10, 70, bend * 0.8, curl * 0.7);
+      c.fill();
+      c.fillStyle = '#fff1a8';
+      tonguePath(c, 5.5, 40, bend * 0.5, curl * 0.4);
+      c.fill();
+      c.restore();
+    }
+    smokeSprite = document.createElement('canvas');
+    smokeSprite.width = smokeSprite.height = 64;
+    const sc = smokeSprite.getContext('2d');
+    const g = sc.createRadialGradient(32, 32, 2, 32, 32, 32);
+    g.addColorStop(0, 'rgba(70,56,62,0.9)');
+    g.addColorStop(1, 'rgba(70,56,62,0)');
+    sc.fillStyle = g;
+    sc.fillRect(0, 0, 64, 64);
+  }
+
+  // One tongue: base centre (x, base), width w and height h in the current space.
+  function tongue(ctx, x, base, w, h, frame, flip) {
+    const sx = (((frame % FIRE_FRAMES) + FIRE_FRAMES) % FIRE_FRAMES) * FIRE_W;
+    const dw = w * 2 * (FIRE_W / 32);
+    ctx.drawImage(fireSheet, sx, flip ? FIRE_H : 0, FIRE_W, FIRE_H, x - dw / 2, base - h * 1.04, dw, h * 1.08);
+  }
+
+  // The fire climbing after the astronaut, in world space, in three layers:
+  // a soft glow ahead of it, curling tongues with a white-yellow core along its
+  // edge, and embers and thin smoke rising off it. Under the edge: coals going
+  // down into black ash. The smoke stays thin and low, so it never hides the
+  // astronaut or a world.
   function drawFire(ctx, view, state) {
     const left = -view.offsetX / view.scale - 10;
     const right = (view.cw - view.offsetX) / view.scale + 10;
     const bottom = state.camY + view.height + 30;
     const top = state.fireY;
-    if (top - 140 > bottom) return;
+    if (top - 160 > bottom) return;
+    if (!fireSheet) buildFire();
 
     const t = state.calm ? state.time * 0.25 : state.time;
     const doused = state.fireFlash;   // a sun mote just beat it back: lower, smokier
     const edge = (x) => top + Math.sin(x * 0.029 + t * 1.6) * 4 + Math.sin(x * 0.011 - t * 0.8) * 7;
 
-    // Heat shimmering ahead of the edge.
-    const heat = ctx.createLinearGradient(0, top - 140, 0, top);
-    heat.addColorStop(0, 'rgba(255,110,40,0)');
-    heat.addColorStop(1, `rgba(255,110,40,${0.32 * (1 - doused * 0.6)})`);
+    // Layer 1: the glow ahead of the edge.
+    const heat = ctx.createLinearGradient(0, top - 160, 0, top);
+    heat.addColorStop(0, 'rgba(255,90,31,0)');
+    heat.addColorStop(1, `rgba(255,90,31,${0.36 * (1 - doused * 0.6)})`);
     ctx.fillStyle = heat;
-    ctx.fillRect(left, top - 140, right - left, 150);
+    ctx.fillRect(left, top - 160, right - left, 170);
 
     // The coals.
     ctx.beginPath();
@@ -1982,53 +2259,49 @@ const Render = (() => {
     ctx.lineTo(left, bottom);
     ctx.closePath();
     const coals = ctx.createLinearGradient(0, top - 6, 0, top + 300);
-    coals.addColorStop(0, 'rgba(255,150,60,0.62)');
-    coals.addColorStop(0.08, 'rgba(214,62,30,0.72)');
-    coals.addColorStop(0.4, 'rgba(84,22,16,0.92)');
-    coals.addColorStop(1, 'rgba(20,8,8,0.98)');
+    coals.addColorStop(0, 'rgba(255,176,46,0.7)');
+    coals.addColorStop(0.08, 'rgba(255,90,31,0.75)');
+    coals.addColorStop(0.4, 'rgba(96,24,16,0.92)');
+    coals.addColorStop(1, 'rgba(22,8,8,0.98)');
     ctx.fillStyle = coals;
     ctx.fill();
 
-    // Flame tongues, fixed to the fire so they read as one wall. One path per colour.
-    const tall = (1 - doused * 0.55);
-    for (let layer = 0; layer < 3; layer++) {
-      const step = 15 + layer * 3;
-      const shrink = 1 - layer * 0.28;
-      ctx.fillStyle = FLAME[layer];
-      ctx.beginPath();
+    // Layer 2: tongues, a back row (smaller, dimmer) and a front row.
+    const tall = 1 - doused * 0.55;
+    for (let row = 0; row < 2; row++) {
+      const step = row ? 17 : 23;
+      ctx.globalAlpha = row ? 1 : 0.7;
       const first = Math.floor(left / step);
       for (let i = first; i * step < right + step; i++) {
-        const cx = i * step + hash(i, 81 + layer) * 8;
-        const w = step * 0.62;
-        const lick = 0.6 + 0.4 * Math.sin(t * (6 + hash(i, 84) * 5) + hash(i, 85) * TAU);
-        const h = (16 + hash(i, 86 + layer) * 30) * shrink * lick * tall;
-        const lean = Math.sin(t * 3.2 + i * 0.7) * w * 0.45;
-        const base = edge(cx) + 6;
-        ctx.moveTo(cx - w, base);
-        ctx.quadraticCurveTo(cx - w * 0.25, base - h * 0.55, cx + lean, base - h);
-        ctx.quadraticCurveTo(cx + w * 0.25, base - h * 0.55, cx + w, base);
+        const cx = i * step + hash(i, 81 + row) * 8;
+        const lick = 0.65 + 0.35 * Math.sin(t * (5 + hash(i, 84 + row) * 4) + hash(i, 85) * TAU);
+        const h = (row ? 26 + hash(i, 86) * 30 : 40 + hash(i, 87) * 34) * lick * tall;
+        const frame = Math.floor(t * (9 + hash(i, 88) * 5) + hash(i, 89) * FIRE_FRAMES);
+        tongue(ctx, cx, edge(cx) + (row ? 8 : 4), row ? 9 : 11, h, frame, hash(i, 90 + row) < 0.5);
       }
-      ctx.fill();
     }
+    ctx.globalAlpha = 1;
 
-    // Smoke when a sun mote has just pushed it back.
-    if (doused > 0.02) {
-      const smoke = ctx.createLinearGradient(0, top - 90, 0, top + 10);
-      smoke.addColorStop(0, 'rgba(60,54,60,0)');
-      smoke.addColorStop(1, `rgba(60,54,60,${0.55 * doused})`);
-      ctx.fillStyle = smoke;
-      ctx.fillRect(left, top - 90, right - left, 100);
-    }
-
-    // Embers rising off it.
+    // Layer 3: thin smoke, thicker for a moment when a sun mote pushes it back...
     const width = right - left;
+    if (!state.calm) {
+      for (let i = 0; i < 5; i++) {
+        const life = mod(t / (3 + hash(i, 91) * 2) + hash(i, 92), 1);
+        const sx = left + mod(hash(i, 93) * width + Math.sin(t * 0.6 + i) * 20, width);
+        const sy = top - 20 - life * 110;
+        const r = 18 + life * 34;
+        ctx.globalAlpha = Math.sin(life * Math.PI) * (0.16 + 0.4 * doused);
+        ctx.drawImage(smokeSprite, sx - r, sy - r, r * 2, r * 2);
+      }
+    }
+    // ... and embers rising off it.
     for (let i = 0; i < 26; i++) {
       const life = mod(t / (1.4 + hash(i, 87) * 1.4) + hash(i, 88), 1);
       const ex = left + mod(hash(i, 89) * width + Math.sin(t * 1.7 + i) * 12, width);
       const ey = top - 6 - life * (70 + hash(i, 90) * 110);
-      ctx.globalAlpha = (1 - life) * 0.9;
-      ctx.fillStyle = i % 3 ? '#ffb45e' : '#ffe39a';
-      ctx.fillRect(ex - 1.2, ey - 1.2, 2.4, 2.4);
+      ctx.globalAlpha = (1 - life) * 0.95;
+      ctx.fillStyle = i % 3 ? '#ffb02e' : '#fff1a8';
+      ctx.fillRect(ex - 1.3, ey - 1.3, 2.6, 2.6);
     }
     ctx.globalAlpha = 1;
   }
@@ -2054,7 +2327,9 @@ const Render = (() => {
     ctx.fillStyle = glow;
     ctx.fillRect(0, ch - h, cw, h);
 
-    const tall = (8 + 40 * near) * scale * (1 - state.fireFlash * 0.4);
+    // Plain paths here, not the sprites: this strip is on screen all the time,
+    // and three filled paths cost less than a row of scaled images.
+    const tall = (10 + 42 * near) * scale * (1 - state.fireFlash * 0.4);
     for (let layer = 0; layer < 3; layer++) {
       const step = (20 - layer * 3) * scale;
       const shrink = 1 - layer * 0.3;
@@ -2195,16 +2470,26 @@ const Render = (() => {
 
     const top = state.camY - 160;
     const bottom = state.camY + view.height + 160;
-    // The target ring lights up while the player is still learning.
-    // After that it stays at half strength for the whole run.
-    const coaching = state.mode === 'playing' ? Math.max(0.5, clamp(1 - (state.score - 4) / 4, 0, 1)) : 0;
+    // The ring the aim would reach lights up while the player learns: fully up
+    // to world 10, then fading out over the next five.
+    const coaching = state.mode === 'playing' ? clamp(1 - (state.score - 10) / 5, 0, 1) : 0;
+    // The next world to wake always stands out a little more than the rest.
+    let next = null;
+    for (const w of state.worlds) {
+      if (!w.bloomed && !w.gone && state.anchor && w.y < state.anchor.y) {
+        next = w;
+        break;
+      }
+    }
 
     drawGround(ctx, state, view);
     drawStem(ctx, state, view);
     for (const world of state.worlds) {
-      if (world.y < top || world.y > bottom) continue;
-      const hint = state.aim && state.aim.world === world ? coaching : 0;
-      drawWorld(ctx, world, state, hint, look);
+      if (world.y < top || world.y > bottom || world.gone) continue;
+      let hint = state.aim && state.aim.world === world ? coaching : 0;
+      if (world === next && state.mode === 'playing') hint = Math.max(hint, 0.35);
+      if (world.crumble) drawCrumbling(ctx, world, state, hint, look);
+      else drawWorld(ctx, world, state, hint, look);
     }
     for (const mote of state.motes) {
       if (mote.taken || mote.y < top || mote.y > bottom) continue;
@@ -2225,6 +2510,7 @@ const Render = (() => {
     drawPowers(ctx, state);
     drawSteer(ctx, state);
     drawParticles(ctx, state.particles);
+    drawPops(ctx, state);
 
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     drawDeathBelow(ctx, view, look);
