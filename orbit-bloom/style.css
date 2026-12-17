@@ -158,7 +158,14 @@ body:not([data-mode="playing"]) .best {
 }
 
 body[data-mode="playing"][data-hops="none"][data-paused="no"] #hint {
-  opacity: 0.9;
+  opacity: 1;
+}
+
+/* The first-leap hint sits over the fire: a solid dark pill and bold text keep it readable. */
+#hint {
+  background: rgba(14, 8, 20, 0.86);
+  font-weight: 700;
+  color: #fff4d6;
 }
 
 /* The steering tip: a line low on the screen and an arrow on each side, where
@@ -390,6 +397,13 @@ body[data-mode="intro"] #intro-3 {
   justify-items: start;
   gap: calc(var(--u) * 10);
   padding: calc(var(--u) * 22) calc(var(--u) * 26) 0;
+}
+
+/* Each choice on one line, even on a narrow phone. */
+.again-choices .pill-button {
+  max-width: 100%;
+  white-space: nowrap;
+  font-size: max(14px, calc(var(--u) * 17));
 }
 
 /* Wide screens: the title and the game-over text stand beside the playfield. */
@@ -640,9 +654,7 @@ body[data-bar-phase="shop"] .choices {
 
 /* Short phones: tighter cards, so all of them fit on one screen. */
 @media (max-height: 700px) {
-  /* The bar scene sits higher on short screens (drawBar), so the cards start higher. */
   .choices {
-    top: 51%;
     gap: 6px;
   }
 
@@ -685,6 +697,15 @@ body[data-bar-phase="shop"] .choices {
   opacity: 0.6;
 }
 
+/* The key hint gets its own line under the cards instead of sitting on one. */
+#station:has(.station-keys:not(:empty)) .choices {
+  bottom: calc(1.5% + 1.6em);
+}
+
+.station-keys:empty {
+  display: none;
+}
+
 /* Phones on their side: the scene keeps the top, the cards get more room and scroll. */
 @media (max-height: 480px) {
   .station-sub {
@@ -703,8 +724,9 @@ body[data-bar-phase="shop"] .choices {
     right: 40%;
   }
 
+  /* The column starts under the sound button, so no card ever covers it. */
   .choices {
-    top: 6%;
+    top: calc(var(--u) * 18 + 54px);
     left: auto;
     right: 8px;
     width: min(36%, 380px);
@@ -725,7 +747,7 @@ body[data-wide="yes"] .station-top {
 }
 
 body[data-wide="yes"] .choices {
-  top: 6%;
+  top: calc(var(--u) * 18 + 54px);
   left: auto;
   right: 8px;
   width: min(36%, 380px);

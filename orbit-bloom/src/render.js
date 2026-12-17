@@ -56,7 +56,7 @@ const Render = (() => {
   // Device pixels per playfield unit in the frame being drawn (for scaled sprites).
   let devNow = 1;
   // Playfield units per pixel of astro_flight.webp (frames are 128 px).
-  const FLIGHT_UNIT = 0.62;
+  const FLIGHT_UNIT = 0.93;   // drawn big for readability; the catch size is unchanged
 
   // A fixed seed keeps the night sky the same on every visit.
   (function scatter() {
@@ -184,6 +184,55 @@ const Render = (() => {
   function drawSky(ctx, view, state, look) {
     const { cw, ch, scale } = view;
     const sky = look.sky;
+    const climbed = look.height;
+    const colLeft = view.offsetX;
+    const colW = CFG.viewWidth * scale;
+    col.left = colLeft;
+    col.width = colW;
+    // The soft backdrop (colour bands, nebula, the dying sun, clouds) is drawn into a
+    // small canvas and stretched over the screen in one go: it is all blur anyway,
+    // and filling the whole screen several times a frame is what costs most on
+    // phones without a fast graphics chip. Stars and everything sharp go on top.
+    const k = Math.max(2, cw / 320);
+    const lw = Math.ceil(cw / k);
+    const lh = Math.ceil(ch / k);
+    if (!lowSky || lowSky.width !== lw || lowSky.height !== lh) {
+      lowSky = document.createElement('canvas');
+      lowSky.width = lw;
+      lowSky.height = lh;
+    }
+    const lc = lowSky.getContext('2d');
+    lc.setTransform(lw / cw, 0, 0, lh / ch, 0, 0);
+    drawBackdrop(lc, view, look, lw / cw);
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(lowSky, 0, 0, cw, ch);
+
+    // Stars fade out as the sky warms.
+    const starLight = 1 - sky.warm * 0.8;
+    const tile = Math.max(TILE, ch + 40);
+    const stretch = tile / TILE;
+    for (const star of stars) {
+      const y = mod(star.y * stretch + climbed * scale * star.par, tile);
+      if (y > ch + 4) continue;
+      const twinkle = state.calm ? 0.7 : 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(state.time * star.rate + star.phase));
+      ctx.globalAlpha = twinkle * starLight * 0.75;
+      ctx.fillStyle = star.warm ? '#bdb6c2' : '#d2cfdb';
+      ctx.beginPath();
+      ctx.arc(star.x * cw, y, star.r, 0, TAU);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+
+    drawFarWorlds(ctx, view, look, colLeft, colW);
+    drawScenery(ctx, view, state, look, colLeft, colW);
+    drawPollen(ctx, view, state, look);
+  }
+
+  // The backdrop of the sky, in screen units (see drawSky); dev = pixels per unit.
+  let lowSky = null;
+  function drawBackdrop(ctx, view, look, dev) {
+    const { cw, ch, scale } = view;
+    const sky = look.sky;
     const fill = ctx.createLinearGradient(0, 0, 0, ch);
     fill.addColorStop(0, css(sky.top, 1));
     fill.addColorStop(0.55, css(sky.mid, 1));
@@ -199,15 +248,10 @@ const Render = (() => {
       // 'lighter' (adding light) is the cheapest blend; the nebula is dark, so it only lifts.
       ctx.globalCompositeOperation = 'lighter';
       ctx.globalAlpha = art ? 0.75 : 0.85;
-      tileDown(ctx, art ? 'art:sky_nebula' : 'paint:nebula', src, cw, ch, climbed * scale * 0.03, view.dpr);
+      tileDown(ctx, art ? 'art:sky_nebula' : 'paint:nebula', src, cw, ch, climbed * scale * 0.03, dev);
       ctx.globalAlpha = 1;
       ctx.globalCompositeOperation = 'source-over';
     }
-    const colLeft = view.offsetX;
-    const colW = CFG.viewWidth * scale;
-    col.left = colLeft;
-    col.width = colW;
-
     // A dying sun: big, dim and red, seen only on the way past it.
     const sunK = smooth((climbed - 9500) / 2500) * (1 - smooth((climbed - 15500) / 2500));
     if (sunK > 0.01) {
@@ -251,25 +295,6 @@ const Render = (() => {
       ctx.fillRect(x - r, y - r, r * 2, r * 2);
     }
 
-    // Stars fade out as the sky warms.
-    const starLight = 1 - sky.warm * 0.8;
-    const tile = Math.max(TILE, ch + 40);
-    const stretch = tile / TILE;
-    for (const star of stars) {
-      const y = mod(star.y * stretch + climbed * scale * star.par, tile);
-      if (y > ch + 4) continue;
-      const twinkle = state.calm ? 0.7 : 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(state.time * star.rate + star.phase));
-      ctx.globalAlpha = twinkle * starLight * 0.75;
-      ctx.fillStyle = star.warm ? '#bdb6c2' : '#d2cfdb';
-      ctx.beginPath();
-      ctx.arc(star.x * cw, y, star.r, 0, TAU);
-      ctx.fill();
-    }
-    ctx.globalAlpha = 1;
-
-    drawFarWorlds(ctx, view, look, colLeft, colW);
-    drawScenery(ctx, view, state, look, colLeft, colW);
-    drawPollen(ctx, view, state, look);
   }
 
   // Big sleeping worlds far away. Flat and dim, with no ring, so they never read as a target.
@@ -586,8 +611,9 @@ const Render = (() => {
     ctx.fill();
     ctx.globalCompositeOperation = 'source-over';
 
-    // Smoke going up from the fires.
-    for (let i = 0; i < BURNS.length; i++) {
+    // Smoke going up from the code-drawn fires. The rendered horizon has its own
+    // burns and plumes (in places BURNS does not know), so it gets none.
+    for (let i = 0; i < (art ? 0 : BURNS.length); i++) {
       const b = BURNS[i];
       const by = arcTop(b.x) + b.d;
       for (let j = 0; j < 3; j++) {
@@ -850,6 +876,15 @@ const Render = (() => {
 
     // The fixed light: lit upper left, night side lower right, warm rim below.
     drawSurface(ctx, 'shade', Paint.shade(), 'paint:shade', x, y, r, 0, look.dev);
+    // The rendered soft limb glow, if worlds.webp has one.
+    const rimArt = Art.frame('worlds', 'rim');
+    if (rimArt) {
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha *= 0.6;
+      Art.draw(ctx, 'worlds', 'rim', x, y, (2 * r) / rimArt.w, look.dev);
+      ctx.globalAlpha /= 0.6;
+      ctx.globalCompositeOperation = 'source-over';
+    }
 
     if (burn > 0) {
       ctx.fillStyle = `rgba(30,16,14,${0.8 * burn})`;
@@ -1051,6 +1086,9 @@ const Render = (() => {
     const { x, y, radius: r, palette } = world;
     const n = world.petals;
     const turn = state.time * 0.25 * world.spin;
+    // Petals stay dimmer than the astronaut, so they never pull the eye from it.
+    const dim = ctx.globalAlpha;
+    ctx.globalAlpha = dim * 0.62;
     for (let i = 0; i < n; i++) {
       const base = world.petalPhase + (i / n) * TAU;
       let gap = Math.abs(mod(base - world.bloomAngle + Math.PI, TAU) - Math.PI) / Math.PI;
@@ -1105,6 +1143,7 @@ const Render = (() => {
       }
       ctx.restore();
     }
+    ctx.globalAlpha = dim;
   }
 
   function drawMote(ctx, mote, state) {
@@ -1168,7 +1207,7 @@ const Render = (() => {
 
     // The bar station, rendered or painted: a gentle sway, lights blinking on top.
     const dev = look.dev;
-    const D = r * 3.1;
+    const D = r * 4.6;   // the picture only: docking still uses the world's ring
     const sway = -0.06 + Math.sin(t * 0.5) * 0.1;
     const blink = state.calm ? 1 : (Math.sin(t * 4) > 0 ? 1 : 0.2);
     const blink2 = state.calm ? 1 : (Math.sin(t * 4 + Math.PI) > 0 ? 1 : 0.2);
@@ -1579,17 +1618,22 @@ const Render = (() => {
     let s;
     let cx;
     let ct;
+    let x0;
     if (side) {
-      const stage = cw - (Math.min(cw * 0.36, 380) + 16);
-      s = Math.max(ch / BAR.h, stage / 640);
-      cx = stage / 2;
+      // The room fills the height and reaches in under the card column (to its
+      // middle), so it never stops short of the cards on wide screens.
+      const cards = Math.min(cw * 0.36, 380) + 16;
+      const reach = cw - cards * 0.5;
+      s = Math.max(ch / BAR.h, reach / BAR.w);
       ct = ch - (BAR.h - BAR.counter) * s;
+      x0 = Math.min(0, reach - BAR.w * s);
     } else {
+      // Low enough that the keeper's head is on the screen, high enough that the
+      // astronaut stands clear of the cards.
       s = Math.max(view.scale, cw / BAR.w);
-      ct = ch * (ch < 700 ? 0.34 : 0.4);
-      cx = cw / 2;
+      ct = ch * 0.4;
+      x0 = cw / 2 - (BAR.w / 2) * s;
     }
-    const x0 = cx - (BAR.w / 2) * s;
     const y0 = ct - BAR.counter * s;
     // The keeper stands a little right of the middle on narrow screens, so the
     // speech bubble (upper left) has room and never covers his face.
@@ -1599,7 +1643,7 @@ const Render = (() => {
     // On phones the cards start part way down the screen (style.css, .choices top):
     // the astronaut stands just above them.
     const bottom = (ch - y0) / s;
-    const cards = side ? bottom : (ch * (ch <= 700 ? 0.51 : 0.58) - y0) / s;
+    const cards = side ? bottom : (ch * 0.58 - y0) / s;
     const feet = Math.min(BAR.feet, cards - 8);
     return { s, x0, y0, side, left, right, top: -y0 / s, bottom, keeperX, feet };
   }
@@ -1751,7 +1795,7 @@ const Render = (() => {
   // talks, cheers on a purchase; the backpack nozzles glow with Thrusters.
   function drawBarAstronaut(ctx, L, state, dev) {
     const bar = state.bar;
-    const stand = L.keeperX - 150;
+    const stand = L.keeperX - 122;   // at the counter, facing Vex
     const outside = L.left - 50;
     let ax = stand;
     let walking = false;
@@ -1873,10 +1917,9 @@ const Render = (() => {
     else if (bar.talk > 0 && !state.calm) mouth = Math.floor(t / 0.11) % 2 ? 'open' : 'grumble';
     else if (bar.talk > 0) mouth = 'grumble';
     layer(`mouth_${mouth}`, 'mouth', true);
-    // Right arm, in front: points at the recommended card while he talks about it,
-    // else wipes a glass.
-    const pointing = bar.recommend && bar.talk > 0 && bar.phase === 'shop';
-    layer(pointing ? 'arm_point' : `arm_wipe${1 + (Math.floor(t * 6) % 4)}`, 'arm', false);
+    // Right arm, in front, wiping a glass. (The sheet's arm_point frame is cut off at
+    // its edge, so it is not used until the art is fixed; the raised brow says it.)
+    layer(`arm_wipe${1 + (Math.floor(t * 6) % 4)}`, 'arm', false);
     ctx.restore();
     return true;
   }
@@ -2000,15 +2043,23 @@ const Render = (() => {
     ctx.translate(ship.x, ship.y);
     ctx.rotate(heading + (typeof meta.rotate === 'number' ? meta.rotate : 0));
     ctx.scale(1 - 0.3 * sq, 1 + 0.28 * sq);
+    // A cream rim round the silhouette, so the astronaut reads against any sky.
+    ctx.save();
+    ctx.scale(1.1, 1.12);
+    const alpha = ctx.globalAlpha;
+    ctx.globalAlpha = alpha * 0.85;
+    Art.drawTinted(ctx, 'astro_flight', key, 0, 0, FLIGHT_UNIT, devNow * 1.1, '255,241,214');
+    ctx.globalAlpha = alpha;
+    ctx.restore();
     Art.draw(ctx, 'astro_flight', key, 0, 0, FLIGHT_UNIT, devNow);
     ctx.restore();
     // Firelight from below, as a warm glow that does not turn with the sprite.
     const heat = 0.25 + 0.5 * clamp(1 - fireGap / 400, 0, 1);
-    const alpha = ctx.globalAlpha;
+    const a0 = ctx.globalAlpha;
     ctx.globalCompositeOperation = 'lighter';
-    ctx.globalAlpha = alpha * heat;
-    ctx.drawImage(Art.glow('255,122,46'), ship.x - 22, ship.y - 6, 44, 36);
-    ctx.globalAlpha = alpha;
+    ctx.globalAlpha = a0 * heat;
+    ctx.drawImage(Art.glow('255,122,46'), ship.x - 33, ship.y - 9, 66, 54);
+    ctx.globalAlpha = a0;
     ctx.globalCompositeOperation = 'source-over';
     return true;
   }
@@ -2343,9 +2394,11 @@ const Render = (() => {
     ctx.fillStyle = coals;
     ctx.fill();
 
-    // Layer 2: tongues, a back row (smaller, dimmer) and a front row.
+    // Layer 2: the rendered fire strips (fire.webp) if there, else code tongues.
     const tall = 1 - doused * 0.55;
-    for (let row = 0; row < 2; row++) {
+    const art = Art.ready('fire') && Art.frame('fire', 'front1');
+    if (art) drawFireStrips(ctx, left, right, top, t, tall);
+    for (let row = 0; row < (art ? 0 : 2); row++) {
       const step = row ? 17 : 23;
       ctx.globalAlpha = row ? 1 : 0.7;
       const first = Math.floor(left / step);
@@ -2368,7 +2421,9 @@ const Render = (() => {
         const sy = top - 20 - life * 110;
         const r = 18 + life * 34;
         ctx.globalAlpha = Math.sin(life * Math.PI) * (0.16 + 0.4 * doused);
-        ctx.drawImage(smokeSprite, sx - r, sy - r, r * 2, r * 2);
+        const puff = art && Art.frame('fire', `smoke${1 + (i % 4)}`);
+        if (puff) Art.draw(ctx, 'fire', puff.name, sx, sy, (r * 2) / puff.w, devNow);
+        else ctx.drawImage(smokeSprite, sx - r, sy - r, r * 2, r * 2);
       }
     }
     // ... and embers rising off it.
@@ -2377,8 +2432,43 @@ const Render = (() => {
       const ex = left + mod(hash(i, 89) * width + Math.sin(t * 1.7 + i) * 12, width);
       const ey = top - 6 - life * (70 + hash(i, 90) * 110);
       ctx.globalAlpha = (1 - life) * 0.95;
-      ctx.fillStyle = i % 3 ? '#ffb02e' : '#fff1a8';
-      ctx.fillRect(ex - 1.3, ey - 1.3, 2.6, 2.6);
+      const spark = art && Art.frame('fire', `ember${1 + (i % 4)}`);
+      if (spark) {
+        ctx.globalCompositeOperation = 'lighter';
+        Art.draw(ctx, 'fire', spark.name, ex, ey, 9 / spark.w, devNow);
+        ctx.globalCompositeOperation = 'source-over';
+      } else {
+        ctx.fillStyle = i % 3 ? '#ffb02e' : '#fff1a8';
+        ctx.fillRect(ex - 1.3, ey - 1.3, 2.6, 2.6);
+      }
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  // The fire from fire.webp: three strips (back, mid, front) tiled along the fire
+  // edge, each with its own frame offset and slow sideways drift. Their bases sit on
+  // the edge; under them the code's coal gradient carries on.
+  const FIRE_LAYERS = [
+    { name: 'back', k: 1.15, alpha: 0.8, drift: 6, fps: 10, phase: 0, lift: 4 },
+    { name: 'mid', k: 1, alpha: 1, drift: -9, fps: 11, phase: 2, lift: 8 },
+    { name: 'front', k: 0.85, alpha: 1, drift: 13, fps: 12, phase: 4, lift: 13 },
+  ];
+  function drawFireStrips(ctx, left, right, top, t, tall) {
+    for (const L of FIRE_LAYERS) {
+      const frame = `${L.name}${1 + (Math.floor(t * L.fps + L.phase) % 6)}`;
+      const fr = Art.frame('fire', frame);
+      if (!fr) continue;
+      const unit = 0.5 * L.k;
+      const step = fr.w * unit - 1;   // one pixel of overlap hides the seams
+      const offset = mod(t * L.drift, step);
+      ctx.globalAlpha = L.alpha;
+      ctx.save();
+      ctx.translate(0, top + L.lift);
+      ctx.scale(1, tall);
+      for (let x = Math.floor((left - offset) / step) * step + offset; x < right + step; x += step) {
+        Art.draw(ctx, 'fire', frame, x, 0, unit, devNow);
+      }
+      ctx.restore();
     }
     ctx.globalAlpha = 1;
   }
@@ -2512,6 +2602,31 @@ const Render = (() => {
     ctx.fillRect(0, 0, view.cw, view.ch * 0.72);
   }
 
+  // The game-over screen: the astronaut tumbling slowly, lost, under the text.
+  function drawDeathPose(ctx, view, state) {
+    if (state.mode !== 'dead' || state.scrim < 0.05 || !Art.ready('astro_flight')) return;
+    const { cw, ch, dpr } = view;
+    const t = state.calm ? 0 : state.time;
+    const size = Math.min(cw, ch) * 0.3;   // css px across the frame
+    const x = cw * 0.5 + Math.sin(t * 0.6) * size * 0.08;
+    const y = ch * (view.offsetX >= 240 ? 0.5 : 0.64) + Math.sin(t * 0.9) * size * 0.05;
+    const unit = size / 128;
+    ctx.save();
+    ctx.globalAlpha = clamp(state.scrim, 0, 1);
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.drawImage(Art.glow('143,211,199'), x - size * 0.6, y - size * 0.6, size * 1.2, size * 1.2);
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.translate(x, y);
+    ctx.rotate(-0.6 + t * 0.35);
+    const key = Math.floor(t * 2) % 2 ? 'flail2' : 'flail1';
+    ctx.save();
+    ctx.scale(1.08, 1.08);
+    Art.drawTinted(ctx, 'astro_flight', key, 0, 0, unit, dpr * 1.08, '255,241,214');
+    ctx.restore();
+    Art.draw(ctx, 'astro_flight', key, 0, 0, unit, dpr);
+    ctx.restore();
+  }
+
   // Keeps the score readable on the bright skies higher up.
   function drawTopShade(ctx, view, look) {
     if (look.sky.warm < 0.15) return;
@@ -2604,6 +2719,7 @@ const Render = (() => {
     drawCurtains(ctx, view);
     drawTopShade(ctx, view, look);
     drawScrim(ctx, view, state);
+    drawDeathPose(ctx, view, state);
     drawBar(ctx, view, state);
   }
 

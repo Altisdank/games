@@ -4,7 +4,8 @@
 // Touch screens are told to tap where a desktop is told to click.
 const TEXT = (() => {
   const swedish = new URLSearchParams(window.location.search).get('lang') === 'sv';
-  const touch = window.matchMedia('(pointer: coarse)').matches;
+  // A phone or tablet: a coarse pointer, or no way to hover (some phones report a fine pointer).
+  const touch = window.matchMedia('(pointer: coarse), (hover: none)').matches;
 
   const en = {
     lang: 'en',

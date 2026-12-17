@@ -1,0 +1,291 @@
+{
+ "note": "Climbing fire in three parallax strips: back (tall, dark red, smoky), mid, front (short, hot cores). Each 512x256 frame tiles left-right; 6 frames loop at about 10-12 fps (give each layer its own frame offset and a slow sideways drift). Pivot = base centre (y 224): put the base on the fire edge; below it the strip is solid coal colour, so the coal gradient can continue under it. Suggested scale: 2 px per game unit (strip = 256 x 128 units); back 1.15x, mid 1x, front 0.85x, back drawn at 0.8 alpha. Draw front and embers with 'lighter' if it needs more punch. smoke1-4 and ember1-4 are free particles to replace the code smoke circles and square embers.",
+ "frames": [
+  {
+   "name": "back1",
+   "x": 0,
+   "y": 0,
+   "w": 512,
+   "h": 256,
+   "pivot": [
+    256,
+    224
+   ]
+  },
+  {
+   "name": "back2",
+   "x": 512,
+   "y": 0,
+   "w": 512,
+   "h": 256,
+   "pivot": [
+    256,
+    224
+   ]
+  },
+  {
+   "name": "back3",
+   "x": 1024,
+   "y": 0,
+   "w": 512,
+   "h": 256,
+   "pivot": [
+    256,
+    224
+   ]
+  },
+  {
+   "name": "back4",
+   "x": 1536,
+   "y": 0,
+   "w": 512,
+   "h": 256,
+   "pivot": [
+    256,
+    224
+   ]
+  },
+  {
+   "name": "back5",
+   "x": 2048,
+   "y": 0,
+   "w": 512,
+   "h": 256,
+   "pivot": [
+    256,
+    224
+   ]
+  },
+  {
+   "name": "back6",
+   "x": 2560,
+   "y": 0,
+   "w": 512,
+   "h": 256,
+   "pivot": [
+    256,
+    224
+   ]
+  },
+  {
+   "name": "mid1",
+   "x": 0,
+   "y": 256,
+   "w": 512,
+   "h": 256,
+   "pivot": [
+    256,
+    224
+   ]
+  },
+  {
+   "name": "mid2",
+   "x": 512,
+   "y": 256,
+   "w": 512,
+   "h": 256,
+   "pivot": [
+    256,
+    224
+   ]
+  },
+  {
+   "name": "mid3",
+   "x": 1024,
+   "y": 256,
+   "w": 512,
+   "h": 256,
+   "pivot": [
+    256,
+    224
+   ]
+  },
+  {
+   "name": "mid4",
+   "x": 1536,
+   "y": 256,
+   "w": 512,
+   "h": 256,
+   "pivot": [
+    256,
+    224
+   ]
+  },
+  {
+   "name": "mid5",
+   "x": 2048,
+   "y": 256,
+   "w": 512,
+   "h": 256,
+   "pivot": [
+    256,
+    224
+   ]
+  },
+  {
+   "name": "mid6",
+   "x": 2560,
+   "y": 256,
+   "w": 512,
+   "h": 256,
+   "pivot": [
+    256,
+    224
+   ]
+  },
+  {
+   "name": "front1",
+   "x": 0,
+   "y": 512,
+   "w": 512,
+   "h": 256,
+   "pivot": [
+    256,
+    224
+   ]
+  },
+  {
+   "name": "front2",
+   "x": 512,
+   "y": 512,
+   "w": 512,
+   "h": 256,
+   "pivot": [
+    256,
+    224
+   ]
+  },
+  {
+   "name": "front3",
+   "x": 1024,
+   "y": 512,
+   "w": 512,
+   "h": 256,
+   "pivot": [
+    256,
+    224
+   ]
+  },
+  {
+   "name": "front4",
+   "x": 1536,
+   "y": 512,
+   "w": 512,
+   "h": 256,
+   "pivot": [
+    256,
+    224
+   ]
+  },
+  {
+   "name": "front5",
+   "x": 2048,
+   "y": 512,
+   "w": 512,
+   "h": 256,
+   "pivot": [
+    256,
+    224
+   ]
+  },
+  {
+   "name": "front6",
+   "x": 2560,
+   "y": 512,
+   "w": 512,
+   "h": 256,
+   "pivot": [
+    256,
+    224
+   ]
+  },
+  {
+   "name": "smoke1",
+   "x": 0,
+   "y": 768,
+   "w": 128,
+   "h": 128,
+   "pivot": [
+    64,
+    64
+   ]
+  },
+  {
+   "name": "smoke2",
+   "x": 128,
+   "y": 768,
+   "w": 128,
+   "h": 128,
+   "pivot": [
+    64,
+    64
+   ]
+  },
+  {
+   "name": "smoke3",
+   "x": 256,
+   "y": 768,
+   "w": 128,
+   "h": 128,
+   "pivot": [
+    64,
+    64
+   ]
+  },
+  {
+   "name": "smoke4",
+   "x": 384,
+   "y": 768,
+   "w": 128,
+   "h": 128,
+   "pivot": [
+    64,
+    64
+   ]
+  },
+  {
+   "name": "ember1",
+   "x": 512,
+   "y": 800,
+   "w": 64,
+   "h": 64,
+   "pivot": [
+    32,
+    32
+   ]
+  },
+  {
+   "name": "ember2",
+   "x": 576,
+   "y": 800,
+   "w": 64,
+   "h": 64,
+   "pivot": [
+    32,
+    32
+   ]
+  },
+  {
+   "name": "ember3",
+   "x": 640,
+   "y": 800,
+   "w": 64,
+   "h": 64,
+   "pivot": [
+    32,
+    32
+   ]
+  },
+  {
+   "name": "ember4",
+   "x": 704,
+   "y": 800,
+   "w": 64,
+   "h": 64,
+   "pivot": [
+    32,
+    32
+   ]
+  }
+ ]
+}

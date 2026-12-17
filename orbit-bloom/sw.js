@@ -2,7 +2,7 @@
 
 // Service worker: keeps a copy of the game so it still starts without a connection.
 // It always tries the network first, so a new version is never held back by an old copy.
-const CACHE = 'orbit-bloom-v16';
+const CACHE = 'orbit-bloom-v17';
 const FILES = [
   './',
   'index.html',
@@ -35,6 +35,8 @@ const FILES = [
   'art/worlds.webp',
   'art/worlds.json',
   'art/earth_horizon.webp',
+  'art/fire.webp',
+  'art/fire.json',
   'art/sky_nebula.webp',
   'art/sky_far.webp',
   'icons/icon-192.png',
