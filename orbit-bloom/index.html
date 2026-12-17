@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
   <title>Orbit Bloom</title>
-  <meta name="description" content="A one-button game: sling a seed from world to world, bring each one into bloom and stay ahead of the frost.">
+  <meta name="description" content="A one-button game: sling a seed from world to world, bring each one into bloom and stay ahead of the fire.">
   <meta name="theme-color" content="#140e2a">
   <!-- Lets a phone add the game to its home screen and run it full screen. -->
   <link rel="manifest" href="manifest.webmanifest">
@@ -32,6 +32,14 @@
     </button>
 
     <p class="hint" id="hint"></p>
+    <p class="hint steer-tip" id="steer-tip"></p>
+
+    <section class="panel" id="intro" aria-live="polite">
+      <p class="intro-line" id="intro-1"></p>
+      <p class="intro-line" id="intro-2"></p>
+      <p class="intro-line intro-hurry" id="intro-3"></p>
+      <p class="prompt intro-skip" id="intro-skip"></p>
+    </section>
 
     <section class="panel" id="start">
       <h1 class="title"><span>Orbit</span><span>Bloom</span></h1>

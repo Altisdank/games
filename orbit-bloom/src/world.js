@@ -1,6 +1,7 @@
 'use strict';
 
 // Builds the endless column of worlds and the sun motes between them.
+// (pickPalette never repeats the previous colour, so world 1 is never moss.)
 
 const TAU = Math.PI * 2;
 
@@ -79,9 +80,11 @@ function makeWorld(index, x, y, radius, previousPalette) {
 }
 
 function createHomeWorld() {
-  // The run starts on the earth, dying, and the seed leaps off it.
-  const home = makeWorld(0, CFG.viewWidth / 2, 0, CFG.earthRadius, null);
-  home.earth = true;
+  // The run starts on the last green bloom left on the burning earth: it stands
+  // on a stem straight out of the ground, and the seed leaps off it.
+  const home = makeWorld(0, CFG.viewWidth / 2, 0, CFG.homeRadius, null);
+  home.palette = BLOOMS[0];
+  home.home = true;
   home.bloomed = true;
   home.bloom = 1;
   home.bloomAngle = -Math.PI / 2;

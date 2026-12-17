@@ -132,12 +132,13 @@ body:not([data-mode="playing"]) .best {
 .prompt {
   position: absolute;
   right: 0;
-  bottom: calc(var(--u) * 34);
+  bottom: calc(var(--u) * 84);   /* clear of the flames along the bottom edge */
   left: 0;
   padding: 0 calc(var(--u) * 26);
   font-size: max(15px, calc(var(--u) * 20));
   text-align: center;
-  text-shadow: 0 1px 10px rgba(20, 14, 42, 0.85);   /* stays readable over the frost */
+  /* Stays readable over the fire glow. */
+  text-shadow: 0 1px 3px rgba(20, 8, 12, 0.95), 0 1px 12px rgba(20, 8, 12, 0.85);
 }
 
 .hint {
@@ -145,7 +146,8 @@ body:not([data-mode="playing"]) .best {
   transition: opacity 0.3s;
 }
 
-body[data-mode="playing"][data-hops="none"][data-paused="no"] .hint {
+body[data-mode="playing"][data-hops="none"][data-paused="no"] #hint,
+body[data-mode="playing"][data-steer-tip="on"][data-paused="no"] .steer-tip {
   opacity: 0.9;
 }
 
@@ -160,6 +162,7 @@ body[data-mode="playing"][data-hops="none"][data-paused="no"] .hint {
 }
 
 body[data-mode="title"] #start,
+body[data-mode="intro"] #intro,
 body[data-mode="dead"] #over,
 body[data-paused="yes"] #paused {
   opacity: 1;
@@ -241,6 +244,52 @@ body[data-mode="dead"] #over {
   opacity: 0.72;
 }
 
+/* ---------- the opening: three lines, one after the other ---------- */
+
+#intro {
+  padding-top: calc(var(--u) * 64);
+}
+
+.intro-line {
+  padding: 0 calc(var(--u) * 40) calc(var(--u) * 16) calc(var(--u) * 28);
+  font-size: max(18px, calc(var(--u) * 29));
+  font-weight: 600;
+  line-height: 1.25;
+  text-shadow: 0 2px 14px rgba(20, 8, 12, 0.9);
+  opacity: 0;
+}
+
+.intro-hurry {
+  padding-top: calc(var(--u) * 8);
+  color: #ffb45e;
+  font-size: max(24px, calc(var(--u) * 42));
+  font-weight: 700;
+  font-stretch: 75%;
+  line-height: 1.05;
+}
+
+body[data-mode="intro"] .intro-line {
+  animation: intro-in 0.7s ease-out forwards;
+}
+
+body[data-mode="intro"] #intro-2 {
+  animation-delay: 1.2s;
+}
+
+body[data-mode="intro"] #intro-3 {
+  animation-delay: 2.6s;
+}
+
+@keyframes intro-in {
+  from { opacity: 0; transform: translateY(calc(var(--u) * 10)); }
+  to { opacity: 1; transform: none; }
+}
+
+.intro-skip {
+  font-size: max(13px, calc(var(--u) * 16));
+  opacity: 0.7;
+}
+
 #paused {
   display: grid;
   place-content: center;
@@ -265,6 +314,11 @@ body[data-mode="dead"] #over {
   .prompt,
   .score.bump {
     animation: none;
+  }
+
+  @keyframes intro-in {
+    from { opacity: 0; }
+    to { opacity: 1; }
   }
 
   .panel,

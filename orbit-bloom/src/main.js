@@ -4,6 +4,7 @@
 // Needs config.js, text.js, audio.js, world.js and render.js first.
 (() => {
   const BEST_KEY = 'orbit-bloom-best';
+  const STEER_KEY = 'orbit-bloom-steer-told';
   const canvas = document.getElementById('stage');
   const ctx = canvas.getContext('2d');
   const ui = {
@@ -11,6 +12,11 @@
     best: document.getElementById('best'),
     sound: document.getElementById('sound'),
     hint: document.getElementById('hint'),
+    steerTip: document.getElementById('steer-tip'),
+    intro1: document.getElementById('intro-1'),
+    intro2: document.getElementById('intro-2'),
+    intro3: document.getElementById('intro-3'),
+    introSkip: document.getElementById('intro-skip'),
     tagline: document.getElementById('tagline'),
     startBest: document.getElementById('start-best'),
     startPrompt: document.getElementById('start-prompt'),
@@ -34,7 +40,7 @@
   };
 
   const state = {
-    mode: 'title',       // 'title' | 'playing' | 'dead'
+    mode: 'title',       // 'title' | 'intro' | 'playing' | 'dead'
     paused: false,
     time: 0,
     score: 0,
@@ -52,8 +58,14 @@
     anchor: null,        // the world the camera rests on
     aim: null,           // where the seed would fly if released now
     camY: 0,             // world y at the top of the view
-    frostY: 0,
-    frostFlash: 0,
+    fireY: 0,            // world y of the fire's edge; the seed burns below it
+    fireFlash: 0,        // 1 when a sun mote has just beaten the fire back
+    introT: 0,           // seconds into the opening
+    introFrom: 0,        // where the fire starts and ends during the opening
+    introTo: 0,
+    steer: 0,            // -1 left, 0 none, 1 right: the sideways nudge in flight
+    steerPuff: 0,
+    steerTip: false,     // the one-time steering tip is on screen
     shake: 0,
     scrim: 1,
     milestone: 0,        // 1 right after every 25th world, fading to 0
@@ -67,6 +79,16 @@
       return 0;
     }
   }
+
+  // The steering tip is shown once, ever: until the player has steered or seen it for a few worlds.
+  let steerTold = false;
+  try {
+    steerTold = localStorage.getItem(STEER_KEY) === 'yes';
+  } catch (err) {
+    // Without storage the tip shows once per visit.
+  }
+  // The opening plays once per visit, never again on a retry.
+  let introSeen = false;
 
   function saveBest(value) {
     try {
@@ -93,7 +115,8 @@
     state.anchor = home;
     state.aim = null;
     state.shake = 0;
-    state.frostFlash = 0;
+    state.fireFlash = 0;
+    state.steerPuff = 0;
     state.ship = {
       x: 0,
       y: 0,
@@ -108,7 +131,7 @@
       trail: [],
     };
     state.camY = home.y - view.height * CFG.anchor;
-    state.frostY = state.camY + view.height + CFG.frostStartGap;
+    state.fireY = state.camY + view.height + (introSeen ? CFG.fireStartGap : CFG.fireIntroGap);
     placeOnOrbit();
     fillWorlds();
     showScore();
@@ -238,6 +261,18 @@
 
   function fly(dt) {
     const ship = state.ship;
+    // A small sideways push on screen, then back to full flight speed, so
+    // steering bends the path a little and never speeds the seed up or slows it.
+    // The aim guide is only drawn while circling, from the unsteered tangent,
+    // so steering can never make it lie.
+    if (state.steer) {
+      ship.vx += state.steer * CFG.steerAccel * dt;
+      const speed = Math.hypot(ship.vx, ship.vy) || 1;
+      ship.vx *= CFG.flightSpeed / speed;
+      ship.vy *= CFG.flightSpeed / speed;
+      steerPuffs(dt);
+      if (state.steerTip) hideSteerTip();
+    }
     ship.x += ship.vx * dt;
     ship.y += ship.vy * dt;
 
@@ -289,6 +324,23 @@
     if (lost) die('space');
   }
 
+  // Little puffs out of the side away from the turn, so the nudge can be seen.
+  function steerPuffs(dt) {
+    state.steerPuff -= dt;
+    if (state.steerPuff > 0) return;
+    state.steerPuff = 0.05;
+    const ship = state.ship;
+    spray(ship.x - state.steer * 5, ship.y, 2, {
+      colours: ['#fff4d6', '#b4e89a'],
+      heading: state.steer > 0 ? Math.PI : 0,
+      spread: 0.8,
+      speed: [50, 110],
+      life: [0.15, 0.3],
+      size: [1.2, 2],
+      kind: 'streak',
+    });
+  }
+
   function capture(world, dx, dy, dist) {
     const ship = state.ship;
     // The side the seed comes in on decides which way round it circles.
@@ -300,6 +352,8 @@
     ship.vx = 0;
     ship.vy = 0;
     state.anchor = world;
+    // A finger held from this flight must not steer the next one.
+    steerTouches.clear();
 
     if (world.bloomed) {
       ring(ship.x, ship.y, 4, 22, 0.3, world.palette.petal, 2, 0.5);
@@ -312,6 +366,8 @@
     state.score += 1;
     showScore();
     bumpScore();
+    if (!steerTold && state.score === 1) showSteerTip();
+    if (state.steerTip && state.score >= 4) hideSteerTip();
     spray(ship.x, ship.y, 16, {
       colours: [world.palette.light, world.palette.petal, world.palette.deep],
       speed: [60, 230],
@@ -357,8 +413,8 @@
 
   function collect(mote) {
     mote.taken = true;
-    state.frostY += CFG.motePushback;
-    state.frostFlash = 1;
+    state.fireY += CFG.motePushback;
+    state.fireFlash = 1;
     if (!calm) state.shake = Math.max(state.shake, 0.45);
     spray(mote.x, mote.y, 18, {
       colours: ['#ffc857', '#fff4d6', '#ffe39a'],
@@ -385,16 +441,20 @@
       saveBest(state.best);
     }
     if (!calm) state.shake = 1;
+    const burned = cause === 'fire';
     spray(ship.x, ship.y, 26, {
-      colours: cause === 'frost' ? ['#c4cad4', '#8a909c', '#e4e6ea'] : ['#fff4d6', '#ffc857'],
+      colours: burned ? ['#ffd27a', '#ff8a3c', '#e0452a'] : ['#fff4d6', '#ffc857'],
+      heading: burned ? -Math.PI / 2 : null,
+      spread: burned ? 2.2 : TAU,
       speed: [80, 260],
       life: [0.5, 1.2],
       size: [2, 4.5],
-      kind: cause === 'frost' ? 'shard' : 'streak',
+      kind: 'streak',
     });
-    ring(ship.x, ship.y, 6, 70, 0.6, cause === 'frost' ? '#e6f6ff' : '#fff4d6', 3, 0.8);
+    ring(ship.x, ship.y, 6, 70, 0.6, burned ? '#ffb45e' : '#fff4d6', 3, 0.8);
     Sound.lose();
-    ui.overTitle.textContent = cause === 'frost' ? TEXT.frozen : TEXT.lost;
+    state.steerTip = false;   // told again next run, unless it was already used
+    ui.overTitle.textContent = burned ? TEXT.burned : TEXT.lost;
     ui.overScore.textContent = TEXT.worlds(state.score);
     ui.overBest.textContent = state.newBest ? TEXT.newBest : TEXT.best(state.best);
     syncDom();
@@ -402,13 +462,57 @@
 
   // ---------- the world around it ----------
 
-  function advanceFrost(dt) {
-    // The frost waits until the first hop, so nobody is rushed on the home world.
+  function advanceFire(dt) {
+    // The fire waits until the first hop, so nobody is rushed on the home world.
     if (state.hops > 0) {
-      state.frostY -= lerp(CFG.frostSpeedStart, CFG.frostSpeedEnd, paceLevel(state.score)) * dt;
+      state.fireY -= lerp(CFG.fireSpeedStart, CFG.fireSpeedEnd, paceLevel(state.score)) * dt;
     }
-    state.frostY = Math.min(state.frostY, state.camY + view.height + CFG.frostMaxLag);
-    if (state.ship.alive && state.ship.y + CFG.shipRadius > state.frostY) die('frost');
+    state.fireY = Math.min(state.fireY, state.camY + view.height + CFG.fireMaxLag);
+    if (state.ship.alive && state.ship.y + CFG.shipRadius > state.fireY) die('fire');
+  }
+
+  // ---------- the opening ----------
+
+  function startIntro() {
+    state.mode = 'intro';
+    state.introT = 0;
+    state.introFrom = state.fireY;
+    state.introTo = state.camY + view.height + CFG.fireStartGap;
+    syncDom();
+  }
+
+  // The fire climbs into view while the three lines appear.
+  function runIntro(dt) {
+    state.introT += dt;
+    const k = clamp((state.introT - 0.4) / 2.6, 0, 1);
+    const eased = 1 - Math.pow(1 - k, 3);
+    state.fireY = lerp(state.introFrom, state.introTo, eased);
+    // A jolt as the flames reach the bottom of the view.
+    if (!calm && state.introT > 2.6 && state.introT - dt <= 2.6) state.shake = Math.max(state.shake, 0.5);
+    if (state.introT >= CFG.introTime) endIntro();
+  }
+
+  function endIntro() {
+    introSeen = true;
+    state.fireY = state.introTo;
+    state.mode = 'playing';
+    syncDom();
+  }
+
+  function showSteerTip() {
+    state.steerTip = true;
+    syncDom();
+  }
+
+  function hideSteerTip() {
+    state.steerTip = false;
+    steerTold = true;
+    try {
+      localStorage.setItem(STEER_KEY, 'yes');
+    } catch (err) {
+      // Fine: it is then told again next visit.
+    }
+    syncDom();
   }
 
   function moveCamera(dt) {
@@ -492,6 +596,7 @@
 
   function update(dt) {
     state.time += dt;
+    readSteer();
     const ship = state.ship;
 
     for (const world of state.worlds) {
@@ -507,8 +612,9 @@
     else if (ship.world) orbit(dt);
     else fly(dt);
 
+    if (state.mode === 'intro') runIntro(dt);
     if (state.mode === 'playing') {
-      advanceFrost(dt);
+      advanceFire(dt);
       state.aim = state.mode === 'playing' && ship.world ? aim() : null;
     }
 
@@ -518,7 +624,7 @@
     updateParticles(dt);
     updateRings(dt);
     state.shake = Math.max(0, state.shake - dt * 3);
-    state.frostFlash = Math.max(0, state.frostFlash - dt * 2);
+    state.fireFlash = Math.max(0, state.fireFlash - dt * 1.5);
     state.milestone = Math.max(0, state.milestone - dt / 1.8);
     state.scrim += ((state.mode === 'playing' ? 0 : 1) - state.scrim) * Math.min(1, dt * 6);
   }
@@ -530,6 +636,7 @@
     body.dataset.mode = state.mode;
     body.dataset.paused = state.paused ? 'yes' : 'no';
     body.dataset.hops = state.hops > 0 ? 'some' : 'none';
+    body.dataset.steerTip = state.steerTip ? 'on' : 'off';
   }
 
   function showScore() {
@@ -595,8 +702,14 @@
       return;
     }
     if (state.mode === 'title') {
-      state.mode = 'playing';
-      syncDom();
+      if (introSeen) {
+        state.mode = 'playing';
+        syncDom();
+      } else {
+        startIntro();
+      }
+    } else if (state.mode === 'intro') {
+      endIntro();
     } else if (state.mode === 'playing') {
       release();
     } else if (state.deadFor > CFG.restartDelay) {
@@ -606,14 +719,61 @@
     }
   }
 
+  // Steering. A key held counts at any time. A finger only steers if it went
+  // down while the seed was already flying: the tap that launched the seed can
+  // stay on the glass without bending the flight.
+  const steerKeys = { left: false, right: false };
+  const steerTouches = new Map();   // pointer id -> -1 or 1
+
+  function readSteer() {
+    let dir = (steerKeys.right ? 1 : 0) - (steerKeys.left ? 1 : 0);
+    if (!dir) {
+      for (const side of steerTouches.values()) dir = side;   // the latest finger wins
+    }
+    state.steer = state.mode === 'playing' ? dir : 0;
+  }
+
   window.addEventListener('pointerdown', (event) => {
     if (event.target.closest('button')) return;
     event.preventDefault();
+    const ship = state.ship;
+    if (state.mode === 'playing' && !state.paused && ship.alive && !ship.world) {
+      steerTouches.set(event.pointerId, event.clientX < window.innerWidth / 2 ? -1 : 1);
+      readSteer();
+      return;
+    }
     act();
   });
 
+  const liftPointer = (event) => {
+    if (steerTouches.delete(event.pointerId)) readSteer();
+  };
+  window.addEventListener('pointerup', liftPointer);
+  window.addEventListener('pointercancel', liftPointer);
+  window.addEventListener('blur', () => {
+    steerKeys.left = false;
+    steerKeys.right = false;
+    steerTouches.clear();
+    readSteer();
+  });
+
+  window.addEventListener('keyup', (event) => {
+    if (event.code === 'KeyA' || event.code === 'ArrowLeft') steerKeys.left = false;
+    else if (event.code === 'KeyD' || event.code === 'ArrowRight') steerKeys.right = false;
+    else return;
+    readSteer();
+  });
+
   window.addEventListener('keydown', (event) => {
-    if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    if (event.code === 'KeyA' || event.code === 'ArrowLeft' || event.code === 'KeyD' || event.code === 'ArrowRight') {
+      event.preventDefault();
+      if (event.code === 'KeyA' || event.code === 'ArrowLeft') steerKeys.left = true;
+      else steerKeys.right = true;
+      readSteer();
+      return;
+    }
+    if (event.repeat) return;
     if (event.code === 'Space' || event.code === 'Enter' || event.code === 'ArrowUp') {
       event.preventDefault();
       act();
@@ -644,6 +804,11 @@
   ui.tagline.textContent = TEXT.tagline;
   ui.startPrompt.textContent = TEXT.start;
   ui.hint.textContent = TEXT.hint;
+  ui.steerTip.textContent = TEXT.steer;
+  ui.intro1.textContent = TEXT.intro1;
+  ui.intro2.textContent = TEXT.intro2;
+  ui.intro3.textContent = TEXT.intro3;
+  ui.introSkip.textContent = TEXT.skip;
   ui.overPrompt.textContent = TEXT.again;
   ui.pausedTitle.textContent = TEXT.paused;
   ui.pausedPrompt.textContent = TEXT.resume;
@@ -713,5 +878,5 @@
   }
 
   // Handle for playtesting from the browser console.
-  window.orbitBloom = { state, view, update, act, aim, release, newRun };
+  window.orbitBloom = { state, view, update, act, aim, release, newRun, steerKeys, readSteer };
 })();

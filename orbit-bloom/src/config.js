@@ -16,13 +16,13 @@ const CFG = {
   rampWorlds: 35,        // world size and how often worlds drift: about half way by world 25
   // Harder the longer you play, in two steps. First the gaps widen (over the
   // first ~15 worlds); then, once the player is comfortable, the pace picks up:
-  // orbit speed and the rising frost start to climb after world paceFrom.
+  // orbit speed and the rising fire start to climb after world paceFrom.
   gapStart: 175,
   gapEnd: 215,
   gapWorlds: 12,
   paceFrom: 15,
   paceWorlds: 30,
-  earthRadius: 52,       // the starting world is the dying earth, a little larger
+  homeRadius: 40,        // the first bloom, on a stem straight out of the burning earth
   ringGap: 30,           // orbit ring distance from a world's surface
   captureSlack: 8,       // a ring catches the seed a little outside its drawn line
 
@@ -30,12 +30,18 @@ const CFG = {
   swayFromWorld: 10,     // worlds start drifting sideways after this one
   moteChance: 0.4,
   moteRadius: 22,
-  motePushback: 110,     // how far a sun mote shoves the frost down
+  motePushback: 110,     // how far a sun mote shoves the fire down
 
-  frostSpeedStart: 12,
-  frostSpeedEnd: 62,
-  frostStartGap: 160,    // below the bottom of the view at the start
-  frostMaxLag: 200,      // the frost never falls further behind than this
+  fireSpeedStart: 12,
+  fireSpeedEnd: 62,
+  fireStartGap: -30,     // the fire starts just inside the bottom of the view (negative = inside)
+  fireIntroGap: 170,     // where it starts before the intro brings it up
+  fireMaxLag: 200,       // the fire never falls further behind than this
+  introTime: 4.8,        // seconds of the opening, shown once per visit; a tap skips it
+
+  // Steering in flight: a small sideways push, a last chance, not free flight.
+  // Over a typical 0.4 s flight it moves the seed about 25 units off its line.
+  steerAccel: 320,       // units per second squared, sideways on screen
 
   edgeMargin: 50,        // how far past the sides the seed may drift
   topMargin: 60,
