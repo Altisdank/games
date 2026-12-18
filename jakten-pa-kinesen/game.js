@@ -763,15 +763,21 @@ function hud() {
   }
   if (G.touch && (G.scene === 'run' || G.scene === 'boss')) {
     ctx.save();
-    // the stick (left): down ducks, left / right walks against the boss
-    const on = stick.id !== null;
-    ctx.globalAlpha = on ? 0.4 : 0.25; ctx.fillStyle = '#f4efe6'; ctx.beginPath(); ctx.arc(stick.ox, stick.oy, STICK_R, 0, 7); ctx.fill();
-    ctx.globalAlpha = on ? 0.85 : 0.45; ctx.beginPath(); ctx.arc(stick.cx, stick.cy, 46, 0, 7); ctx.fill();
-    if (!on) { ctx.globalAlpha = 0.75; if (G.scene === 'boss') { arrow(stick.ox - 44, stick.oy, 2, 20, '#0b0708'); arrow(stick.ox + 44, stick.oy, 0, 20, '#0b0708'); } arrow(stick.ox, stick.oy + 44, 1, 20, '#0b0708'); }
-    // jump (right): the whole right side works, the button shows where
-    const jx = W - 170, jy = H - 250, jd = K.jump;
-    ctx.globalAlpha = jd ? 0.7 : 0.35; ctx.fillStyle = '#f4efe6'; ctx.beginPath(); ctx.arc(jx, jy, 84, 0, 7); ctx.fill();
-    ctx.globalAlpha = 0.9; arrow(jx, jy - 4, 3, 40, '#0b0708');
+    // Skybound's look: cream paper discs with a rope ring and an ink edge; the stick has four arrow notches, and the knob sits under the thumb
+    const disc = (x, y, r, held) => {
+      const al = T_ALPHA * (held ? 1.7 : 1);
+      ctx.globalAlpha = Math.min(1, al * 0.8); ctx.fillStyle = held ? '#ffdb73' : '#f3e9d2'; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill();
+      ctx.globalAlpha = Math.min(1, al * 1.4); ctx.strokeStyle = '#7a4a26'; ctx.lineWidth = 6; ctx.beginPath(); ctx.arc(x, y, r - 3, 0, 7); ctx.stroke();
+      ctx.globalAlpha = Math.min(1, al * 1.6); ctx.strokeStyle = '#1e1b2e'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.stroke();
+    };
+    const on = STICK.id !== null, ink = Math.min(1, T_ALPHA * 2);
+    disc(STICK.bx, STICK.by, STICK_R, false);
+    ctx.fillStyle = '#1e1b2e'; ctx.globalAlpha = ink;
+    for (let d = 0; d < 4; d++) { ctx.save(); ctx.translate(STICK.bx, STICK.by); ctx.rotate(d * Math.PI / 2); ctx.beginPath(); ctx.moveTo(STICK_R - 14, 0); ctx.lineTo(STICK_R - 28, -9); ctx.lineTo(STICK_R - 28, 9); ctx.closePath(); ctx.fill(); ctx.restore(); }
+    disc(STICK.kx, STICK.ky, STICK_R * 0.46, on);
+    const jx = W - 112, jy = 470, jr = 74 * (K.jump ? 1.08 : 1);   // the jump disc: the whole right side answers
+    disc(jx, jy, jr, K.jump);
+    ctx.globalAlpha = ink; text('HOPPA', jx, jy + 2, 24, { shadow: false, color: '#1e1b2e' });
     ctx.restore();
   }
 }
@@ -872,33 +878,40 @@ document.addEventListener('visibilitychange', () => {
   clearInput();
   if (document.hidden) { for (const k in SND) SND[k].pause(); for (const k in VO) VO[k].pause(); } else if (music) setMusic(music);
 });
-// touch: a stick on the left (down = duck, left / right = walk against the boss) and the whole right side is the jump button
-const STICK_R = 90, STICK_HOME = { x: 190, y: H - 250 };   // high up, clear of the browser's bars and the thumbs' own shadow
-const stick = { id: null, ox: STICK_HOME.x, oy: STICK_HOME.y, cx: STICK_HOME.x, cy: STICK_HOME.y };
+// touch: the stick from Skybound (its touch.gd / tuning.gd, same numbers): a floating base that trails the thumb, closely sideways
+// and at the rim up and down, so it never slips off and turning round is a short flick. Left thumb: left / right, down = duck.
+// Right thumb: the whole right side jumps, the big disc shows where.
+const T_ALPHA = 0.42, STICK_R = 82, STICK_SIDE = 0.2, STICK_KEEP = 0.1, STICK_LEAD = 0.45, STICK_DOWN = 0.7, STICK_STEEP = 1.2;
+const STICK_HOME = { x: 180, y: 470 };   // high up on the screen, clear of the browser's bars
+const STICK = { id: null, bx: STICK_HOME.x, by: STICK_HOME.y, kx: STICK_HOME.x, ky: STICK_HOME.y };
+const stick = STICK;
 function toGame(e) {
   const r = cv.getBoundingClientRect(), turned = document.body.classList.contains('turn');
   return { x: (turned ? (e.clientY - r.top) / r.height : (e.clientX - r.left) / r.width) * W, y: (turned ? (r.right - e.clientX) / r.width : (e.clientY - r.top) / r.height) * H };
 }
 function stickSet(p) {
-  const dx = p.x - stick.ox, dy = p.y - stick.oy, d = Math.hypot(dx, dy) || 1, k = Math.min(1, STICK_R / d);
-  stick.cx = stick.ox + dx * k; stick.cy = stick.oy + dy * k;
-  const sx = (stick.cx - stick.ox) / STICK_R, sy = (stick.cy - stick.oy) / STICK_R;
-  K.left = sx < -0.35; K.right = sx > 0.35; K.duck = sy > 0.45;
+  const r = STICK_R, lx = r * STICK_LEAD, ly = r, mvx = p.x - STICK.kx, mvy = p.y - STICK.ky;
+  if (Math.abs(mvx) > Math.abs(mvy) * 1.5) STICK.by += mvy;   // a thumb sagging or rising while it runs is not ducking
+  STICK.bx = clamp(STICK.bx, p.x - lx, p.x + lx); STICK.by = clamp(STICK.by, p.y - ly, p.y + ly);
+  const ox = p.x - STICK.bx, oy = p.y - STICK.by; STICK.kx = p.x; STICK.ky = p.y;
+  K.left = ox < -r * (K.left ? STICK_KEEP : STICK_SIDE);
+  K.right = !K.left && ox > r * (K.right ? STICK_KEEP : STICK_SIDE);
+  K.duck = oy > r * STICK_DOWN && oy > Math.abs(ox) * STICK_STEEP;
 }
-function stickEnd() { stick.id = null; stick.cx = stick.ox = STICK_HOME.x; stick.cy = stick.oy = STICK_HOME.y; K.left = K.right = K.duck = false; }
+function stickEnd() { STICK.id = null; STICK.bx = STICK.kx = STICK_HOME.x; STICK.by = STICK.ky = STICK_HOME.y; K.left = K.right = K.duck = false; }
 cv.addEventListener('pointerdown', e => {
   e.preventDefault(); audioOn(); if (music) setMusic(music);
   if (e.pointerType === 'touch') G.touch = true;
   K.any = true;
   if (G.scene !== 'run' && G.scene !== 'boss') return;
   const p = toGame(e);
-  if (e.pointerType === 'touch' && p.x < W * 0.45) {
-    if (stick.id === null) { stick.id = e.pointerId; stick.ox = clamp(p.x, STICK_R + 20, W * 0.45 - 20); stick.oy = clamp(p.y, H * 0.35, H - 250); stick.cx = stick.ox; stick.cy = stick.oy; stickSet(p); try { cv.setPointerCapture(e.pointerId); } catch (err) { /* fine */ } }
+  if (e.pointerType === 'touch' && p.x < W * 0.47 && p.y > 200) {
+    if (STICK.id === null) { STICK.id = e.pointerId; STICK.bx = Math.max(p.x, STICK_R * 0.35); STICK.by = Math.min(p.y, H - STICK_R * 0.75); STICK.kx = p.x; STICK.ky = p.y; stickSet(p); try { cv.setPointerCapture(e.pointerId); } catch (err) { /* fine */ } }
   } else { pointers.set(e.pointerId, 'jump'); K.jump = true; K.jumpBuf = 0.14; }
 });
-cv.addEventListener('pointermove', e => { if (e.pointerId === stick.id) stickSet(toGame(e)); });
+cv.addEventListener('pointermove', e => { if (e.pointerId === STICK.id) stickSet(toGame(e)); });
 const release = e => {
-  if (e.pointerId === stick.id) stickEnd();
+  if (e.pointerId === STICK.id) stickEnd();
   if (pointers.has(e.pointerId)) { pointers.delete(e.pointerId); if (![...pointers.values()].includes('jump')) K.jump = false; }
 };
 cv.addEventListener('pointerup', release); cv.addEventListener('pointercancel', release);
