@@ -544,15 +544,11 @@ function updateBoss(dt) {
   } else if (B.st === 'slam') {
     B.pose = BP.slam;
     if (B.t > (L.double && !B.second ? 0.7 : 0.45)) { if (L.double && !B.second) { B.second = true; go('tele'); sfx.warn(); } else go('dizzy'); }
-  } else if (B.st === 'panic') {
-    B.pose = B.t < 0.6 ? BP.idle : BP.panic;                   // she is seen first, then he reacts
-    if (B.t < 0.6) { /* has not noticed yet */ }
-    else if (B.t < 1.6) B.x = B.home + Math.sin(B.t * 60) * 5;       // shaking on the spot, then he runs for it
-    else {
-      if (!B.hop) { B.hop = true; const T = 2 * 900 / 2600; B.vy = 900; B.vx = (700 - B.x) / T; sfx.jump(); }
-      B.x += B.vx * dt; B.y += B.vy * dt; B.vy -= 2600 * dt;
-      if (B.y <= 0 && B.vy < 0) { B.y = 0; B.hop = false; puff(B.x, GROUND, 5, true); G.shake = 8; go('dizzy'); }
-    }
+  } else if (B.st === 'panic') {                                 // smitten: he sees her, goes weak at the knees and walks over to her
+    B.love = true;
+    B.pose = B.t < 0.6 ? BP.idle : BP.panic;                   // she is seen first, then his eyes go wide
+    if (B.t >= 0.6 && B.t < 1.7) { if (!B.oh) { B.oh = true; tone(380, 980, 0.55, 'sine', 0.14); } B.x = B.home + Math.sin(B.t * 14) * 4; }
+    else if (B.t >= 1.7) { B.x += (1090 - B.x) * Math.min(1, dt * 3.5); if (B.t > 2.7) { B.oh = false; puff(B.x, GROUND, 4, true); go('dizzy'); } }   // head over heels: now he can be boxed
   } else if (B.st === 'mutate') {                                // shakes, flickers between the two shapes, bursts: the ladyboy stands there
     B.pose = BP.panic; B.x = B.home + (B.t < MUT ? Math.sin(B.t * 60) * (3 + B.t * 4) : 0);
     if (B.t < MUT) {
@@ -578,6 +574,7 @@ function updateBoss(dt) {
     if (B.t > 2.8) { G.scene = 'clear'; G.t = 0; G.score += 500 * G.level + P.hp * 50; }
   }
 
+  if (B.st !== 'panic' && B.st !== 'dizzy') B.love = false;
   if (G.lady) {                                                  // walks in, stays a while, walks out again
     const l = G.lady; l.t += dt;
     if (l.t < 4.2 && B.st !== 'dead') l.x += (1195 - l.x) * Math.min(1, dt * 5); else l.x += 330 * dt;
@@ -652,7 +649,7 @@ function drawBoss(scaleIn = 1) {
       case 'mutate': i = LP.laugh; o.sy = 1 + Math.sin(t * 30) * 0.025; break;
     }
     draw(sh.frames[i], x, y, sc, o);
-    if (B.st === 'dizzy') for (let n = 0; n < 3; n++) { const a = t * 5 + n * 2.1; drawC(S.fx.star, x + Math.cos(a) * B.h * 0.2, y - B.h * 0.98 + Math.sin(a) * 12, 34); }
+    if (B.st === 'dizzy' && !B.love) for (let n = 0; n < 3; n++) { const a = t * 5 + n * 2.1; drawC(S.fx.star, x + Math.cos(a) * B.h * 0.2, y - B.h * 0.98 + Math.sin(a) * 12, 34); }
   } else if (L.sheet && S[L.sheet]) {
     const sh = S[L.sheet], f = sh.frames[B.pose], sc = B.h / sh.ref * scaleIn;
     const o = {};
@@ -673,7 +670,7 @@ function drawBoss(scaleIn = 1) {
       case BP.dead: o.rot = Math.PI / 2; break;
     }
     draw(f, x, B.pose === BP.dead ? y + B.h * 0.28 : y, sc, o);
-    if (B.pose === BP.dizzy) for (let i = 0; i < 3; i++) {
+    if (B.pose === BP.dizzy && !B.love) for (let i = 0; i < 3; i++) {
       const a = t * 5 + i * 2.1;
       drawC(S.fx.star, x + Math.cos(a) * B.h * 0.26, y - B.h * 0.86 + Math.sin(a) * 14, 34);
     }
@@ -681,7 +678,10 @@ function drawBoss(scaleIn = 1) {
   if (B.st === 'tele') drawC(S.fx.alert, x - B.h * 0.3, y - B.h - 30, 90);
   if (B.st === 'air') { ctx.save(); ctx.globalAlpha = 0.3 + 0.3 * Math.sin(t * 30); ctx.fillStyle = '#e11d1d'; ctx.beginPath(); ctx.ellipse(B.tx, GROUND + 6, B.h * 0.32, 13, 0, 0, 7); ctx.fill(); ctx.restore(); }   // where he lands
   if (B.st === 'dizzy') { const ay = y - B.h - 50 + Math.abs(Math.sin(t * 7)) * -16; arrow(x, ay + 3, 1, 30, '#0b0708'); arrow(x, ay, 1, 24, '#e11d1d'); }
-  if (B.st === 'panic' && B.t > 0.6 && S.ui.bubble) drawC(S.ui.bubble, Math.min(x + 150, W - 150), Math.max(110, y - B.h - 70), 280 * clamp((B.t - 0.6) * 6, 0, 1), { rot: Math.sin(t * 30) * 0.03 });
+  if (B.love && (B.st === 'panic' ? B.t > 0.6 : true)) {            // in love: hearts circle his head, and he says so
+    for (let n = 0; n < 4; n++) { const a = t * 3 + n * 1.57; kissHeart(x + Math.cos(a) * B.h * 0.24, y - B.h * 0.98 + Math.sin(a) * 14 - (B.st === 'panic' ? (B.t - 0.6) * 14 : 0), 15, Math.sin(a * 2) * 0.3); }
+    if (B.st === 'panic' && B.t < 2.7) text('OOOOH… EN LADYBOY!', clamp(x - 60, 300, W - 300), Math.max(120, y - B.h - 70), 44 * clamp((B.t - 0.6) * 5, 0, 1), { color: '#ff5fa2', shadowCol: '#0b0708' });
+  }
 }
 function drawLady() {
   const l = G.lady; if (!l || !S.lady) return;
