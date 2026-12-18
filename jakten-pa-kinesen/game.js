@@ -27,7 +27,7 @@ const CREDITS = [
   'Musik: "Le Grand Chase" av Kevin MacLeod (incompetech.com), förkortad, CC BY 4.0 (creativecommons.org/licenses/by/4.0)  ·  "muay thai hard fight" av madmakingmistery (itch.io), CC0',
   'Ljud: "Muay Thai.wav" av RTB45 (freesound.org), bearbetad, CC BY 4.0 (creativecommons.org/licenses/by/4.0)  ·  "city_16" av garsipal, CC0',
 ];
-const VOICES = { lyssna: 'vo-lyssna.mp3', hordu: 'vo-hor-du.mp3' };   // Eddie K's own lines: boss entrance and knockout, and now and then on a jump or a crash
+const VOICES = { lyssna: 'vo-lyssna.mp3', hordu: 'vo-hor-du.mp3' };   // Eddie K's own lines: "Lyssna!" when he gets hurt and when the boss comes in, the long one every time he lands a hit on the boss
 const SOUNDS = { boss: 'music-boss.mp3', crowd: 'amb-crowd.mp3', run: 'music-run.mp3', street: 'amb-street.mp3' }; // a missing file is skipped
 
 // where each effect sits on 10a-effects (1914 x 822)
@@ -299,7 +299,7 @@ function puff(x, y, n = 3, big = false) {
 function hurtPlayer(pushDir) {
   if (P.inv > 0 || P.tuk > 0 || G.scene === 'over') return false;
   P.hp--; P.hurt = 0.6; P.inv = 1.5; G.shake = 10; G.flash = 0.12;
-  sfx.hit(); pop(pick(['BAM', 'SMACK', 'POW']), P.x + 40, GROUND - P.y - 150, 210); shout('hordu', 0.7, 3);
+  sfx.hit(); pop(pick(['BAM', 'SMACK', 'POW']), P.x + 40, GROUND - P.y - 150, 210); shout('lyssna', 1, 2);
   if (G.scene === 'boss') { P.vy = 520; P.ground = false; P.kb = (pushDir || -1) * 420; P.kbT = 0.35; }
   else G.dist = Math.max(0, G.dist - 260);
   if (P.hp <= 0) { G.wasBoss = G.scene === 'boss'; G.scene = 'over'; G.t = 0; P.y = 0; P.vy = 0; P.ground = true; P.kbT = 0; setMusic(''); sfx.lose(); }
@@ -323,7 +323,7 @@ function physics(dt, bossMode) {
   }
   if (K.jumpBuf > 0 && P.ground && P.hurt < 0.3) {
     P.vy = P.tuk > 0 ? 760 : bossMode ? 1120 : 900; P.ground = false; P.bounced = false; P.dbl = false; P.air = 0; K.jumpBuf = 0;
-    sfx.jump(); puff(P.x, GROUND, 2); shout('lyssna', 0.3, 5);
+    sfx.jump(); puff(P.x, GROUND, 2);
   }
   if (!P.ground) {
     P.air = (P.air || 0) + dt;
@@ -562,7 +562,7 @@ function updateBoss(dt) {
     if (B.t > 2.6 - G.level * 0.1) go('back');
   } else if (B.st === 'hurt') {
     B.pose = BP.hurt;
-    if (B.t > 0.7) { if (B.hp <= 0) { if (B.form === 'lady') { B.form = ''; B.h = L.bossH; puff(B.x, GROUND - 120, 10, true); G.parts.push({ burst: true, x: B.x, y: GROUND - 130, t: 0, life: 0.35, size: 440 }); } go('dead'); P.win = true; sfx.win(); say('hordu'); setMusic(''); G.shots = []; } else go('back'); }
+    if (B.t > 0.7) { if (B.hp <= 0) { if (B.form === 'lady') { B.form = ''; B.h = L.bossH; puff(B.x, GROUND - 120, 10, true); G.parts.push({ burst: true, x: B.x, y: GROUND - 130, t: 0, life: 0.35, size: 440 }); } go('dead'); P.win = true; sfx.win(); setMusic(''); G.shots = []; } else go('back'); }
   } else if (B.st === 'back') {
     if (B.t === dt || !B.hop) { B.hop = true; const T = 2 * 820 / 2600; B.vy = 820; B.vx = (B.home - B.x) / T; }
     B.pose = BP.dash; B.x += B.vx * dt; B.y += B.vy * dt; B.vy -= 2600 * dt;
@@ -581,7 +581,7 @@ function updateBoss(dt) {
   // player vs boss
   const pb = playerBox(), bb = bossBox();
   if (B.st === 'dizzy' && !P.ground && P.vy < 0 && Math.abs(P.x - B.x) < bb.w / 2 + 45 && P.y > bb.h * 0.5 && P.y < bb.h + 40) {
-    B.hp--; B.flash = 0.5; go('hurt'); P.vy = 900; P.bounced = true; P.inv = Math.max(P.inv, 0.6); G.shake = 12; G.score += 200;
+    B.hp--; B.flash = 0.5; go('hurt'); say('hordu'); P.vy = 900; P.bounced = true; P.inv = Math.max(P.inv, 0.6); G.shake = 12; G.score += 200;
     sfx.stomp(); pop(pick(['SMACK', 'POW', 'BAM']), B.x, GROUND - bb.h - 60, 300); puff(B.x, GROUND - bb.h, 5);
     if (B.hp <= 0) { G.shots = []; P.inv = 3; }                // nothing may hurt him after the last hit
     if (B.hp <= 0) pop('KRASCH', B.x - 60, GROUND - bb.h - 150, 320);
