@@ -15,7 +15,7 @@ const lerp = (a, b, t) => a + (b - a) * t;
 /* ---------- assets ---------- */
 const IMAGES = {
   eddieRun: '01-eddie-run.webp', kinRun: '02-kinesen-run.webp', pose: '03-eddie-poses.webp',
-  forms: '04-kinesen-boss-forms.webp', boss2: '05a-boss-form2-anim.webp', boss3: '05b-boss-form3-anim.webp',
+  forms: '04-kinesen-boss-forms.webp', boss2: '05a-boss-form2-anim.webp', boss3: '11-boss3-giant.webp', mut: '12-boss3-mutation.webp',
   tuk: '07-tuktuk.webp', bg1: '08a-bg-soi1.webp', bg2: '08b-bg-soi2.webp', bg3: '08c-bg-soi3.webp',
   obs1: '09a-obstacles-night-market.webp', obs2: '09b-obstacles-chinatown.webp', obs3: '09c-obstacles-canal.webp',
   fx: '10a-effects.webp', ui: '10b-title-ui.webp',
@@ -123,6 +123,7 @@ async function loadAll(onStep) {
     if (S.forms.length !== 3) diag.push(`forms: ${S.forms.length}/3`);
     S.boss2 = gridSheet('boss2', raw.boss2, 4, 3, { ref: BP.idle, clean: [BP.bomb, BP.dead] });
     S.boss3 = gridSheet('boss3', raw.boss3, 4, 3, { ref: BP.idle, clean: [BP.bomb, BP.dead] });
+    S.mut = gridSheet('mut', raw.mut, 4, 2, { ref: 7 });   // level 3: the Kinesen grows into the giant, 8 frames, shown when you catch up to him
   });
   await step('Skär ut hinder', () => {
     S.tuk = gridSheet('tuk', raw.tuk, 3, 2, { ref: 0 });
@@ -275,7 +276,7 @@ function drawBg(img, scroll) {
 const LV = [null,
   { name: 'SOI 1', bg: 'bg1', obs: 'obs1', len: 19000, speed: 430, bossHp: 3, bossH: 250, form: 0, sheet: null, atk: ['log', 'bomb'] },
   { name: 'SOI 2', bg: 'bg2', obs: 'obs2', len: 22000, speed: 470, bossHp: 4, bossH: 290, form: 1, sheet: 'boss2', atk: ['log', 'bomb', 'fire'] },
-  { name: 'SOI 3', bg: 'bg3', obs: 'obs3', len: 25000, speed: 510, bossHp: 5, bossH: 340, form: 2, sheet: 'boss3', atk: ['log', 'bomb', 'fire'], double: true },
+  { name: 'SOI 3', bg: 'bg3', obs: 'obs3', len: 25000, speed: 510, bossHp: 5, bossH: 440, form: 2, sheet: 'boss3', atk: ['log', 'bomb', 'fire'], double: true },
 ];
 // ground obstacles, in sheet order: crate, jug, cart, moped, dog, stools, sign, rider
 const OB = [{ h: 84 }, { h: 90 }, { h: 128 }, { h: 98 }, { h: 80, vx: 40 }, { h: 94 }, { h: 132 }, { h: 122, vx: 100 }];
@@ -459,7 +460,7 @@ function updateRun(dt) {
   G.obs = G.obs.filter(o => !o.gone && o.x > -260 && o.x < W + 600 && (o.fy || 0) > -900);
   G.kx = lerp(1140, 930, clamp(prog, 0, 1)) + Math.sin(G.t * 2.2) * 14;
   G.score += G.speed * dt * 0.02;
-  if (G.dist >= L.len) { G.scene = 'intro'; G.t = 0; say('lyssna'); G.obs.forEach(o => { if (!o.fly && o.kind !== 'tuk') { o.fly = true; o.done = true; o.fvx = 600; o.fvy = 700; } }); P.tuk = 0; }
+  if (G.dist >= L.len) { G.scene = 'intro'; G.t = 0; G.mutFi = -1; G.mutSwap = false; say('lyssna'); G.obs.forEach(o => { if (!o.fly && o.kind !== 'tuk') { o.fly = true; o.done = true; o.fvx = 600; o.fvy = 700; } }); P.tuk = 0; }
 }
 function drawObstacles() {
   for (const o of G.obs) {
@@ -472,10 +473,11 @@ function drawObstacles() {
 }
 
 /* ---------- boss ---------- */
+const MUT_PRE = 0.7, MUT_START = 1.0 + 2 * MUT_PRE, MUT_FRAME = 0.42, MUT_END = MUT_START + 8 * MUT_FRAME + 0.9;   // level 3 intro: the growing starts as the boss turns up
 const LADY_ATK = ['kiss', 'fire'], LADY_H = 330, MUT = 1.9;   // the mutated boss: her attacks, her height, seconds of flicker before she appears
 function newBoss() {
   const L = LV[G.level];
-  Object.assign(B, { x: 1040, y: 0, vy: 0, vx: 0, hp: L.bossHp, max: L.bossHp, h: L.bossH, st: 'idle', t: 0, wait: 1.5, count: 0, pose: BP.idle, flash: 0, home: 1040, last: '', second: false, kind: '', fired: false, hop: false, scared: false, form: '', beep: 0 });
+  Object.assign(B, { x: 1040, y: 0, vy: 0, vx: 0, hp: L.bossHp, max: L.bossHp, h: L.bossH, st: 'idle', t: 0, wait: 1.5, count: 0, pose: BP.idle, flash: 0, home: 1040, last: '', second: false, kind: '', fired: false, hop: false, scared: G.level === 3, form: '', beep: 0 });
   G.lady = null;
 }
 function bossBox() { const low = B.st === 'dizzy' || B.st === 'slam'; return { x: B.x, w: B.h * 0.5, y: B.y, h: B.h * (low ? 0.72 : 0.84) }; }
@@ -524,8 +526,8 @@ function updateBoss(dt) {
         B.scared = true; G.lady = { x: W + 130, t: 0 }; G.shots = G.shots.filter(s => s.kind === 'bomb'); go('panic');
         tone(520, 1250, 0.3, 'sine', 0.14); setTimeout(() => tone(1250, 700, 0.25, 'sine', 0.12), 300);
       }
-      else if (B.count >= 2) { go('tele'); sfx.warn(); shout('mamma', 0.6, 4); }
-      else { B.kind = pick((B.form === 'lady' ? LADY_ATK : L.atk).filter(a => a !== B.last)); B.last = B.kind; B.fired = false; go('throw'); shout('bord', 0.45, 4); }
+      else if (B.count >= 2) { go('tele'); sfx.warn(); shout('mamma', 1, 0); }
+      else { B.kind = pick((B.form === 'lady' ? LADY_ATK : L.atk).filter(a => a !== B.last)); B.last = B.kind; B.fired = false; go('throw'); shout('bord', 1, 0); }
     }
   } else if (B.st === 'throw') {
     B.pose = BP[B.kind] ?? BP.idle;
@@ -726,7 +728,9 @@ function update(dt) {
       G.kx += (1040 - G.kx) * Math.min(1, dt * 4); updateGuest(dt);
       for (const o of G.obs) if (o.fly) { o.x += o.fvx * dt; o.fy = (o.fy || 0) + o.fvy * dt; o.fvy -= 1800 * dt; o.rot = (o.rot || 0) + 9 * dt; } else o.x -= G.speed * dt;
       if (!G.bossMade && G.t > 1.0) { G.bossMade = true; newBoss(); G.shake = 14; sfx.boom(); puff(1040, GROUND, 8, true); G.parts.push({ burst: true, x: 1040, y: GROUND - 120, t: 0, life: 0.35, size: 420 }); setMusic('boss'); }
-      if (G.t > 2.7) { G.scene = 'boss'; G.t = 0; G.bossMade = false; G.obs = []; clearInput(); P.hp = Math.min(6, P.hp + 2); P.win = false; }
+      if (G.level === 3 && G.t > 1.0 + MUT_PRE && !G.mutSwap) { G.mutSwap = true; tone(300, 900, 0.2, 'square', 0.1); G.shake = 8; puff(1040, GROUND - 120, 4, true); }
+      if (G.level === 3 && G.t > MUT_START) { const fi = Math.min(8, ((G.t - MUT_START) / MUT_FRAME) | 0); if (fi !== G.mutFi) { G.mutFi = fi; if (fi < 8) { tone(260 + fi * 90, 320 + fi * 110, 0.14, 'square', 0.08); G.shake = Math.max(G.shake, 3 + fi); puff(1040 + rand(-80, 80), GROUND - rand(30, 300), 2); } else { G.shake = 18; G.flash = 0.1; sfx.boom(); sfx.win(); puff(1040, GROUND - 150, 10, true); } } }
+      if (G.t > (G.level === 3 ? MUT_END : 2.7)) { G.scene = 'boss'; G.t = 0; G.bossMade = false; G.obs = []; clearInput(); P.hp = Math.min(6, P.hp + 2); P.win = false; }
       break;
     }
     case 'boss': updateBoss(dt); break;
@@ -810,7 +814,14 @@ function render() {
     if (!(G.scene === 'intro' && G.t > 1.0)) draw(S.kinRun.frames[((G.scroll / 40) | 0) % 8], G.kx, GROUND, 168 / S.kinRun.ref);
     if (P.tuk > 0 || G.speed > 620) drawC(S.fx.speed, P.x - 190, GROUND - 90, 300, { alpha: 0.7 });
   }
-  if (G.scene === 'intro' && G.t > 1.0) drawBoss(Math.min(1, 0.45 + (G.t - 1.0) * 1.6));
+  if (G.scene === 'intro' && G.t > 1.0) {
+    if (G.level === 3 && S.mut && G.t < MUT_START) {   // first Leo Kinesen himself, then the second boss, then the growing starts
+      const k = G.t - 1.0, leo = k < MUT_PRE, wob = Math.sin(k * 55) * 3, w = (k % MUT_PRE) > MUT_PRE - 0.12;
+      if (leo) { const f = S.forms[0]; draw(f, 1040 + wob, GROUND, LV[1].bossH / f.h, { flip: true, white: w }); }
+      else { const sh = S.boss2; draw(sh.frames[BP.idle], 1040 + wob, GROUND, LV[2].bossH / sh.ref, { white: w }); }
+    } else if (G.level === 3 && S.mut) { const i = Math.min(7, ((G.t - MUT_START) / MUT_FRAME) | 0), k = G.t - MUT_START; draw(S.mut.frames[i], 1040 + (i < 7 ? Math.sin(k * 55) * (2 + i) : 0), GROUND, LV[3].bossH / S.mut.ref); }
+    else drawBoss(Math.min(1, 0.45 + (G.t - 1.0) * 1.6));
+  }
   if (G.scene === 'boss' || G.scene === 'clear' || G.scene === 'win' || (G.scene === 'over' && B.max && G.wasBoss)) drawBoss();
   if (G.scene === 'boss' || G.scene === 'over') drawLady();
   drawObstacles();
@@ -829,7 +840,8 @@ function render() {
   if (G.flash > 0) { ctx.fillStyle = `rgba(225,29,29,${G.flash * 2.5})`; ctx.fillRect(0, 0, W, H); }
   hud();
 
-  if (G.scene === 'intro' && G.t > 1.1) text('BOSS!', W / 2, 250, 130 * Math.min(1, (G.t - 1.1) * 4));
+  if (G.scene === 'intro' && G.level === 3 && G.t > 1.1 && G.t < MUT_END - 0.9) text('KINESEN MUTERAR!', W / 2, 190, 78 * Math.min(1, (G.t - 1.1) * 5), { alpha: 0.75 + 0.25 * Math.sin(G.t * 24) });
+  else if (G.scene === 'intro' && G.t > (G.level === 3 ? MUT_END - 0.9 : 1.1)) text(G.level === 3 ? 'LADYBOYEN!' : 'BOSS!', W / 2, 250, 130 * Math.min(1, (G.t - (G.level === 3 ? MUT_END - 0.9 : 1.1)) * 4));
   if (G.scene === 'boss' && B.hp === B.max && B.st !== 'dead') text('Hoppa på honom när han är yr!', W / 2, 150, 34, { alpha: B.st === 'dizzy' ? 1 : 0.75 });   // stays until the first hit
   if (G.scene === 'boss' && B.st === 'mutate') {
     if (B.t < MUT) text('KINESEN MUTERAR!', W / 2, 190, 78 * Math.min(1, B.t * 5), { alpha: 0.75 + 0.25 * Math.sin(B.t * 24) });
