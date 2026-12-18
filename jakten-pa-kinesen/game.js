@@ -895,11 +895,20 @@ $('btnFull').addEventListener('click', e => {
     if (p && p.then) p.then(lock).catch(() => {}); else lock();
   } catch (e) { /* not allowed here */ }
 });
-// a touch screen held upright: turn the game a quarter instead of asking the player to turn the phone
-const upright = matchMedia('(orientation: portrait) and (pointer: coarse)');
-const setTurn = () => { document.body.classList.toggle('turn', upright.matches); clearInput(); };
-if (upright.addEventListener) upright.addEventListener('change', setTurn); else upright.addListener(setTurn);
-setTurn();
+// size and turn come from the real window size, measured again after every rotation: phones report the new size late and
+// browser bars come and go, so CSS units alone left the game at the wrong size after turning the phone back and forth
+const coarse = matchMedia('(pointer: coarse)');
+function fit() {
+  const vv = window.visualViewport, w = Math.round((vv && vv.width) || innerWidth), h = Math.round((vv && vv.height) || innerHeight);
+  const st = document.documentElement.style; st.setProperty('--vw', w + 'px'); st.setProperty('--vh', h + 'px');
+  const turn = coarse.matches && h > w;   // a touch screen held upright: turn the game a quarter instead of asking the player to
+  if (turn !== document.body.classList.contains('turn')) { document.body.classList.toggle('turn', turn); clearInput(); }
+}
+let fitTimers = [];
+function refit() { fit(); fitTimers.forEach(clearTimeout); fitTimers = [120, 400, 900].map(t => setTimeout(fit, t)); }
+addEventListener('resize', refit); addEventListener('orientationchange', refit);
+if (window.visualViewport) visualViewport.addEventListener('resize', refit);
+fit();
 
 /* ---------- boot ---------- */
 let last = 0;
