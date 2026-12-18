@@ -27,7 +27,7 @@ const CREDITS = [
   'Musik: "Le Grand Chase" av Kevin MacLeod (incompetech.com), förkortad, CC BY 4.0 (creativecommons.org/licenses/by/4.0)  ·  "muay thai hard fight" av madmakingmistery (itch.io), CC0',
   'Ljud: "Muay Thai.wav" av RTB45 (freesound.org), bearbetad, CC BY 4.0 (creativecommons.org/licenses/by/4.0)  ·  "city_16" av garsipal, CC0',
 ];
-const VOICES = { lyssna: 'vo-lyssna.mp3', hordu: 'vo-hor-du.mp3' };   // Eddie K's own lines, played once: boss entrance and knockout
+const VOICES = { lyssna: 'vo-lyssna.mp3', hordu: 'vo-hor-du.mp3' };   // Eddie K's own lines: boss entrance and knockout, and now and then on a jump or a crash
 const SOUNDS = { boss: 'music-boss.mp3', crowd: 'amb-crowd.mp3', run: 'music-run.mp3', street: 'amb-street.mp3' }; // a missing file is skipped
 
 // where each effect sits on 10a-effects (1914 x 822)
@@ -43,6 +43,7 @@ const FX_RECTS = {
 const UI_NAMES = [['title'], ['button', 'buttonHi', 'panel'], ['knockout', 'cleared', 'bubble']];
 // pose order on the sheets
 const EP = { up: 0, apex: 1, fall: 2, land: 3, duck: 4, hurt: 5, stumble: 6, stomp: 7, point: 8, tired: 9, win: 10, knees: 11 };
+const LP = { idle: 0, wave: 1, kiss: 2, hip: 3, laugh: 4, walk: 5, lamp: 6, surprise: 7 };   // 06-ladyboy, in sheet order
 const BP = { idle: 0, crouch: 1, jump: 2, slam: 3, log: 4, bomb: 5, fire: 6, dash: 7, hurt: 8, dizzy: 9, panic: 10, dead: 11 };
 
 const S = {};          // sprites
@@ -204,7 +205,10 @@ const sfx = {
   lose: () => [392, 330, 262, 196].forEach((f, i) => setTimeout(() => tone(f, f, 0.22, 'triangle', 0.14), i * 160)),
 };
 const VO = {};
-function say(k) { const a = VO[k]; if (!a || muted) return; a.currentTime = 0; a.volume = 1; a.play().catch(() => {}); }
+let voFree = 0;        // no shouted line before this time, so they never pile up or wear thin
+function say(k) { const a = VO[k]; if (!a || muted) return; for (const o in VO) if (o !== k) VO[o].pause(); a.currentTime = 0; a.volume = 1; a.play().catch(() => {}); voFree = performance.now() + ((a.duration || 2) + 0.4) * 1000; }
+// a line as a sound effect: only when no other line is running, after a pause, and not every time
+function shout(k, chance, pause) { if (performance.now() < voFree || Math.random() > chance) return; say(k); voFree += pause * 1000; }
 let music = '';
 function setMusic(mode) {
   music = mode;
@@ -224,8 +228,17 @@ function draw(f, x, footY, sc, o = {}) {
   if (o.rot) { ctx.translate(0, -f.h * sc / 2); ctx.rotate(o.rot); ctx.translate(0, f.h * sc / 2); }
   ctx.scale((o.flip ? -1 : 1) * sc * (o.sx || 1), sc * (o.sy || 1));
   if (o.alpha != null) ctx.globalAlpha = o.alpha;
-  ctx.drawImage(f.c, -f.ax, -f.h);
+  ctx.drawImage(o.white ? whiteOf(f) : f.c, -f.ax, -f.h);
   ctx.restore();
+}
+// the same cut-out filled white, made once: the two shapes the boss flickers between while he mutates
+function whiteOf(f) {
+  if (!f.wc) {
+    const c = document.createElement('canvas'); c.width = f.c.width; c.height = f.c.height;
+    const x = c.getContext('2d'); x.drawImage(f.c, 0, 0); x.globalCompositeOperation = 'source-in'; x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height);
+    f.wc = c;
+  }
+  return f.wc;
 }
 function drawC(f, x, y, width, o = {}) { // centred on x,y
   if (!f) return;
@@ -272,7 +285,7 @@ function resetPlayer(full) {
 }
 function startLevel(n, atBoss) {
   G.level = n; const L = LV[n];
-  Object.assign(G, { scene: 'run', t: 0, dist: 0, speed: L.speed * 0.6, obs: [], shots: [], pops: [], parts: [], nextObs: 900, tukAt: [0.35, 0.75], spawned: 0, kx: 1120, shake: 0, wasBoss: false, lady: null, bossMade: false });
+  Object.assign(G, { scene: 'run', t: 0, dist: 0, speed: L.speed * 0.6, obs: [], shots: [], pops: [], parts: [], nextObs: 900, tukAt: [0.35, 0.75], spawned: 0, kx: 1120, shake: 0, wasBoss: false, lady: null, bossMade: false, guest: { x: 1700, visit: 0 } });
   if (atBoss) Object.assign(G, { dist: L.len, speed: L.speed, tukAt: [], kx: 930 });   // straight to the boss
   P.win = false; B.max = 0; clearInput();
   resetPlayer(true);
@@ -286,7 +299,7 @@ function puff(x, y, n = 3, big = false) {
 function hurtPlayer(pushDir) {
   if (P.inv > 0 || P.tuk > 0 || G.scene === 'over') return false;
   P.hp--; P.hurt = 0.6; P.inv = 1.5; G.shake = 10; G.flash = 0.12;
-  sfx.hit(); pop(pick(['BAM', 'SMACK', 'POW']), P.x + 40, GROUND - P.y - 150, 210);
+  sfx.hit(); pop(pick(['BAM', 'SMACK', 'POW']), P.x + 40, GROUND - P.y - 150, 210); shout('hordu', 0.7, 3);
   if (G.scene === 'boss') { P.vy = 520; P.ground = false; P.kb = (pushDir || -1) * 420; P.kbT = 0.35; }
   else G.dist = Math.max(0, G.dist - 260);
   if (P.hp <= 0) { G.wasBoss = G.scene === 'boss'; G.scene = 'over'; G.t = 0; P.y = 0; P.vy = 0; P.ground = true; P.kbT = 0; setMusic(''); sfx.lose(); }
@@ -310,7 +323,7 @@ function physics(dt, bossMode) {
   }
   if (K.jumpBuf > 0 && P.ground && P.hurt < 0.3) {
     P.vy = P.tuk > 0 ? 760 : bossMode ? 1120 : 900; P.ground = false; P.bounced = false; P.dbl = false; P.air = 0; K.jumpBuf = 0;
-    sfx.jump(); puff(P.x, GROUND, 2);
+    sfx.jump(); puff(P.x, GROUND, 2); shout('lyssna', 0.3, 5);
   }
   if (!P.ground) {
     P.air = (P.air || 0) + dt;
@@ -349,6 +362,33 @@ function drawPlayer() {
 }
 
 /* ---------- run scene ---------- */
+// The ladyboy (Kinesen's alter ego) stands on the pavement in the background of every run.
+// Scenery only: she is outside collisions and scoring.
+const GUEST_Y = 577, GUEST_H = 157;
+function updateGuest(dt) {
+  const a = G.guest; if (!a) return;
+  a.x -= G.speed * dt;
+  if (G.scene === 'intro') a.x -= 420 * dt;                          // walks off before the boss turns up
+  else if (a.x < -160 && G.dist < LV[G.level].len - 3200) { a.visit++; a.x = W + rand(1500, 3400); }
+}
+function drawGuest() {
+  const a = G.guest; if (!a || !S.lady || S.lady.frames.length < 8 || a.x < -110 || a.x > W + 120) return;
+  const dx = a.x - P.x, v = a.visit % 4, t = G.t, leaving = G.scene === 'intro';
+  let pose;
+  if (leaving) pose = LP.walk;
+  else if (v === 3) pose = LP.lamp;
+  else if (dx > 550) pose = v === 2 ? LP.walk : LP.idle;
+  else if (dx > 300) pose = v === 1 ? LP.hip : LP.wave;
+  else if (P.tuk > 0 || P.hurt > 0) pose = LP.surprise;
+  else if (dx < -90) pose = LP.hip;
+  else pose = v === 2 || P.y > 55 ? LP.laugh : LP.kiss;
+  const walking = pose === LP.walk, at = walking && !leaving ? (550 - dx) * 0.09 : 0;
+  const sway = pose === LP.lamp ? 0 : Math.sin(t * (pose === LP.laugh ? 15 : 4));
+  const x = a.x + at, y = GUEST_Y - (walking ? Math.abs(Math.sin((leaving ? t * 60 : at) / 6)) * 3 : 0);
+  const alpha = leaving ? clamp((2.6 - t) * 2.5, 0, 1) : 1;
+  ctx.save(); ctx.globalAlpha = 0.35 * alpha; ctx.fillStyle = '#0b0708'; ctx.beginPath(); ctx.ellipse(x, GUEST_Y + 2, GUEST_H * 0.27, 7, 0, 0, 7); ctx.fill(); ctx.restore();
+  draw(S.lady.frames[pose], x, y, GUEST_H / S.lady.ref, { rot: walking ? 0.035 : 0.015 * sway, sy: 1 + sway * (pose === LP.laugh ? 0.022 : 0.009), alpha });
+}
 function spawnObstacle() {
   const sheet = S[LV[G.level].obs], n = G.spawned++;
   // level 1 opens with one of each, with a word over it, so jump and duck are learnt at once
@@ -378,6 +418,7 @@ function updateRun(dt) {
   G.scroll += G.speed * dt; G.dist += G.speed * dt;
   P.runT = (P.runT || 0) + G.speed * dt / 36;
   P.moving = true; P.face = 1;
+  updateGuest(dt);
   physics(dt, false);
   if (P.tuk > 0) {
     P.tuk -= dt; P.boost -= dt; P.ram -= dt;
@@ -425,16 +466,20 @@ function drawObstacles() {
 }
 
 /* ---------- boss ---------- */
+const LADY_ATK = ['kiss', 'fire'], LADY_H = 330, MUT = 1.9;   // the mutated boss: her attacks, her height, seconds of flicker before she appears
 function newBoss() {
   const L = LV[G.level];
-  Object.assign(B, { x: 1040, y: 0, vy: 0, vx: 0, hp: L.bossHp, max: L.bossHp, h: L.bossH, st: 'idle', t: 0, wait: 1.5, count: 0, pose: BP.idle, flash: 0, home: 1040, last: '', second: false, kind: '', fired: false, hop: false, scared: false });
+  Object.assign(B, { x: 1040, y: 0, vy: 0, vx: 0, hp: L.bossHp, max: L.bossHp, h: L.bossH, st: 'idle', t: 0, wait: 1.5, count: 0, pose: BP.idle, flash: 0, home: 1040, last: '', second: false, kind: '', fired: false, hop: false, scared: false, form: '', beep: 0 });
   G.lady = null;
 }
 function bossBox() { const low = B.st === 'dizzy' || B.st === 'slam'; return { x: B.x, w: B.h * 0.5, y: B.y, h: B.h * (low ? 0.72 : 0.84) }; }
 function go(st) { B.st = st; B.t = 0; }
 function bossAttack(kind) {
   const L = LV[G.level], lv = G.level;
-  if (kind === 'log') {
+  if (kind === 'kiss') {                                           // the ladyboy's own: three blown kisses along the ground, jump them
+    for (let i = 0; i < 3; i++) G.shots.push({ kind: 'kiss', x: B.x - B.h * 0.3 + i * 430, y: 20, vx: -640, w: 64, h: 56, t: 0, ph: i * 1.7 });
+    tone(900, 1500, 0.14, 'sine', 0.12); setTimeout(() => tone(1100, 1700, 0.14, 'sine', 0.1), 130);
+  } else if (kind === 'log') {
     G.shots.push({ kind: 'log', x: B.x - B.h * 0.3, y: 18, vx: -(520 + lv * 70), w: 110, h: 44, rot: 0 });
     if (lv >= 2) G.shots.push({ kind: 'log', x: B.x - B.h * 0.3 + 520, y: 18, vx: -(520 + lv * 70), w: 110, h: 44, rot: 0 });
   } else if (kind === 'bomb') {
@@ -457,7 +502,7 @@ function updateBoss(dt) {
   if (P.kbT > 0) { P.kbT -= dt; P.x += P.kb * dt; mv = 0; }
   if (P.hurt > 0.3) mv = 0;
   // no hiding behind him while he stands at his spot throwing things
-  const wall = (B.st === 'idle' || B.st === 'throw' || B.st === 'tele') && B.y <= 0 ? Math.min(W - 60, B.x + 70) : W - 60;
+  const wall = (B.st === 'idle' || B.st === 'throw' || B.st === 'tele' || B.st === 'mutate') && B.y <= 0 ? Math.min(W - 60, B.x + 70) : W - 60;
   P.x = clamp(P.x + mv * 420 * dt, 60, wall);
   P.moving = mv !== 0; if (mv) { P.runT = (P.runT || 0) + dt * 13; }
   P.face = B.st === 'dead' ? 1 : (P.x <= B.x ? 1 : -1);
@@ -466,15 +511,18 @@ function updateBoss(dt) {
   if (B.st === 'idle') {
     B.pose = BP.idle;
     if (B.t > B.wait) {
-      if (!B.scared && B.hp <= Math.ceil(B.max / 2)) {           // once per fight: the ladyboy turns up behind him
+      if (!B.scared && G.level === 3 && B.hp <= Math.ceil(B.max / 2)) {   // last level: he mutates into his alter ego instead
+        B.scared = true; B.beep = 0; G.shots = []; go('mutate');
+      }
+      else if (!B.scared && B.hp <= Math.ceil(B.max / 2)) {      // once per fight: the ladyboy turns up behind him
         B.scared = true; G.lady = { x: W + 130, t: 0 }; G.shots = G.shots.filter(s => s.kind === 'bomb'); go('panic');
         tone(520, 1250, 0.3, 'sine', 0.14); setTimeout(() => tone(1250, 700, 0.25, 'sine', 0.12), 300);
       }
       else if (B.count >= 2) { go('tele'); sfx.warn(); }
-      else { B.kind = pick(L.atk.filter(a => a !== B.last)); B.last = B.kind; B.fired = false; go('throw'); }
+      else { B.kind = pick((B.form === 'lady' ? LADY_ATK : L.atk).filter(a => a !== B.last)); B.last = B.kind; B.fired = false; go('throw'); }
     }
   } else if (B.st === 'throw') {
-    B.pose = BP[B.kind];
+    B.pose = BP[B.kind] ?? BP.idle;
     if (!B.fired && B.t > 0.35) { B.fired = true; bossAttack(B.kind); }
     if (B.t > 0.85) { B.count++; B.wait = rand(0.8, 1.2) - G.level * 0.12; go('idle'); }
   } else if (B.st === 'tele') {
@@ -499,12 +547,22 @@ function updateBoss(dt) {
       B.x += B.vx * dt; B.y += B.vy * dt; B.vy -= 2600 * dt;
       if (B.y <= 0 && B.vy < 0) { B.y = 0; B.hop = false; puff(B.x, GROUND, 5, true); G.shake = 8; go('dizzy'); }
     }
+  } else if (B.st === 'mutate') {                                // shakes, flickers between the two shapes, bursts: the ladyboy stands there
+    B.pose = BP.panic; B.x = B.home + (B.t < MUT ? Math.sin(B.t * 60) * (3 + B.t * 4) : 0);
+    if (B.t < MUT) {
+      if (B.t > B.beep) { B.beep += 0.16; tone(300 + B.t * 500, 360 + B.t * 560, 0.1, 'square', 0.07); G.shake = Math.max(G.shake, 2 + B.t * 3); if (B.t > 0.5) puff(B.x + rand(-70, 70), GROUND - rand(20, B.h * 0.8), 1); }
+    } else if (B.form !== 'lady') {
+      B.form = 'lady'; B.h = LADY_H; B.x = B.home; G.shake = 18; G.flash = 0.1; sfx.boom(); sfx.win();
+      pop('BOOM', B.x, GROUND - B.h - 30, 320); puff(B.x, GROUND - B.h * 0.4, 10, true);
+      G.parts.push({ burst: true, x: B.x, y: GROUND - B.h * 0.5, t: 0, life: 0.4, size: 520 });
+    }
+    if (B.t > MUT + 1.4) { B.count = 0; B.second = false; B.last = ''; B.wait = 0.7; go('idle'); }
   } else if (B.st === 'dizzy') {
     B.pose = BP.dizzy;
     if (B.t > 2.6 - G.level * 0.1) go('back');
   } else if (B.st === 'hurt') {
     B.pose = BP.hurt;
-    if (B.t > 0.7) { if (B.hp <= 0) { go('dead'); P.win = true; sfx.win(); say('hordu'); setMusic(''); G.shots = []; } else go('back'); }
+    if (B.t > 0.7) { if (B.hp <= 0) { if (B.form === 'lady') { B.form = ''; B.h = L.bossH; puff(B.x, GROUND - 120, 10, true); G.parts.push({ burst: true, x: B.x, y: GROUND - 130, t: 0, life: 0.35, size: 440 }); } go('dead'); P.win = true; sfx.win(); say('hordu'); setMusic(''); G.shots = []; } else go('back'); }
   } else if (B.st === 'back') {
     if (B.t === dt || !B.hop) { B.hop = true; const T = 2 * 820 / 2600; B.vy = 820; B.vx = (B.home - B.x) / T; }
     B.pose = BP.dash; B.x += B.vx * dt; B.y += B.vy * dt; B.vy -= 2600 * dt;
@@ -529,14 +587,18 @@ function updateBoss(dt) {
     if (B.hp <= 0) pop('KRASCH', B.x - 60, GROUND - bb.h - 150, 320);
   } else if (overlap(pb, bb) && B.st !== 'dead') {
     const dir = P.x < B.x || wall < W - 60 ? -1 : 1;          // from behind him you are thrown back to the front
-    if (B.st === 'dizzy' || B.st === 'hurt' || B.st === 'back' || B.st === 'panic') { if (P.ground) P.x = clamp(B.x + dir * (bb.w / 2 + pb.w / 2 + 2), 60, W - 60); }
+    if (B.st === 'dizzy' || B.st === 'hurt' || B.st === 'back' || B.st === 'panic' || B.st === 'mutate') { if (P.ground) P.x = clamp(B.x + dir * (bb.w / 2 + pb.w / 2 + 2), 60, W - 60); }
     else hurtPlayer(dir);
   }
 
   // projectiles
   for (const s of G.shots) {
     s.t += dt;
-    if (s.kind === 'log') {
+    if (s.kind === 'kiss') {
+      s.x += s.vx * dt; s.y = 22 + Math.sin(s.t * 6 + s.ph) * 12;
+      if (overlap(pb, { x: s.x, w: s.w * 0.7, y: s.y, h: s.h })) hurtPlayer(-1);
+      if (s.x < -120) s.gone = true;
+    } else if (s.kind === 'log') {
       s.x += s.vx * dt; s.rot -= 8 * dt;
       if (overlap(pb, { x: s.x, w: s.w * 0.7, y: s.y, h: s.h })) hurtPlayer(-1);
       if (s.x < -120) s.gone = true;
@@ -563,7 +625,29 @@ function drawBoss(scaleIn = 1) {
   const L = LV[G.level], x = B.x, y = GROUND - B.y, t = G.t;
   const blink = B.flash > 0 && ((t * 20) | 0) % 2 === 0;
   if (blink) return;
-  if (L.sheet && S[L.sheet]) {
+  if (B.st === 'mutate' && B.t < MUT && S.lady && L.sheet) {       // the two shapes, white, swapping faster and faster
+    const k = B.t / MUT, lady = B.t > 0.45 && ((B.t * (5 + k * 22)) | 0) % 2 === 1, pulse = 1 + Math.sin(B.t * 40) * 0.03 * k;
+    if (lady) draw(S.lady.frames[LP.idle], x, y, LADY_H / S.lady.ref * pulse, { white: true });
+    else draw(S[L.sheet].frames[BP.panic], x, y, B.h / S[L.sheet].ref * pulse, { white: B.t > 0.45 });
+    return;
+  }
+  if (B.form === 'lady' && S.lady) {
+    const sh = S.lady, sc = B.h / sh.ref * scaleIn, o = {};
+    let i = LP.hip;
+    switch (B.st) {
+      case 'idle': o.sy = 1 + Math.sin(t * 6) * 0.02; break;
+      case 'throw': i = B.kind === 'kiss' ? LP.kiss : LP.wave; break;
+      case 'tele': i = LP.laugh; o.sy = 1 + Math.sin(t * 30) * 0.02; break;
+      case 'air': i = LP.walk; o.rot = -0.12; break;
+      case 'slam': o.sy = 0.84; o.sx = 1.1; break;
+      case 'dizzy': i = LP.surprise; o.rot = Math.sin(t * 7) * 0.06; break;
+      case 'hurt': i = LP.surprise; o.rot = 0.25; break;
+      case 'back': i = LP.walk; o.flip = true; break;
+      case 'mutate': i = LP.laugh; o.sy = 1 + Math.sin(t * 30) * 0.025; break;
+    }
+    draw(sh.frames[i], x, y, sc, o);
+    if (B.st === 'dizzy') for (let n = 0; n < 3; n++) { const a = t * 5 + n * 2.1; drawC(S.fx.star, x + Math.cos(a) * B.h * 0.2, y - B.h * 0.98 + Math.sin(a) * 12, 34); }
+  } else if (L.sheet && S[L.sheet]) {
     const sh = S[L.sheet], f = sh.frames[B.pose], sc = B.h / sh.ref * scaleIn;
     const o = {};
     if (B.pose === BP.idle) o.sy = 1 + Math.sin(t * 6) * 0.025;
@@ -600,9 +684,18 @@ function drawLady() {
   const leaving = l.t >= 4.2, i = n < 8 ? 0 : leaving || walking ? 5 : [1, 2, 3, 4][(((l.t - 0.6) * 1.3) | 0) % 4];
   draw(fr[i], l.x, GROUND + Math.abs(Math.sin(l.t * (walking || leaving ? 12 : 5))) * -6, 240 / S.lady.ref, { flip: n >= 8 && leaving });
 }
+// a blown kiss: drawn, not a letter, so it looks the same on every phone (pink, the life hearts are red)
+function kissHeart(x, y, r, rot) {
+  ctx.save(); ctx.translate(x, y); ctx.rotate(rot); ctx.scale(r / 16, r / 16);
+  ctx.beginPath(); ctx.moveTo(0, 14); ctx.bezierCurveTo(-22, -2, -14, -18, 0, -7); ctx.bezierCurveTo(14, -18, 22, -2, 0, 14); ctx.closePath();
+  ctx.lineJoin = 'round'; ctx.lineWidth = 7; ctx.strokeStyle = '#f4efe6'; ctx.stroke(); ctx.lineWidth = 3.5; ctx.strokeStyle = '#0b0708'; ctx.stroke();
+  ctx.fillStyle = '#ff5fa2'; ctx.fill();
+  ctx.restore();
+}
 function drawShots() {
   for (const s of G.shots) {
-    if (s.kind === 'log') drawC(S.fx.log, s.x, GROUND - s.y - s.h / 2, 140, { rot: s.rot * 0.15 });
+    if (s.kind === 'kiss') kissHeart(s.x, GROUND - s.y - s.h / 2, 30 * (1 + Math.sin(s.t * 14 + s.ph) * 0.1), Math.sin(s.t * 6 + s.ph) * 0.2);
+    else if (s.kind === 'log') drawC(S.fx.log, s.x, GROUND - s.y - s.h / 2, 140, { rot: s.rot * 0.15 });
     else if (s.kind === 'ring') drawC(S.fx.ring, s.x, GROUND - 16, 150 + s.t * 60, { alpha: clamp(1.4 - s.t * 0.6, 0.3, 1) });
     else if (s.kind === 'bomb') { const sc = s.phase === 'fuse' ? 1 + Math.sin(s.t * 40) * 0.12 : 1; drawC(S.fx.bomb, s.x, GROUND - s.y - 34, 78 * sc, { rot: s.phase === 'fly' ? s.t * 6 : 0 }); }
     else if (s.kind === 'fire') {
@@ -624,7 +717,7 @@ function update(dt) {
     case 'intro': {
       G.speed *= Math.pow(0.02, dt); G.scroll += G.speed * dt;
       P.runT = (P.runT || 0) + G.speed * dt / 36; physics(dt, false); P.x += (250 - P.x) * dt * 3;
-      G.kx += (1040 - G.kx) * Math.min(1, dt * 4);
+      G.kx += (1040 - G.kx) * Math.min(1, dt * 4); updateGuest(dt);
       for (const o of G.obs) if (o.fly) { o.x += o.fvx * dt; o.fy = (o.fy || 0) + o.fvy * dt; o.fvy -= 1800 * dt; o.rot = (o.rot || 0) + 9 * dt; } else o.x -= G.speed * dt;
       if (!G.bossMade && G.t > 1.0) { G.bossMade = true; newBoss(); G.shake = 14; sfx.boom(); puff(1040, GROUND, 8, true); G.parts.push({ burst: true, x: 1040, y: GROUND - 120, t: 0, life: 0.35, size: 420 }); setMusic('boss'); }
       if (G.t > 2.7) { G.scene = 'boss'; G.t = 0; G.bossMade = false; G.obs = []; clearInput(); P.hp = Math.min(6, P.hp + 2); P.win = false; }
@@ -658,7 +751,7 @@ function hud() {
     if (P.tuk > 0) { ctx.fillStyle = '#0b0708'; ctx.fillRect(28, 78, 168, 14); ctx.fillStyle = '#f4efe6'; if (P.tuk > 1.2 || ((G.t * 10) | 0) % 2) ctx.fillRect(31, 81, 162 * clamp(P.tuk / 4.5, 0, 1), 8); }
   } else if (G.scene === 'boss' && B.max) {
     const w = 300, x0 = W - 30 - w;
-    text('KINESEN', x0 + w, 30, 28, { align: 'right' });
+    text(B.form === 'lady' ? 'LADYBOYEN' : 'KINESEN', x0 + w, 30, 28, { align: 'right' });
     ctx.fillStyle = '#0b0708'; ctx.fillRect(x0 - 4, 50, w + 8, 24);
     for (let i = 0; i < B.max; i++) { ctx.fillStyle = i < B.hp ? '#e11d1d' : '#3a3033'; ctx.fillRect(x0 + i * (w / B.max) + 2, 54, w / B.max - 4, 16); }
   }
@@ -696,6 +789,7 @@ function render() {
   // world
   const behind = G.scene === 'run' || G.scene === 'intro';
   if (behind) {
+    drawGuest();
     if (!(G.scene === 'intro' && G.t > 1.0)) draw(S.kinRun.frames[((G.scroll / 40) | 0) % 8], G.kx, GROUND, 168 / S.kinRun.ref);
     if (P.tuk > 0 || G.speed > 620) drawC(S.fx.speed, P.x - 190, GROUND - 90, 300, { alpha: 0.7 });
   }
@@ -720,6 +814,10 @@ function render() {
 
   if (G.scene === 'intro' && G.t > 1.1) text('BOSS!', W / 2, 250, 130 * Math.min(1, (G.t - 1.1) * 4));
   if (G.scene === 'boss' && B.hp === B.max && B.st !== 'dead') text('Hoppa på honom när han är yr!', W / 2, 150, 34, { alpha: B.st === 'dizzy' ? 1 : 0.75 });   // stays until the first hit
+  if (G.scene === 'boss' && B.st === 'mutate') {
+    if (B.t < MUT) text('KINESEN MUTERAR!', W / 2, 190, 78 * Math.min(1, B.t * 5), { alpha: 0.75 + 0.25 * Math.sin(B.t * 24) });
+    else text('LADYBOYEN!', W / 2, 190, 120 * Math.min(1, (B.t - MUT) * 6));
+  }
   if (G.scene === 'run') for (const o of G.obs) {
     if (o.tut && !o.done && !o.fly && o.x < W - 60) text(o.tut + (o.stack ? '  hoppa igen i luften' : G.touch ? '' : o.kind === 'bird' ? '  ↓' : '  mellanslag'), clamp(o.x, 160, W - 160), GROUND - 270, 44);
     if (o.kind === 'tuk' && P.tuk <= 0 && o.x < W - 60) text('KÖR PÅ DEN!', clamp(o.x, 160, W - 160), GROUND - 215, 34);
