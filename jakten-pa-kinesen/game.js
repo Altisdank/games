@@ -1,0 +1,797 @@
+/* Jakten – side-scrolling chase with a boss at the end of each level.
+   Sprites are cut out of the sheets in assets/ at load time by slicer.js. */
+'use strict';
+
+const W = 1280, H = 720, GROUND = 664;
+// Double jump: part of the game. index.html?enkelhopp turns it off (for comparing while testing).
+const DOUBLE = !new URLSearchParams(location.search).has('enkelhopp');
+const cv = document.getElementById('game'), ctx = cv.getContext('2d');
+const $ = id => document.getElementById(id);
+const rand = (a, b) => a + Math.random() * (b - a);
+const pick = a => a[(Math.random() * a.length) | 0];
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+
+/* ---------- assets ---------- */
+const IMAGES = {
+  eddieRun: '01-eddie-run.webp', kinRun: '02-kinesen-run.webp', pose: '03-eddie-poses.webp',
+  forms: '04-kinesen-boss-forms.webp', boss2: '05a-boss-form2-anim.webp', boss3: '05b-boss-form3-anim.webp',
+  tuk: '07-tuktuk.webp', bg1: '08a-bg-soi1.webp', bg2: '08b-bg-soi2.webp', bg3: '08c-bg-soi3.webp',
+  obs1: '09a-obstacles-night-market.webp', obs2: '09b-obstacles-chinatown.webp', obs3: '09c-obstacles-canal.webp',
+  fx: '10a-effects.webp', ui: '10b-title-ui.webp',
+  lady: '06-ladyboy.webp',   // the owner's sheet: 8 poses, 4 x 2, facing left
+};
+const LADY_GRID = [4, 2];
+// shown on the title screen: the CC BY clips need their makers named
+const CREDITS = [
+  'Musik: "Le Grand Chase" av Kevin MacLeod (incompetech.com), förkortad, CC BY 4.0 (creativecommons.org/licenses/by/4.0)  ·  "muay thai hard fight" av madmakingmistery (itch.io), CC0',
+  'Ljud: "Muay Thai.wav" av RTB45 (freesound.org), bearbetad, CC BY 4.0 (creativecommons.org/licenses/by/4.0)  ·  "city_16" av garsipal, CC0',
+];
+const SOUNDS = { boss: 'music-boss.mp3', crowd: 'amb-crowd.mp3', run: 'music-run.mp3', street: 'amb-street.mp3' }; // a missing file is skipped
+
+// where each effect sits on 10a-effects (1914 x 822)
+const FX_RECTS = {
+  BAM: [20, 12, 300, 146], POW: [340, 12, 284, 152], KRASCH: [632, 12, 324, 152], SMACK: [964, 12, 324, 152],
+  BOOM: [1292, 12, 300, 160], NASTAN: [1596, 12, 316, 148],
+  burst: [68, 164, 352, 200], dust: [1576, 192, 236, 116], ring: [1024, 196, 488, 136], speed: [476, 204, 492, 120],
+  fire: [1584, 328, 292, 188], bird: [940, 332, 320, 180], bomb: [1340, 336, 192, 184], bigDust: [23, 373, 486, 133],
+  spark: [177, 511, 335, 174], log: [564, 380, 352, 124], star: [1464, 508, 188, 168],
+  heartHalf: [828, 528, 188, 148], heartFull: [508, 532, 180, 144], heartEmpty: [1156, 532, 180, 144],
+  ask: [832, 680, 188, 136], alert: [1140, 680, 188, 136], puff: [524, 688, 184, 120],
+};
+const UI_NAMES = [['title'], ['button', 'buttonHi', 'panel'], ['knockout', 'cleared', 'bubble']];
+// pose order on the sheets
+const EP = { up: 0, apex: 1, fall: 2, land: 3, duck: 4, hurt: 5, stumble: 6, stomp: 7, point: 8, tired: 9, win: 10, knees: 11 };
+const BP = { idle: 0, crouch: 1, jump: 2, slam: 3, log: 4, bomb: 5, fire: 6, dash: 7, hurt: 8, dizzy: 9, panic: 10, dead: 11 };
+
+const S = {};          // sprites
+const SND = {};        // audio elements
+const diag = [];       // notes from slicing
+
+async function loadImage(file) {
+  const r = await fetch('assets/' + file);
+  if (!r.ok) throw new Error(file + ' saknas');
+  const blob = await r.blob();
+  // createImageBitmap also works while the tab is in the background (Image.decode can wait there for ever)
+  if (window.createImageBitmap) { try { return await createImageBitmap(blob); } catch (e) { /* fall back below */ } }
+  const im = new Image();
+  im.src = URL.createObjectURL(blob);
+  await im.decode();
+  return im;
+}
+
+// A cut-out box can overlap its neighbour's box and catch a sliver of it. Rub out small
+// separate shapes that touch the left or right edge of the frame.
+function rubEdges(f) {
+  const x = f.c.getContext('2d'), d = x.getImageData(0, 0, f.w, f.h), p = d.data, n = f.w * f.h;
+  const lab = new Int32Array(n), q = new Int32Array(n), sizes = [0], edge = [false];
+  for (let s0 = 0; s0 < n; s0++) {
+    if (lab[s0] || p[s0 * 4 + 3] < 40) continue;
+    const id = sizes.length; let qh = 0, qt = 0, touch = false; q[qt++] = s0; lab[s0] = id;
+    while (qh < qt) {
+      const c = q[qh++], cx = c % f.w;
+      if (cx === 0 || cx === f.w - 1) touch = true;
+      for (const nb of [c - 1, c + 1, c - f.w, c + f.w]) {
+        if (nb < 0 || nb >= n || lab[nb] || p[nb * 4 + 3] < 40) continue;
+        if ((nb === c - 1 && cx === 0) || (nb === c + 1 && cx === f.w - 1)) continue;
+        lab[nb] = id; q[qt++] = nb;
+      }
+    }
+    sizes.push(qt); edge.push(touch);
+  }
+  const big = Math.max(...sizes);
+  for (let i = 0; i < n; i++) { const l = lab[i]; if (l && edge[l] && sizes[l] < big * 0.05) p[i * 4 + 3] = 0; }
+  x.putImageData(d, 0, 0);
+}
+
+function gridSheet(name, im, cols, rows, opt = {}) {
+  const k = Slicer.keyImage(im);
+  const cells = Slicer.sliceGrid(k, cols, rows);
+  const found = cells.filter(Boolean).length;
+  if (found !== cols * rows) diag.push(`${name}: ${found}/${cols * rows} figurer hittade`);
+  let frames = cells.map(r => (r ? Slicer.crop(k, r) : null));
+  for (const i of opt.clean || []) if (frames[i]) rubEdges(frames[i]);
+  const first = frames.find(Boolean);
+  frames = frames.map(f => f || first);
+  frames.forEach(f => { f.lift = 0; });
+  if (opt.lift) for (let ri = 0; ri < rows; ri++) {
+    const row = frames.slice(ri * cols, ri * cols + cols);
+    const ground = Math.max(...row.map(f => f.bottom));
+    row.forEach(f => { f.lift = Math.min(ground - f.bottom, f.h * 0.18); });
+  }
+  const hs = frames.map(f => f.h).sort((a, b) => a - b);
+  const ref = opt.ref != null ? frames[opt.ref].h : hs[(hs.length * 0.6) | 0];
+  return { frames, ref };
+}
+
+async function loadAll(onStep) {
+  const keys = Object.keys(IMAGES), raw = {};
+  let done = 0;
+  await Promise.all(keys.map(async k => { raw[k] = await loadImage(IMAGES[k]); onStep(++done / (keys.length + 4), 'Hämtar bilder'); }));
+  const step = async (label, fn) => { onStep(Math.min(0.98, ++done / (keys.length + 4)), label); await new Promise(r => setTimeout(r, 0)); fn(); };
+  await step('Skär ut Eddie', () => {
+    S.eddieRun = gridSheet('eddieRun', raw.eddieRun, 4, 2, { lift: true });
+    S.pose = gridSheet('pose', raw.pose, 4, 3, { ref: EP.tired });
+  });
+  await step('Skär ut Kinesen', () => {
+    S.kinRun = gridSheet('kinRun', raw.kinRun, 4, 2, { lift: true });
+    const k = Slicer.keyImage(raw.forms), rows = Slicer.sliceRows(k, [3], 1);
+    S.forms = (rows[0] || []).map(r => Object.assign(Slicer.crop(k, r), { lift: 0 }));
+    if (S.forms.length !== 3) diag.push(`forms: ${S.forms.length}/3`);
+    S.boss2 = gridSheet('boss2', raw.boss2, 4, 3, { ref: BP.idle, clean: [BP.bomb, BP.dead] });
+    S.boss3 = gridSheet('boss3', raw.boss3, 4, 3, { ref: BP.idle, clean: [BP.bomb, BP.dead] });
+  });
+  await step('Skär ut hinder', () => {
+    S.tuk = gridSheet('tuk', raw.tuk, 3, 2, { ref: 0 });
+    S.lady = gridSheet('lady', raw.lady, LADY_GRID[0], LADY_GRID[1], { ref: 0 });
+    S.obs1 = gridSheet('obs1', raw.obs1, 4, 2); S.obs2 = gridSheet('obs2', raw.obs2, 4, 2); S.obs3 = gridSheet('obs3', raw.obs3, 4, 2);
+  });
+  await step('Skär ut effekter', () => {
+    const k = Slicer.keyImage(raw.fx), sx = k.w / 1914, sy = k.h / 822;
+    S.fx = {};
+    const comps = Slicer.components(k, 0, 3);
+    for (const n in FX_RECTS) {
+      const [x, y, w, h] = FX_RECTS[n], r = { x: x * sx, y: y * sy, w: w * sx, h: h * sy };
+      r.cx = r.x + r.w / 2; r.cy = r.y + r.h / 2;
+      // the listed box only says roughly where the effect is: take the shapes whose centre is in it,
+      // so bits of the neighbours do not come along
+      const own = comps.filter(c => c.cx >= r.x && c.cx <= r.x + r.w && c.cy >= r.y && c.cy <= r.y + r.h);
+      let box = r;
+      if (own.length) {                       // never reach outside the listed box: some neighbours touch
+        const u = own.reduce(Slicer.union), x0 = Math.max(u.x, r.x), y0 = Math.max(u.y, r.y);
+        box = { x: x0, y: y0, w: Math.min(u.x + u.w, r.x + r.w) - x0, h: Math.min(u.y + u.h, r.y + r.h) - y0 };
+        box.cx = box.x + box.w / 2; box.cy = box.y + box.h / 2;
+      }
+      S.fx[n] = Object.assign(Slicer.crop(k, box, 0), { lift: 0 });
+    }
+    const u = Slicer.keyImage(raw.ui), rows = Slicer.sliceRows(u, [1, 3, 3], 1);
+    S.ui = {};
+    UI_NAMES.forEach((names, ri) => names.forEach((n, i) => { const r = rows[ri] && rows[ri][i]; if (r) S.ui[n] = Object.assign(Slicer.crop(u, r), { lift: 0 }); else diag.push('ui: ' + n + ' saknas'); }));
+  });
+  S.bg1 = raw.bg1; S.bg2 = raw.bg2; S.bg3 = raw.bg3;
+  await Promise.all(Object.keys(SOUNDS).map(async k => {
+    try {
+      const r = await fetch('assets/' + SOUNDS[k]); if (!r.ok) return;
+      const a = new Audio(URL.createObjectURL(await r.blob())); a.loop = true; a.preload = 'auto'; SND[k] = a;
+    } catch (e) { /* optional */ }
+  }));
+  onStep(1, 'Klart');
+}
+
+/* ---------- sound ---------- */
+let AC = null, OUT = null, muted = false;   // OUT: all made-in-code sounds go through one gain and a limiter
+function audioOn() {
+  if (!AC) { try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { AC = null; } }
+  if (AC && !OUT) {
+    OUT = AC.createGain(); OUT.gain.value = 0.7;
+    const lim = AC.createDynamicsCompressor(); lim.threshold.value = -12; lim.ratio.value = 12; lim.attack.value = 0.003; lim.release.value = 0.15;
+    OUT.connect(lim).connect(AC.destination);
+  }
+  if (AC && AC.state === 'suspended') AC.resume().catch(() => {});
+}
+function tone(f0, f1, dur, type = 'square', vol = 0.12) {
+  if (!AC || !OUT || muted) return;
+  const o = AC.createOscillator(), g = AC.createGain(), t = AC.currentTime;
+  o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(30, f1), t + dur);
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  o.connect(g).connect(OUT); o.start(t); o.stop(t + dur + 0.02);
+}
+function noise(dur, vol = 0.25, freq = 900) {
+  if (!AC || !OUT || muted) return;
+  const n = (AC.sampleRate * dur) | 0, b = AC.createBuffer(1, n, AC.sampleRate), d = b.getChannelData(0);
+  for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n);
+  const s = AC.createBufferSource(), f = AC.createBiquadFilter(), g = AC.createGain();
+  f.type = 'lowpass'; f.frequency.value = freq; g.gain.value = vol; s.buffer = b;
+  s.connect(f).connect(g).connect(OUT); s.start();
+}
+const sfx = {
+  jump: () => tone(360, 760, 0.14, 'square', 0.08),
+  hit: () => { tone(220, 60, 0.28, 'sawtooth', 0.16); noise(0.18, 0.2, 700); },
+  stomp: () => { tone(300, 900, 0.12, 'triangle', 0.2); noise(0.12, 0.25, 1400); },
+  boom: () => { noise(0.5, 0.45, 380); tone(120, 40, 0.4, 'sine', 0.3); },
+  crash: () => { noise(0.3, 0.35, 1800); tone(500, 120, 0.2, 'square', 0.1); },
+  near: () => tone(900, 1300, 0.1, 'triangle', 0.08),
+  pickup: () => { tone(520, 520, 0.08, 'square', 0.08); setTimeout(() => tone(780, 780, 0.12, 'square', 0.08), 80); },
+  warn: () => tone(700, 700, 0.09, 'square', 0.06),
+  win: () => [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => tone(f, f, 0.18, 'square', 0.1), i * 120)),
+  lose: () => [392, 330, 262, 196].forEach((f, i) => setTimeout(() => tone(f, f, 0.22, 'triangle', 0.14), i * 160)),
+};
+let music = '';
+function setMusic(mode) {
+  music = mode;
+  const want = muted ? {} : mode === 'boss' ? { boss: 0.5, crowd: 0.35 } : mode === 'run' ? { run: 0.5, street: 0.3 } : {};
+  for (const k in SND) {
+    const a = SND[k];
+    if (want[k]) { a.volume = want[k]; if (a.paused) a.play().catch(() => {}); }
+    else if (!a.paused) { a.pause(); if (k === 'boss') a.currentTime = 0; }
+  }
+}
+
+/* ---------- drawing helpers ---------- */
+function draw(f, x, footY, sc, o = {}) {
+  if (!f) return;
+  ctx.save();
+  ctx.translate(x, footY - (f.lift || 0) * sc);
+  if (o.rot) { ctx.translate(0, -f.h * sc / 2); ctx.rotate(o.rot); ctx.translate(0, f.h * sc / 2); }
+  ctx.scale((o.flip ? -1 : 1) * sc * (o.sx || 1), sc * (o.sy || 1));
+  if (o.alpha != null) ctx.globalAlpha = o.alpha;
+  ctx.drawImage(f.c, -f.ax, -f.h);
+  ctx.restore();
+}
+function drawC(f, x, y, width, o = {}) { // centred on x,y
+  if (!f) return;
+  const sc = width / f.w;
+  ctx.save(); ctx.translate(x, y); if (o.rot) ctx.rotate(o.rot);
+  ctx.scale((o.flip ? -1 : 1) * sc, sc * (o.sy || 1));
+  if (o.alpha != null) ctx.globalAlpha = o.alpha;
+  ctx.drawImage(f.c, -f.w / 2, -f.h / 2);
+  ctx.restore();
+}
+function text(str, x, y, size, o = {}) {
+  ctx.save();
+  ctx.font = `${size}px Impact, "Arial Narrow Bold", "Helvetica Neue", Arial, sans-serif`;
+  ctx.textAlign = o.align || 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
+  if (o.alpha != null) ctx.globalAlpha = o.alpha;
+  if (o.shadow !== false) { ctx.fillStyle = o.shadowCol || '#e11d1d'; ctx.fillText(str, x + size * 0.06, y + size * 0.07); }
+  ctx.strokeStyle = '#0b0708'; ctx.lineWidth = Math.max(4, size * 0.16); ctx.strokeText(str, x, y);
+  ctx.fillStyle = o.color || '#f4efe6'; ctx.fillText(str, x, y);
+  ctx.restore();
+}
+function drawBg(img, scroll) {
+  const bw = img.width * H / img.height;
+  let x = -(((scroll % bw) + bw) % bw);
+  for (; x < W; x += bw) ctx.drawImage(img, Math.floor(x), 0, Math.ceil(bw) + 1, H);
+}
+
+/* ---------- game state ---------- */
+const LV = [null,
+  { name: 'SOI 1', bg: 'bg1', obs: 'obs1', len: 19000, speed: 430, bossHp: 3, bossH: 250, form: 0, sheet: null, atk: ['log', 'bomb'] },
+  { name: 'SOI 2', bg: 'bg2', obs: 'obs2', len: 22000, speed: 470, bossHp: 4, bossH: 290, form: 1, sheet: 'boss2', atk: ['log', 'bomb', 'fire'] },
+  { name: 'SOI 3', bg: 'bg3', obs: 'obs3', len: 25000, speed: 510, bossHp: 5, bossH: 340, form: 2, sheet: 'boss3', atk: ['log', 'bomb', 'fire'], double: true },
+];
+// ground obstacles, in sheet order: crate, jug, cart, moped, dog, stools, sign, rider
+const OB = [{ h: 84 }, { h: 90 }, { h: 128 }, { h: 98 }, { h: 80, vx: 40 }, { h: 94 }, { h: 132 }, { h: 122, vx: 100 }];
+
+const G = { scene: 'load', level: 1, score: 0, t: 0, scroll: 0, speed: 0, dist: 0, shake: 0, obs: [], shots: [], pops: [], parts: [], nextObs: 0, tukAt: [], kx: 1100, touch: false, flash: 0 };
+const P = { x: 250, y: 0, vy: 0, ground: true, duck: false, hurt: 0, inv: 0, hp: 6, tuk: 0, boost: 0, ram: 0, land: 0, face: 1, bounced: false, moving: false };
+const B = {};
+const K = { jump: false, duck: false, left: false, right: false, jumpBuf: 0, any: false };
+
+function resetPlayer(full) {
+  Object.assign(P, { x: 250, y: 0, vy: 0, ground: true, duck: false, hurt: 0, inv: 0, tuk: 0, boost: 0, ram: 0, land: 0, face: 1, bounced: false, kb: 0, kbT: 0, dbl: false });
+  if (full) P.hp = 6;
+}
+function startLevel(n, atBoss) {
+  G.level = n; const L = LV[n];
+  Object.assign(G, { scene: 'run', t: 0, dist: 0, speed: L.speed * 0.6, obs: [], shots: [], pops: [], parts: [], nextObs: 900, tukAt: [0.35, 0.75], spawned: 0, kx: 1120, shake: 0, wasBoss: false, lady: null, bossMade: false });
+  if (atBoss) Object.assign(G, { dist: L.len, speed: L.speed, tukAt: [], kx: 930 });   // straight to the boss
+  P.win = false; B.max = 0; clearInput();
+  resetPlayer(true);
+  setMusic('run');
+}
+function pop(name, x, y, size = 230) { G.pops.push({ name, x: clamp(x, 140, W - 140), y: clamp(y, 90, H - 120), size, t: 0, life: 0.75, rot: rand(-0.12, 0.12) }); }
+function puff(x, y, n = 3, big = false) {
+  for (let i = 0; i < n; i++) G.parts.push({ x: x + rand(-18, 18), y: y + rand(-6, 6), vx: rand(-90, 90), vy: rand(-70, -10), t: 0, life: rand(0.35, 0.6), size: big ? rand(70, 120) : rand(34, 60) });
+}
+
+function hurtPlayer(pushDir) {
+  if (P.inv > 0 || P.tuk > 0 || G.scene === 'over') return false;
+  P.hp--; P.hurt = 0.6; P.inv = 1.5; G.shake = 10; G.flash = 0.12;
+  sfx.hit(); pop(pick(['BAM', 'SMACK', 'POW']), P.x + 40, GROUND - P.y - 150, 210);
+  if (G.scene === 'boss') { P.vy = 520; P.ground = false; P.kb = (pushDir || -1) * 420; P.kbT = 0.35; }
+  else G.dist = Math.max(0, G.dist - 260);
+  if (P.hp <= 0) { G.wasBoss = G.scene === 'boss'; G.scene = 'over'; G.t = 0; P.y = 0; P.vy = 0; P.ground = true; P.kbT = 0; setMusic(''); sfx.lose(); }
+  return true;
+}
+
+/* ---------- player ---------- */
+function playerBox() {
+  if (P.tuk > 0) return { x: P.x, w: 170, y: P.y, h: 140 };
+  if (P.duck) return { x: P.x + 10, w: 96, y: P.y, h: 66 };
+  return { x: P.x, w: 54, y: P.y, h: 140 };
+}
+const overlap = (a, b) => Math.abs(a.x - b.x) < (a.w + b.w) / 2 && a.y < b.y + b.h && b.y < a.y + a.h;
+
+function physics(dt, bossMode) {
+  const g = 2500;
+  K.jumpBuf -= dt;
+  if (DOUBLE && K.jumpBuf > 0 && !P.ground && !P.dbl && P.tuk <= 0 && P.hurt < 0.3 && (P.air || 0) > 0.1) {   // second jump in the air
+    P.vy = bossMode ? 760 : 800; P.dbl = true; P.bounced = false; P.air = 0; K.jumpBuf = 0;
+    tone(520, 1040, 0.12, 'square', 0.08); puff(P.x, GROUND - P.y, 2);
+  }
+  if (K.jumpBuf > 0 && P.ground && P.hurt < 0.3) {
+    P.vy = P.tuk > 0 ? 760 : bossMode ? 1120 : 900; P.ground = false; P.bounced = false; P.dbl = false; P.air = 0; K.jumpBuf = 0;
+    sfx.jump(); puff(P.x, GROUND, 2);
+  }
+  if (!P.ground) {
+    P.air = (P.air || 0) + dt;
+    if (!K.jump && P.vy > 320 && !P.bounced && P.air > 0.07) P.vy = 320;      // short hop when the button is let go
+    P.vy -= g * dt * (K.duck && P.vy < 200 ? 2 : 1);
+    P.y += P.vy * dt;
+    if (P.y <= 0) { P.y = 0; P.vy = 0; P.ground = true; P.land = 0.12; P.bounced = false; P.dbl = false; puff(P.x, GROUND, 2); }
+  }
+  P.duck = K.duck && P.ground && P.tuk <= 0;
+  P.hurt = Math.max(0, P.hurt - dt); P.inv = Math.max(0, P.inv - dt); P.land = Math.max(0, P.land - dt);
+}
+
+function drawPlayer() {
+  if (P.inv > 0 && P.tuk <= 0 && ((G.t * 14) | 0) % 2 === 0 && G.scene !== 'over') return;
+  const footY = GROUND - P.y, flip = P.face < 0;
+  if (P.tuk > 0) {
+    const f = S.tuk.frames[P.ram > 0 ? 5 : P.boost > 0 ? 4 : 3];
+    const bob = P.ground ? Math.sin(G.t * 30) * 2 : 0;
+    draw(f, P.x, footY + bob, 178 / S.tuk.ref, { rot: P.ground ? 0 : -0.06 });
+    return;
+  }
+  const ps = 172 / S.pose.ref, rs = 176 / S.eddieRun.ref, pf = S.pose.frames;
+  if (G.scene === 'over') return draw(pf[EP.knees], P.x, footY, ps, { flip });
+  if (P.win) return draw(pf[EP.win], P.x, footY + Math.abs(Math.sin(G.t * 8)) * -10, ps, { flip });
+  if (P.hurt > 0.3) return draw(pf[EP.hurt], P.x, footY, ps, { flip });
+  if (P.hurt > 0 && P.ground) return draw(pf[EP.stumble], P.x, footY, ps, { flip });
+  if (!P.ground) {
+    const stomping = G.scene === 'boss' && B.st === 'dizzy' && P.vy < 0 && Math.abs(P.x - B.x) < 150;
+    return draw(pf[stomping ? EP.stomp : P.vy > 280 ? EP.up : P.vy > -280 ? EP.apex : EP.fall], P.x, footY, ps, { flip });
+  }
+  if (P.duck) return draw(pf[EP.duck], P.x, footY, ps, { flip });
+  if (P.land > 0) return draw(pf[EP.land], P.x, footY, ps, { flip });
+  if (G.scene === 'boss' && !P.moving) return draw(pf[EP.tired], P.x, footY + Math.sin(G.t * 6) * 1.5, ps, { flip });
+  const fr = S.eddieRun.frames[((P.runT || 0) | 0) % 8];
+  draw(fr, P.x, footY, rs, { flip });
+}
+
+/* ---------- run scene ---------- */
+function spawnObstacle() {
+  const sheet = S[LV[G.level].obs], n = G.spawned++;
+  // level 1 opens with one of each, with a word over it, so jump and duck are learnt at once
+  if (G.level === 1 && n === 0) { const f = sheet.frames[0]; return G.obs.push({ kind: 'ground', i: 0, f, x: W + 140, y: 0, h: OB[0].h, w: OB[0].h * f.w / f.h, vx: 0, min: 999, tut: 'HOPPA!' }); }
+  if (G.level === 1 && n === 1) return G.obs.push({ kind: 'bird', x: W + 120, y: 96, w: 130, h: 56, vx: 150, min: 999, tut: 'DUCKA!' });
+  // two crates on top of each other: too high for one jump, needs the double jump
+  const stack = tut => { const f = sheet.frames[0]; return G.obs.push({ kind: 'ground', i: 0, f, stack: true, x: W + 140, y: 0, h: OB[0].h, w: OB[0].h * f.w / f.h, vx: 0, min: 999, tut }); };
+  if (DOUBLE && G.level === 1 && n === 2) return stack('DUBBELHOPP!');
+  const r = Math.random();
+  if (DOUBLE && r > 0.86) return stack();
+  if (r < 0.16) return G.obs.push({ kind: 'bird', x: W + 120, y: 96, w: 130, h: 56, vx: 150, min: 999 });
+  if (r < 0.30) return G.obs.push({ kind: 'log', x: W + 120, y: 16, w: 130, h: 44, vx: 210, rot: 0, min: 999 });
+  const i = (Math.random() * 8) | 0, d = OB[i], f = sheet.frames[i];
+  G.obs.push({ kind: 'ground', i, f, x: W + 140, y: 0, h: d.h, w: d.h * f.w / f.h, vx: d.vx || 0, min: 999 });
+}
+function obsBox(o) {
+  if (o.kind === 'ground') return { x: o.x, w: o.w * 0.66, y: 0, h: o.stack ? 160 : o.h * 0.8 };
+  if (o.kind === 'tuk') return { x: o.x, w: 170, y: 0, h: 120 };
+  return { x: o.x, w: o.w * 0.7, y: o.y, h: o.h };
+}
+function updateRun(dt) {
+  const L = LV[G.level], prog = G.dist / L.len;
+  let target = L.speed * (1 + 0.3 * prog);
+  if (P.tuk > 0) target *= P.boost > 0 ? 1.8 : 1.5;
+  if (P.hurt > 0) target *= 0.5;
+  G.speed += (target - G.speed) * Math.min(1, dt * 4);
+  G.scroll += G.speed * dt; G.dist += G.speed * dt;
+  P.runT = (P.runT || 0) + G.speed * dt / 36;
+  P.moving = true; P.face = 1;
+  physics(dt, false);
+  if (P.tuk > 0) {
+    P.tuk -= dt; P.boost -= dt; P.ram -= dt;
+    if (Math.random() < dt * 14) puff(P.x - 90, GROUND - 6, 1);
+    if (P.tuk <= 0) { P.vy = 620; P.ground = false; P.bounced = true; P.inv = 1.2; puff(P.x, GROUND, 5, true); }
+  }
+  G.nextObs -= G.speed * dt;
+  if (G.nextObs <= 0 && G.dist < L.len - 1500) { spawnObstacle(); G.nextObs = rand(680, 1040) - G.level * 40 + (G.obs[G.obs.length - 1].vx || 0) * 1.8; }   // a mover gets more room behind it
+  if (G.tukAt.length && prog > G.tukAt[0]) { G.tukAt.shift(); G.obs.push({ kind: 'tuk', x: W + 220, y: 0, w: 190, h: 150, min: 999 }); G.nextObs = Math.max(G.nextObs, 520); }
+
+  const pb = playerBox();
+  for (const o of G.obs) {
+    if (o.fly) { o.x += o.fvx * dt; o.fy = (o.fy || 0) + o.fvy * dt; o.fvy -= 1800 * dt; o.rot = (o.rot || 0) + 9 * dt; continue; }
+    o.x -= (G.speed + (o.vx || 0)) * dt;
+    if (o.kind === 'log') o.rot -= 7 * dt;
+    const ob = obsBox(o);
+    if (Math.abs(ob.x - pb.x) < (ob.w + pb.w) / 2) o.min = Math.min(o.min, o.kind === 'bird' ? ob.y - (pb.y + pb.h) : pb.y - (ob.y + ob.h));
+    if (!o.done && overlap(pb, ob)) {
+      if (o.kind === 'tuk') {
+        if (P.tuk <= 0) { o.gone = true; P.tuk = 4.5; P.boost = 1.6; P.y = 0; P.vy = 0; P.ground = true; P.inv = 0; P.hurt = 0; sfx.pickup(); pop('POW', P.x + 60, GROUND - 230, 240); puff(P.x, GROUND, 6, true); G.score += 100; }
+      } else if (P.tuk > 0) {
+        o.fly = true; o.done = true; o.fvx = rand(500, 800); o.fvy = rand(600, 900); P.ram = 0.3; G.shake = 8; G.score += 50;
+        sfx.crash(); pop(pick(['KRASCH', 'BAM', 'POW']), o.x + 40, GROUND - 190, 250);
+      } else if (hurtPlayer()) o.done = true;
+    }
+    if (!o.done && o.kind !== 'tuk' && ob.x + ob.w / 2 < pb.x - pb.w / 2) {
+      o.done = true;
+      if (o.min < 36 && P.tuk <= 0) { pop('NASTAN', P.x + 90, GROUND - P.y - 210, 200); sfx.near(); G.score += 25; }
+      else G.score += 10;
+    }
+  }
+  G.obs = G.obs.filter(o => !o.gone && o.x > -260 && o.x < W + 600 && (o.fy || 0) > -900);
+  G.kx = lerp(1140, 930, clamp(prog, 0, 1)) + Math.sin(G.t * 2.2) * 14;
+  G.score += G.speed * dt * 0.02;
+  if (G.dist >= L.len) { G.scene = 'intro'; G.t = 0; G.obs.forEach(o => { if (!o.fly && o.kind !== 'tuk') { o.fly = true; o.done = true; o.fvx = 600; o.fvy = 700; } }); P.tuk = 0; }
+}
+function drawObstacles() {
+  for (const o of G.obs) {
+    const y = GROUND - (o.fy || 0);
+    if (o.kind === 'ground') { draw(o.f, o.x, y, o.h / o.f.h, { rot: o.fly ? o.rot : 0 }); if (o.stack) draw(o.f, o.x + 5, y - o.h * 0.9, o.h / o.f.h * 0.96, { rot: o.fly ? -o.rot : 0 }); }
+    else if (o.kind === 'tuk') draw(S.tuk.frames[0], o.x, GROUND, 178 / S.tuk.ref);
+    else if (o.kind === 'bird') drawC(S.fx.bird, o.x, y - o.y - o.h / 2 + Math.sin(G.t * 10 + o.x * 0.01) * 8, 150, { flip: true, rot: o.fly ? o.rot : 0 });
+    else drawC(S.fx.log, o.x, y - o.y - o.h / 2, 150, { flip: true, rot: o.fly ? o.rot : 0 });
+  }
+}
+
+/* ---------- boss ---------- */
+function newBoss() {
+  const L = LV[G.level];
+  Object.assign(B, { x: 1040, y: 0, vy: 0, vx: 0, hp: L.bossHp, max: L.bossHp, h: L.bossH, st: 'idle', t: 0, wait: 1.5, count: 0, pose: BP.idle, flash: 0, home: 1040, last: '', second: false, kind: '', fired: false, hop: false, scared: false });
+  G.lady = null;
+}
+function bossBox() { const low = B.st === 'dizzy' || B.st === 'slam'; return { x: B.x, w: B.h * 0.5, y: B.y, h: B.h * (low ? 0.72 : 0.84) }; }
+function go(st) { B.st = st; B.t = 0; }
+function bossAttack(kind) {
+  const L = LV[G.level], lv = G.level;
+  if (kind === 'log') {
+    G.shots.push({ kind: 'log', x: B.x - B.h * 0.3, y: 18, vx: -(520 + lv * 70), w: 110, h: 44, rot: 0 });
+    if (lv >= 2) G.shots.push({ kind: 'log', x: B.x - B.h * 0.3 + 520, y: 18, vx: -(520 + lv * 70), w: 110, h: 44, rot: 0 });
+  } else if (kind === 'bomb') {
+    const n = lv >= 3 ? 2 : 1;
+    for (let i = 0; i < n; i++) {
+      const T = 0.95 + i * 0.25, x0 = B.x - B.h * 0.25, y0 = B.h * 0.75, tx = clamp(P.x + (i ? rand(-220, 220) : 0), 80, B.x - 160);
+      G.shots.push({ kind: 'bomb', x: x0, y: y0, vx: (tx - x0) / T, vy: (0.5 * 1800 * T * T - y0) / T, phase: 'fly', t: 0 });
+    }
+  } else if (kind === 'fire') {
+    const xs = [P.x, P.x - 240, P.x + 240].map(x => clamp(x, 70, B.x - 170));
+    [...new Set(xs.map(x => Math.round(x / 60) * 60))].forEach(x => G.shots.push({ kind: 'fire', x, t: 0 }));
+    sfx.warn();
+  }
+}
+function updateBoss(dt) {
+  const L = LV[G.level];
+  B.t += dt; B.flash = Math.max(0, B.flash - dt);
+  // player
+  let mv = (K.right ? 1 : 0) - (K.left ? 1 : 0);
+  if (P.kbT > 0) { P.kbT -= dt; P.x += P.kb * dt; mv = 0; }
+  if (P.hurt > 0.3) mv = 0;
+  // no hiding behind him while he stands at his spot throwing things
+  const wall = (B.st === 'idle' || B.st === 'throw' || B.st === 'tele') && B.y <= 0 ? Math.min(W - 60, B.x + 70) : W - 60;
+  P.x = clamp(P.x + mv * 420 * dt, 60, wall);
+  P.moving = mv !== 0; if (mv) { P.runT = (P.runT || 0) + dt * 13; }
+  P.face = B.st === 'dead' ? 1 : (P.x <= B.x ? 1 : -1);
+  physics(dt, true);
+
+  if (B.st === 'idle') {
+    B.pose = BP.idle;
+    if (B.t > B.wait) {
+      if (!B.scared && B.hp <= Math.ceil(B.max / 2)) {           // once per fight: the ladyboy turns up behind him
+        B.scared = true; G.lady = { x: W + 130, t: 0 }; G.shots = G.shots.filter(s => s.kind === 'bomb'); go('panic');
+        tone(520, 1250, 0.3, 'sine', 0.14); setTimeout(() => tone(1250, 700, 0.25, 'sine', 0.12), 300);
+      }
+      else if (B.count >= 2) { go('tele'); sfx.warn(); }
+      else { B.kind = pick(L.atk.filter(a => a !== B.last)); B.last = B.kind; B.fired = false; go('throw'); }
+    }
+  } else if (B.st === 'throw') {
+    B.pose = BP[B.kind];
+    if (!B.fired && B.t > 0.35) { B.fired = true; bossAttack(B.kind); }
+    if (B.t > 0.85) { B.count++; B.wait = rand(0.8, 1.2) - G.level * 0.12; go('idle'); }
+  } else if (B.st === 'tele') {
+    B.pose = BP.crouch;
+    if (B.t > 0.55) { const T = 2 * 1250 / 2600; B.vy = 1250; B.tx = clamp(P.x, 170, W - 170); B.vx = (B.tx - B.x) / T; go('air'); sfx.jump(); }
+  } else if (B.st === 'air') {
+    B.pose = BP.jump; B.x += B.vx * dt; B.y += B.vy * dt; B.vy -= 2600 * dt;
+    if (B.y <= 0 && B.vy < 0) {
+      B.y = 0; G.shake = 16; sfx.boom(); pop('BOOM', B.x, GROUND - B.h - 30, 300); puff(B.x, GROUND, 8, true);
+      G.shots.push({ kind: 'ring', x: B.x, vx: -600, t: 0 }, { kind: 'ring', x: B.x, vx: 600, t: 0 });
+      go('slam');
+    }
+  } else if (B.st === 'slam') {
+    B.pose = BP.slam;
+    if (B.t > (L.double && !B.second ? 0.7 : 0.45)) { if (L.double && !B.second) { B.second = true; go('tele'); sfx.warn(); } else go('dizzy'); }
+  } else if (B.st === 'panic') {
+    B.pose = B.t < 0.6 ? BP.idle : BP.panic;                   // she is seen first, then he reacts
+    if (B.t < 0.6) { /* has not noticed yet */ }
+    else if (B.t < 1.6) B.x = B.home + Math.sin(B.t * 60) * 5;       // shaking on the spot, then he runs for it
+    else {
+      if (!B.hop) { B.hop = true; const T = 2 * 900 / 2600; B.vy = 900; B.vx = (700 - B.x) / T; sfx.jump(); }
+      B.x += B.vx * dt; B.y += B.vy * dt; B.vy -= 2600 * dt;
+      if (B.y <= 0 && B.vy < 0) { B.y = 0; B.hop = false; puff(B.x, GROUND, 5, true); G.shake = 8; go('dizzy'); }
+    }
+  } else if (B.st === 'dizzy') {
+    B.pose = BP.dizzy;
+    if (B.t > 2.6 - G.level * 0.1) go('back');
+  } else if (B.st === 'hurt') {
+    B.pose = BP.hurt;
+    if (B.t > 0.7) { if (B.hp <= 0) { go('dead'); P.win = true; sfx.win(); setMusic(''); G.shots = []; } else go('back'); }
+  } else if (B.st === 'back') {
+    if (B.t === dt || !B.hop) { B.hop = true; const T = 2 * 820 / 2600; B.vy = 820; B.vx = (B.home - B.x) / T; }
+    B.pose = BP.dash; B.x += B.vx * dt; B.y += B.vy * dt; B.vy -= 2600 * dt;
+    if (B.y <= 0 && B.vy < 0) { B.y = 0; B.x = B.home; B.hop = false; B.count = 0; B.second = false; B.wait = 0.9; go('idle'); puff(B.x, GROUND, 3); }
+  } else if (B.st === 'dead') {
+    B.pose = BP.dead;
+    if (B.t > 2.8) { G.scene = 'clear'; G.t = 0; G.score += 500 * G.level + P.hp * 50; }
+  }
+
+  if (G.lady) {                                                  // walks in, stays a while, walks out again
+    const l = G.lady; l.t += dt;
+    if (l.t < 4.2 && B.st !== 'dead') l.x += (1195 - l.x) * Math.min(1, dt * 5); else l.x += 330 * dt;
+    if (l.x > W + 160) G.lady = null;
+  }
+
+  // player vs boss
+  const pb = playerBox(), bb = bossBox();
+  if (B.st === 'dizzy' && !P.ground && P.vy < 0 && Math.abs(P.x - B.x) < bb.w / 2 + 45 && P.y > bb.h * 0.5 && P.y < bb.h + 40) {
+    B.hp--; B.flash = 0.5; go('hurt'); P.vy = 900; P.bounced = true; P.inv = Math.max(P.inv, 0.6); G.shake = 12; G.score += 200;
+    sfx.stomp(); pop(pick(['SMACK', 'POW', 'BAM']), B.x, GROUND - bb.h - 60, 300); puff(B.x, GROUND - bb.h, 5);
+    if (B.hp <= 0) { G.shots = []; P.inv = 3; }                // nothing may hurt him after the last hit
+    if (B.hp <= 0) pop('KRASCH', B.x - 60, GROUND - bb.h - 150, 320);
+  } else if (overlap(pb, bb) && B.st !== 'dead') {
+    const dir = P.x < B.x || wall < W - 60 ? -1 : 1;          // from behind him you are thrown back to the front
+    if (B.st === 'dizzy' || B.st === 'hurt' || B.st === 'back' || B.st === 'panic') { if (P.ground) P.x = clamp(B.x + dir * (bb.w / 2 + pb.w / 2 + 2), 60, W - 60); }
+    else hurtPlayer(dir);
+  }
+
+  // projectiles
+  for (const s of G.shots) {
+    s.t += dt;
+    if (s.kind === 'log') {
+      s.x += s.vx * dt; s.rot -= 8 * dt;
+      if (overlap(pb, { x: s.x, w: s.w * 0.7, y: s.y, h: s.h })) hurtPlayer(-1);
+      if (s.x < -120) s.gone = true;
+    } else if (s.kind === 'ring') {
+      s.x += s.vx * dt;
+      if (overlap(pb, { x: s.x, w: 64, y: 0, h: 38 })) hurtPlayer(Math.sign(s.vx));
+      if (s.x < -200 || s.x > W + 200) s.gone = true;
+    } else if (s.kind === 'bomb') {
+      if (s.phase === 'fly') { s.x += s.vx * dt; s.y += s.vy * dt; s.vy -= 1800 * dt; if (s.y <= 0) { s.y = 0; s.phase = 'fuse'; s.t = 0; } }
+      else if (s.t > 0.6) {
+        s.gone = true; sfx.boom(); G.shake = 12; pop('BOOM', s.x, GROUND - 150, 260); puff(s.x, GROUND, 6, true);
+        G.parts.push({ burst: true, x: s.x, y: GROUND - 60, t: 0, life: 0.3, size: 300 });
+        if (Math.abs(P.x - s.x) < 125 && P.y < 120) hurtPlayer(P.x < s.x ? -1 : 1);
+      }
+    } else if (s.kind === 'fire') {
+      if (s.t > 0.85 && s.t < 1.55 && overlap(pb, { x: s.x, w: 84, y: 0, h: 230 })) hurtPlayer(P.x < s.x ? -1 : 1);
+      if (s.t > 0.85 && !s.lit) { s.lit = true; noise(0.5, 0.2, 600); }
+      if (s.t > 1.6) s.gone = true;
+    }
+  }
+  G.shots = G.shots.filter(s => !s.gone);
+}
+function drawBoss(scaleIn = 1) {
+  const L = LV[G.level], x = B.x, y = GROUND - B.y, t = G.t;
+  const blink = B.flash > 0 && ((t * 20) | 0) % 2 === 0;
+  if (blink) return;
+  if (L.sheet && S[L.sheet]) {
+    const sh = S[L.sheet], f = sh.frames[B.pose], sc = B.h / sh.ref * scaleIn;
+    const o = {};
+    if (B.pose === BP.idle) o.sy = 1 + Math.sin(t * 6) * 0.025;
+    if (B.pose === BP.dizzy) o.rot = Math.sin(t * 7) * 0.05;
+    draw(f, x, y, sc, o);
+  } else {
+    const f = S.forms[L.form], sc = B.h / f.h * scaleIn, o = { flip: true };
+    switch (B.pose) {
+      case BP.idle: o.sy = 1 + Math.sin(t * 6) * 0.03; break;
+      case BP.crouch: o.sy = 0.8; o.sx = 1.14; break;
+      case BP.jump: o.sy = 1.1; o.sx = 0.93; break;
+      case BP.slam: o.sy = 0.74; o.sx = 1.2; break;
+      case BP.log: case BP.bomb: case BP.fire: o.rot = -0.14; break;
+      case BP.dash: o.rot = 0.12; break;
+      case BP.hurt: o.rot = 0.3; break;
+      case BP.dizzy: o.sy = 0.84; o.rot = Math.sin(t * 6) * 0.09; break;
+      case BP.dead: o.rot = Math.PI / 2; break;
+    }
+    draw(f, x, B.pose === BP.dead ? y + B.h * 0.28 : y, sc, o);
+    if (B.pose === BP.dizzy) for (let i = 0; i < 3; i++) {
+      const a = t * 5 + i * 2.1;
+      drawC(S.fx.star, x + Math.cos(a) * B.h * 0.26, y - B.h * 0.86 + Math.sin(a) * 14, 34);
+    }
+  }
+  if (B.st === 'tele') drawC(S.fx.alert, x - B.h * 0.3, y - B.h - 30, 90);
+  if (B.st === 'air') { ctx.save(); ctx.globalAlpha = 0.3 + 0.3 * Math.sin(t * 30); ctx.fillStyle = '#e11d1d'; ctx.beginPath(); ctx.ellipse(B.tx, GROUND + 6, B.h * 0.32, 13, 0, 0, 7); ctx.fill(); ctx.restore(); }   // where he lands
+  if (B.st === 'dizzy') text('▼', x, y - B.h - 50 + Math.abs(Math.sin(t * 7)) * -16, 46, { color: '#e11d1d', shadowCol: '#0b0708' });
+  if (B.st === 'panic' && B.t > 0.6 && S.ui.bubble) drawC(S.ui.bubble, Math.min(x + 150, W - 150), Math.max(110, y - B.h - 70), 280 * clamp((B.t - 0.6) * 6, 0, 1), { rot: Math.sin(t * 30) * 0.03 });
+}
+function drawLady() {
+  const l = G.lady; if (!l || !S.lady) return;
+  const fr = S.lady.frames, n = fr.length, walking = Math.abs(1195 - l.x) > 12;
+  // sheet order: 0 standing, 1 waving, 2 blowing a kiss, 3 hands on hips, 4 laughing, 5 walking, 6 by a lamp post, 7 startled
+  const leaving = l.t >= 4.2, i = n < 8 ? 0 : leaving || walking ? 5 : [1, 2, 3, 4][(((l.t - 0.6) * 1.3) | 0) % 4];
+  draw(fr[i], l.x, GROUND + Math.abs(Math.sin(l.t * (walking || leaving ? 12 : 5))) * -6, 240 / S.lady.ref, { flip: n >= 8 && leaving });
+}
+function drawShots() {
+  for (const s of G.shots) {
+    if (s.kind === 'log') drawC(S.fx.log, s.x, GROUND - s.y - s.h / 2, 140, { rot: s.rot * 0.15 });
+    else if (s.kind === 'ring') drawC(S.fx.ring, s.x, GROUND - 16, 150 + s.t * 60, { alpha: clamp(1.4 - s.t * 0.6, 0.3, 1) });
+    else if (s.kind === 'bomb') { const sc = s.phase === 'fuse' ? 1 + Math.sin(s.t * 40) * 0.12 : 1; drawC(S.fx.bomb, s.x, GROUND - s.y - 34, 78 * sc, { rot: s.phase === 'fly' ? s.t * 6 : 0 }); }
+    else if (s.kind === 'fire') {
+      if (s.t < 0.85) { ctx.save(); ctx.globalAlpha = 0.35 + 0.35 * Math.sin(s.t * 30); ctx.fillStyle = '#e11d1d'; ctx.beginPath(); ctx.ellipse(s.x, GROUND + 6, 62, 12, 0, 0, 7); ctx.fill(); ctx.restore(); drawC(S.fx.alert, s.x, GROUND - 70, 60); }
+      else { const k = Math.min(1, (s.t - 0.85) * 8) * (s.t > 1.4 ? (1.6 - s.t) * 5 : 1), f = S.fx.fire, sc = 240 / f.h; draw(f, s.x, GROUND + 8, sc, { sx: (130 / f.w) / sc, sy: clamp(k, 0.05, 1) * (1 + Math.sin(s.t * 40) * 0.05), flip: ((s.t * 12) | 0) % 2 === 0 }); }
+    }
+  }
+}
+
+/* ---------- frame update ---------- */
+function update(dt) {
+  G.t += dt; G.shake = Math.max(0, G.shake - dt * 40); G.flash = Math.max(0, G.flash - dt);
+  for (const p of G.pops) p.t += dt; G.pops = G.pops.filter(p => p.t < p.life);
+  for (const p of G.parts) { p.t += dt; if (!p.burst) { p.x += (p.vx - (G.scene === 'run' ? G.speed : 0)) * dt; p.y += p.vy * dt; } } G.parts = G.parts.filter(p => p.t < p.life);
+  const any = K.any; K.any = false;
+  switch (G.scene) {
+    case 'title': G.scroll += 120 * dt; if (any) startLevel(1); break;
+    case 'run': updateRun(dt); break;
+    case 'intro': {
+      G.speed *= Math.pow(0.02, dt); G.scroll += G.speed * dt;
+      P.runT = (P.runT || 0) + G.speed * dt / 36; physics(dt, false); P.x += (250 - P.x) * dt * 3;
+      G.kx += (1040 - G.kx) * Math.min(1, dt * 4);
+      for (const o of G.obs) if (o.fly) { o.x += o.fvx * dt; o.fy = (o.fy || 0) + o.fvy * dt; o.fvy -= 1800 * dt; o.rot = (o.rot || 0) + 9 * dt; } else o.x -= G.speed * dt;
+      if (!G.bossMade && G.t > 1.0) { G.bossMade = true; newBoss(); G.shake = 14; sfx.boom(); puff(1040, GROUND, 8, true); G.parts.push({ burst: true, x: 1040, y: GROUND - 120, t: 0, life: 0.35, size: 420 }); setMusic('boss'); }
+      if (G.t > 2.7) { G.scene = 'boss'; G.t = 0; G.bossMade = false; G.obs = []; clearInput(); P.hp = Math.min(6, P.hp + 2); P.win = false; }
+      break;
+    }
+    case 'boss': updateBoss(dt); break;
+    case 'clear': if (any && G.t > 0.8) { P.win = false; if (G.level < 3) startLevel(G.level + 1); else { G.scene = 'win'; G.t = 0; } } break;
+    case 'over': if (any && G.t > 0.9) { G.score = Math.floor(G.score * 0.5); startLevel(G.level, G.wasBoss); } break;
+    case 'win': if (any && G.t > 1) { G.score = 0; G.scene = 'title'; G.t = 0; setMusic(''); } break;
+  }
+}
+
+/* ---------- frame render ---------- */
+function heart(i, x, y) {
+  const v = clamp(P.hp - i * 2, 0, 2), f = S.fx[v === 2 ? 'heartFull' : v === 1 ? 'heartHalf' : 'heartEmpty'];
+  drawC(f, x, y, 54);
+}
+function button(label, x, y, w, hi) {
+  const f = S.ui[hi ? 'buttonHi' : 'button'];
+  if (f) drawC(f, x, y, w); else { ctx.fillStyle = '#e11d1d'; ctx.fillRect(x - w / 2, y - 34, w, 68); }
+  text(label, x, y + 2, w * 0.13, { shadowCol: '#0b0708' });
+}
+function hud() {
+  for (let i = 0; i < 3; i++) heart(i, 44 + i * 58, 42);
+  const L = LV[G.level];
+  text(L.name, W / 2, 34, 34);
+  if (G.scene === 'run' || G.scene === 'intro') {
+    const x0 = W / 2 - 210, w = 420, p = clamp(G.dist / L.len, 0, 1);
+    ctx.fillStyle = '#0b0708'; ctx.fillRect(x0 - 4, 60, w + 8, 18); ctx.fillStyle = '#f4efe6'; ctx.fillRect(x0, 64, w, 10); ctx.fillStyle = '#e11d1d'; ctx.fillRect(x0, 64, w * p, 10);
+    text(String(Math.floor(G.score)), W - 30, 36, 34, { align: 'right' });
+    if (P.tuk > 0) { ctx.fillStyle = '#0b0708'; ctx.fillRect(28, 78, 168, 14); ctx.fillStyle = '#f4efe6'; if (P.tuk > 1.2 || ((G.t * 10) | 0) % 2) ctx.fillRect(31, 81, 162 * clamp(P.tuk / 4.5, 0, 1), 8); }
+  } else if (G.scene === 'boss' && B.max) {
+    const w = 300, x0 = W - 30 - w;
+    text('KINESEN', x0 + w, 30, 28, { align: 'right' });
+    ctx.fillStyle = '#0b0708'; ctx.fillRect(x0 - 4, 50, w + 8, 24);
+    for (let i = 0; i < B.max; i++) { ctx.fillStyle = i < B.hp ? '#e11d1d' : '#3a3033'; ctx.fillRect(x0 + i * (w / B.max) + 2, 54, w / B.max - 4, 16); }
+  }
+  if (G.touch && (G.scene === 'run' || G.scene === 'boss')) {
+    ctx.save(); ctx.globalAlpha = 0.35; ctx.fillStyle = '#f4efe6';
+    const b = (x, lab) => { ctx.beginPath(); ctx.arc(x, H - 70, 52, 0, 7); ctx.fill(); ctx.globalAlpha = 0.9; text(lab, x, H - 68, 30, { shadow: false, color: '#0b0708' }); ctx.globalAlpha = 0.35; };
+    if (G.scene === 'boss') { b(80, '◀'); b(200, '▶'); }
+    if (G.scene === 'run') b(W - 200, '▼');   // ducking does nothing against the boss, and the button would cover him
+    b(W - 80, '▲');
+    ctx.restore();
+  }
+}
+function render() {
+  const L = LV[G.level] || LV[1];
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, W, H);
+  ctx.save();
+  if (G.shake > 0) ctx.translate(rand(-G.shake, G.shake), rand(-G.shake, G.shake) * 0.6);
+  drawBg(S[G.scene === 'title' ? 'bg1' : L.bg], G.scroll);
+  ctx.fillStyle = 'rgba(11,7,8,.34)'; ctx.fillRect(0, 0, W, 566);
+
+  if (G.scene === 'title') {
+    ctx.fillStyle = 'rgba(11,7,8,.45)'; ctx.fillRect(0, 0, W, H);
+    draw(S.kinRun.frames[((G.t * 12) | 0) % 8], 900, GROUND, 168 / S.kinRun.ref);
+    draw(S.eddieRun.frames[((G.t * 12) | 0) % 8], 380, GROUND, 176 / S.eddieRun.ref);
+    if (S.ui.title) drawC(S.ui.title, W / 2, 170 + Math.sin(G.t * 2) * 6, 900); else text('JAKTEN', W / 2, 170, 120);
+    button('STARTA', W / 2, 372, 330, ((G.t * 2) | 0) % 2 === 0);
+    text(G.touch ? 'Tryck till höger för att hoppa, till vänster för att ducka' : 'Hoppa: mellanslag eller ↑    Ducka: ↓    Mot bossen: ← →', W / 2, 452, 24, { shadow: false });
+    if (DOUBLE) text('Dubbelhopp: hoppa en gång till i luften', W / 2, 486, 24, { shadow: false });
+    if (diag.length) text(diag.join(' · '), W / 2, H - 20, 16, { shadow: false, color: '#e11d1d' });
+    else CREDITS.forEach((line, i) => text(line, W / 2, H - 52 + i * 22, 15, { shadow: false, alpha: 0.8 }));
+    ctx.restore(); return;
+  }
+
+  // world
+  const behind = G.scene === 'run' || G.scene === 'intro';
+  if (behind) {
+    if (!(G.scene === 'intro' && G.t > 1.0)) draw(S.kinRun.frames[((G.scroll / 40) | 0) % 8], G.kx, GROUND, 168 / S.kinRun.ref);
+    if (P.tuk > 0 || G.speed > 620) drawC(S.fx.speed, P.x - 190, GROUND - 90, 300, { alpha: 0.7 });
+  }
+  if (G.scene === 'intro' && G.t > 1.0) drawBoss(Math.min(1, 0.45 + (G.t - 1.0) * 1.6));
+  if (G.scene === 'boss' || G.scene === 'clear' || G.scene === 'win' || (G.scene === 'over' && B.max && G.wasBoss)) drawBoss();
+  if (G.scene === 'boss' || G.scene === 'over') drawLady();
+  drawObstacles();
+  drawShots();
+  drawPlayer();
+  for (const p of G.parts) {
+    const k = p.t / p.life;
+    if (p.burst) drawC(S.fx.burst, p.x, p.y, p.size * (0.5 + k * 0.8), { alpha: 1 - k });
+    else drawC(S.fx.puff, p.x, p.y, p.size * (0.6 + k * 0.7), { alpha: (1 - k) * 0.85 });
+  }
+  for (const p of G.pops) {
+    const k = p.t / p.life, sc = k < 0.15 ? 0.4 + k * 4.4 : 1.06 - Math.min(0.06, (k - 0.15) * 0.3);
+    drawC(S.fx[p.name], p.x, p.y - k * 30, p.size * sc, { rot: p.rot, alpha: k > 0.75 ? (1 - k) * 4 : 1 });
+  }
+  ctx.restore();
+  if (G.flash > 0) { ctx.fillStyle = `rgba(225,29,29,${G.flash * 2.5})`; ctx.fillRect(0, 0, W, H); }
+  hud();
+
+  if (G.scene === 'intro' && G.t > 1.1) text('BOSS!', W / 2, 250, 130 * Math.min(1, (G.t - 1.1) * 4));
+  if (G.scene === 'boss' && B.hp === B.max && B.st !== 'dead') text('Hoppa på honom när han är yr!', W / 2, 150, 34, { alpha: B.st === 'dizzy' ? 1 : 0.75 });   // stays until the first hit
+  if (G.scene === 'run') for (const o of G.obs) {
+    if (o.tut && !o.done && !o.fly && o.x < W - 60) text(o.tut + (o.stack ? '  hoppa igen i luften' : G.touch ? '' : o.kind === 'bird' ? '  ↓' : '  mellanslag'), clamp(o.x, 160, W - 160), GROUND - 270, 44);
+    if (o.kind === 'tuk' && P.tuk <= 0 && o.x < W - 60) text('KÖR PÅ DEN!', clamp(o.x, 160, W - 160), GROUND - 215, 34);
+  }
+  if (G.scene === 'boss' && B.st === 'dead' && B.t > 0.4) { if (S.ui.knockout) drawC(S.ui.knockout, W / 2, 230, 620 * Math.min(1, (B.t - 0.4) * 5)); else text('KNOCKOUT!', W / 2, 230, 120); }
+  if (G.scene === 'clear') {
+    ctx.fillStyle = 'rgba(11,7,8,.5)'; ctx.fillRect(0, 0, W, H);
+    if (S.ui.cleared) drawC(S.ui.cleared, W / 2, 220, 700 * Math.min(1, G.t * 4)); else text('NIVÅ KLARAD!', W / 2, 220, 110);
+    text('Poäng: ' + Math.floor(G.score), W / 2, 390, 48);
+    if (G.t > 0.8) button(G.level < 3 ? 'NÄSTA NIVÅ' : 'FORTSÄTT', W / 2, 500, 330, ((G.t * 2) | 0) % 2 === 0);
+  }
+  if (G.scene === 'over') {
+    ctx.fillStyle = 'rgba(11,7,8,.6)'; ctx.fillRect(0, 0, W, H);
+    text('HAN KOM UNDAN!', W / 2, 240, 110);
+    text('Poäng: ' + Math.floor(G.score), W / 2, 350, 42);
+    if (G.t > 0.9) button('FÖRSÖK IGEN', W / 2, 470, 330, ((G.t * 2) | 0) % 2 === 0);
+  }
+  if (G.scene === 'win') {
+    ctx.fillStyle = 'rgba(11,7,8,.6)'; ctx.fillRect(0, 0, W, H);
+    text('DU FICK HONOM!', W / 2, 220, 120);
+    text('Slutpoäng: ' + Math.floor(G.score), W / 2, 350, 50);
+    draw(S.pose.frames[EP.win], W / 2, 620 + Math.abs(Math.sin(G.t * 8)) * -14, 220 / S.pose.ref);
+    if (G.t > 1) text('Tryck för att spela igen', W / 2, 670, 30, { shadow: false });
+  }
+}
+
+/* ---------- input ---------- */
+const KEYMAP = { Space: 'jump', ArrowUp: 'jump', KeyW: 'jump', ArrowDown: 'duck', KeyS: 'duck', ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right' };
+addEventListener('keydown', e => {
+  const a = KEYMAP[e.code];
+  if (a) { e.preventDefault(); if (!e.repeat) { if (a === 'jump') K.jumpBuf = 0.14; K[a] = true; } }
+  if (!e.repeat && (a === 'jump' || e.code === 'Enter')) { K.any = true; audioOn(); if (music) setMusic(music); }
+  if (e.code === 'KeyM') toggleMute();
+});
+addEventListener('keyup', e => { const a = KEYMAP[e.code]; if (a) K[a] = false; });
+const pointers = new Map();
+// let go of everything: a held key or finger must not carry over into the next scene or survive a lost window
+function clearInput() { K.jump = K.duck = K.left = K.right = false; K.jumpBuf = 0; pointers.clear(); }
+addEventListener('blur', clearInput);
+document.addEventListener('visibilitychange', () => {
+  clearInput();
+  if (document.hidden) { for (const k in SND) SND[k].pause(); } else if (music) setMusic(music);
+});
+function zone(e) {
+  const r = cv.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * W, y = (e.clientY - r.top) / r.height * H;
+  if (G.scene === 'boss') { if (y > H - 150 && x < 140) return 'left'; if (y > H - 150 && x < 270) return 'right'; return x > W / 2 ? 'jump' : (x < W / 4 ? 'left' : 'right'); }
+  if (Math.hypot(x - (W - 200), y - (H - 70)) < 70) return 'duck';   // the ▼ button
+  return x < W / 2 ? 'duck' : 'jump';
+}
+cv.addEventListener('pointerdown', e => {
+  e.preventDefault(); audioOn(); if (music) setMusic(music);
+  if (e.pointerType === 'touch') G.touch = true;
+  K.any = true;
+  if (G.scene === 'run' || G.scene === 'boss') { const a = zone(e); pointers.set(e.pointerId, a); K[a] = true; if (a === 'jump') K.jumpBuf = 0.14; }
+});
+const release = e => { const a = pointers.get(e.pointerId); if (a) { pointers.delete(e.pointerId); if (![...pointers.values()].includes(a)) K[a] = false; } };
+cv.addEventListener('pointerup', release); cv.addEventListener('pointercancel', release); cv.addEventListener('pointerleave', release);
+cv.addEventListener('contextmenu', e => e.preventDefault());
+
+function toggleMute() { muted = !muted; $('btnMute').textContent = muted ? 'Ljud: av' : 'Ljud: på'; $('btnMute').setAttribute('aria-pressed', String(muted)); setMusic(music); }
+$('btnMute').addEventListener('click', e => { audioOn(); toggleMute(); e.currentTarget.blur(); });
+$('btnFull').addEventListener('click', e => { e.currentTarget.blur(); try { (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {}); } catch (e) { /* not allowed here */ } });
+
+/* ---------- boot ---------- */
+let last = 0;
+function frame(ts) {
+  const dt = Math.min(0.033, (ts - last) / 1000 || 0.016); last = ts;
+  if (!document.hidden) { update(dt); render(); }
+  requestAnimationFrame(frame);
+}
+function boot() {
+  loadAll((p, label) => { $('bar').firstElementChild.style.width = Math.round(p * 100) + '%'; $('status').textContent = label; })
+    .then(() => {
+      $('loader').remove();
+      G.scene = 'title'; G.t = 0;
+      // testing only: index.html?level=2 starts on level 2, index.html?level=3&boss goes straight to that boss
+      const q = new URLSearchParams(location.search), dl = Number(q.get('level'));
+      if (dl >= 1 && dl <= 3) startLevel(dl, q.has('boss'));
+      requestAnimationFrame(frame);
+    })
+    .catch(err => { $('status').textContent = 'Kunde inte ladda spelet: ' + err.message; console.error(err); });
+}
+window.__game = { G, P, B, K, S, diag, update, render, startLevel };
+boot();

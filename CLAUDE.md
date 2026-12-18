@@ -12,6 +12,7 @@ This repository is the website at https://altisdank.github.io/games/. GitHub Pag
 | `riftline/` | Built copy of Riftline (Three.js + PeerJS, from `npm run build`). Source lives in the private repo `Altisdank/riftline` |
 | `aetheris/` | A copy of the Aetheris browser game (JavaScript, Three.js r187 and PeerJS bundled in `aetheris/vendor/`). Its source, tests and Electron/Capacitor setup live on the `aetheris-source` branch |
 | `brawlkin/` | A build of Brawlkin, an auto-battler (TypeScript + Vite, PeerJS bundled). Source in the private repository `Altisdank/brawlkin`; rebuild with `npm run build` there and copy `dist/` here. Not on the start page yet (test version) |
+| `jakten-pa-kinesen/` | A copy of Jakten på Kinesen, the Eddie K chase game (plain JavaScript canvas, Swedish text on purpose). Source in `D:\Claude\GameDev\Jakten-pa-Kinesen`; copy index.html, game.js, slicer.js and assets/ here |
 | `.nojekyll` | Tells GitHub Pages to serve the files as they are |
 
 The games themselves are developed in the Gamedev project folder on the owner's computer, which has its own
