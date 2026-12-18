@@ -27,7 +27,8 @@ const CREDITS = [
   'Musik: "Le Grand Chase" av Kevin MacLeod (incompetech.com), förkortad, CC BY 4.0 (creativecommons.org/licenses/by/4.0)  ·  "muay thai hard fight" av madmakingmistery (itch.io), CC0',
   'Ljud: "Muay Thai.wav" av RTB45 (freesound.org), bearbetad, CC BY 4.0 (creativecommons.org/licenses/by/4.0)  ·  "city_16" av garsipal, CC0',
 ];
-const VOICES = { lyssna: 'vo-lyssna.mp3', hordu: 'vo-hor-du.mp3' };   // Eddie K's own lines: "Lyssna!" when he gets hurt and when the boss comes in, the long one every time he lands a hit on the boss
+const VOICES = { lyssna: 'vo-lyssna.mp3', hordu: 'vo-hor-du.mp3', bord: 'vo-leo-bord.mp3', mamma: 'vo-leo-mamma.mp3' };   // the last two are the boss's own lines: now and then when he throws, and before he jumps
+//   // Eddie K's own lines: "Lyssna!" when he gets hurt and when the boss comes in, the long one every time he lands a hit on the boss
 const SOUNDS = { boss: 'music-boss.mp3', crowd: 'amb-crowd.mp3', run: 'music-run.mp3', street: 'amb-street.mp3' }; // a missing file is skipped
 
 // where each effect sits on 10a-effects (1914 x 822)
@@ -518,8 +519,8 @@ function updateBoss(dt) {
         B.scared = true; G.lady = { x: W + 130, t: 0 }; G.shots = G.shots.filter(s => s.kind === 'bomb'); go('panic');
         tone(520, 1250, 0.3, 'sine', 0.14); setTimeout(() => tone(1250, 700, 0.25, 'sine', 0.12), 300);
       }
-      else if (B.count >= 2) { go('tele'); sfx.warn(); }
-      else { B.kind = pick((B.form === 'lady' ? LADY_ATK : L.atk).filter(a => a !== B.last)); B.last = B.kind; B.fired = false; go('throw'); }
+      else if (B.count >= 2) { go('tele'); sfx.warn(); shout('mamma', 0.6, 4); }
+      else { B.kind = pick((B.form === 'lady' ? LADY_ATK : L.atk).filter(a => a !== B.last)); B.last = B.kind; B.fired = false; go('throw'); shout('bord', 0.45, 4); }
     }
   } else if (B.st === 'throw') {
     B.pose = BP[B.kind] ?? BP.idle;
