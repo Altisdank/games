@@ -24,6 +24,7 @@ const IMAGES = {
 const LADY_GRID = [4, 2];
 // shown on the title screen: the CC BY clips need their makers named
 const CREDITS = [
+  '© Created by Terraforma Studios a.k.a. AltisDank',
   'Musik: "Le Grand Chase" av Kevin MacLeod (incompetech.com), förkortad, CC BY 4.0 (creativecommons.org/licenses/by/4.0)  ·  "muay thai hard fight" av madmakingmistery (itch.io), CC0',
   'Ljud: "Muay Thai.wav" av RTB45 (freesound.org), bearbetad, CC BY 4.0 (creativecommons.org/licenses/by/4.0)  ·  "city_16" av garsipal, CC0',
 ];
@@ -265,6 +266,31 @@ function text(str, x, y, size, o = {}) {
 function arrow(x, y, dir, size, color) {   // dir: 0 right, 1 down, 2 left, 3 up
   ctx.save(); ctx.translate(x, y); ctx.rotate(dir * Math.PI / 2); ctx.fillStyle = color;
   ctx.beginPath(); ctx.moveTo(size, 0); ctx.lineTo(-size * 0.7, -size * 0.85); ctx.lineTo(-size * 0.7, size * 0.85); ctx.closePath(); ctx.fill(); ctx.restore();
+}
+// Level 3 ends outside Walking Street in Pattaya: a neon gate drawn in code, slides in with the boss intro
+function drawWalkingStreet() {
+  const k = G.scene === 'intro' ? Math.min(1, G.t / 1.0) : 1, e = 1 - Math.pow(1 - k, 3);
+  const cx = 640 + (1 - e) * 900, half = 360, top = 92, foot = 600, flick = 0.85 + 0.15 * Math.sin(G.t * 9) * Math.sin(G.t * 23);
+  ctx.save();
+  ctx.fillStyle = 'rgba(11,7,8,.35)'; ctx.fillRect(0, 0, W, 566);
+  for (const sx of [-1, 1]) {   // the two posts
+    const x = cx + sx * half;
+    ctx.fillStyle = '#1b1416'; ctx.fillRect(x - 26, top + 60, 52, foot - top - 60);
+    ctx.strokeStyle = '#e11d1d'; ctx.lineWidth = 3; ctx.strokeRect(x - 26, top + 60, 52, foot - top - 60);
+    ctx.shadowColor = '#3fd2ff'; ctx.shadowBlur = 18 * flick; ctx.strokeStyle = '#7fe3ff'; ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.moveTo(x - 14, top + 80); ctx.lineTo(x - 14, foot - 20); ctx.moveTo(x + 14, top + 80); ctx.lineTo(x + 14, foot - 20); ctx.stroke(); ctx.shadowBlur = 0;
+  }
+  ctx.fillStyle = '#0b0708'; ctx.fillRect(cx - half - 60, top, half * 2 + 120, 118);   // the sign
+  ctx.shadowColor = '#ff2fb0'; ctx.shadowBlur = 24 * flick; ctx.strokeStyle = '#ff5fc8'; ctx.lineWidth = 5;
+  ctx.strokeRect(cx - half - 48, top + 12, half * 2 + 96, 94);
+  ctx.font = `bold 74px Impact, "Arial Narrow Bold", Arial, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.globalAlpha = flick; ctx.fillStyle = '#fff2fb'; ctx.fillText('WALKING STREET', cx, top + 62);
+  ctx.globalAlpha = 1; ctx.shadowBlur = 0;
+  for (let i = 0; i < 26; i++) {   // string lights hanging between the posts
+    const t = i / 25, x = cx - half + t * half * 2, y = top + 150 + Math.sin(t * Math.PI) * 60;
+    ctx.fillStyle = ['#ff5fc8', '#ffd84a', '#7fe3ff'][(i + ((G.t * 4) | 0)) % 3]; ctx.beginPath(); ctx.arc(x, y, 5, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.restore();
 }
 function drawBg(img, scroll) {
   const bw = img.width * H / img.height;
@@ -753,7 +779,7 @@ function button(label, x, y, w, hi) {
 function hud() {
   for (let i = 0; i < 3; i++) heart(i, 44 + i * 58, 42);
   const L = LV[G.level];
-  text(L.name, W / 2, 34, 34);
+  text(G.level === 3 && G.scene !== 'run' ? 'WALKING STREET, PATTAYA' : L.name, W / 2, 34, 34);
   if (G.scene === 'run' || G.scene === 'intro') {
     const x0 = W / 2 - 210, w = 420, p = clamp(G.dist / L.len, 0, 1);
     ctx.fillStyle = '#0b0708'; ctx.fillRect(x0 - 4, 60, w + 8, 18); ctx.fillStyle = '#f4efe6'; ctx.fillRect(x0, 64, w, 10); ctx.fillStyle = '#e11d1d'; ctx.fillRect(x0, 64, w * p, 10);
@@ -793,6 +819,7 @@ function render() {
   if (G.shake > 0) ctx.translate(rand(-G.shake, G.shake), rand(-G.shake, G.shake) * 0.6);
   drawBg(S[G.scene === 'title' ? 'bg1' : L.bg], G.scroll);
   ctx.fillStyle = 'rgba(11,7,8,.34)'; ctx.fillRect(0, 0, W, 566);
+  if (G.level === 3 && (G.scene === 'intro' || G.scene === 'boss' || G.scene === 'clear' || G.scene === 'win' || (G.scene === 'over' && G.wasBoss))) drawWalkingStreet();
 
   if (G.scene === 'title') {
     ctx.fillStyle = 'rgba(11,7,8,.45)'; ctx.fillRect(0, 0, W, H);
@@ -803,7 +830,7 @@ function render() {
     text(G.touch ? 'Hoppa: tryck till höger    Ducka: dra ratten nedåt    Mot bossen: dra åt sidan' : 'Hoppa: mellanslag eller ↑    Ducka: ↓    Mot bossen: ← →', W / 2, 452, 24, { shadow: false });
     if (DOUBLE) text('Dubbelhopp: hoppa en gång till i luften', W / 2, 486, 24, { shadow: false });
     if (diag.length) text(diag.join(' · '), W / 2, H - 20, 16, { shadow: false, color: '#e11d1d' });
-    else CREDITS.forEach((line, i) => text(line, W / 2, H - 52 + i * 22, 15, { shadow: false, alpha: 0.8 }));
+    else CREDITS.forEach((line, i) => text(line, W / 2, H - 8 - (CREDITS.length - i) * 22, 15, { shadow: false, alpha: 0.8 }));
     ctx.restore(); return;
   }
 
@@ -842,7 +869,7 @@ function render() {
 
   if (G.scene === 'intro' && G.level === 3 && G.t > 1.1 && G.t < MUT_END - 0.9) text('KINESEN MUTERAR!', W / 2, 190, 78 * Math.min(1, (G.t - 1.1) * 5), { alpha: 0.75 + 0.25 * Math.sin(G.t * 24) });
   else if (G.scene === 'intro' && G.t > (G.level === 3 ? MUT_END - 0.9 : 1.1)) text(G.level === 3 ? 'LADYBOYEN!' : 'BOSS!', W / 2, 250, 130 * Math.min(1, (G.t - (G.level === 3 ? MUT_END - 0.9 : 1.1)) * 4));
-  if (G.scene === 'boss' && B.hp === B.max && B.st !== 'dead') text('Hoppa på honom när han är yr!', W / 2, 150, 34, { alpha: B.st === 'dizzy' ? 1 : 0.75 });   // stays until the first hit
+  if (G.scene === 'boss' && B.hp === B.max && B.st !== 'dead') text('Hoppa på honom när han är yr!', W / 2, G.level === 3 ? 340 : 150, 34, { alpha: B.st === 'dizzy' ? 1 : 0.75 });   // stays until the first hit
   if (G.scene === 'boss' && B.st === 'mutate') {
     if (B.t < MUT) text('KINESEN MUTERAR!', W / 2, 190, 78 * Math.min(1, B.t * 5), { alpha: 0.75 + 0.25 * Math.sin(B.t * 24) });
     else text('LADYBOYEN!', W / 2, 190, 120 * Math.min(1, (B.t - MUT) * 6));
