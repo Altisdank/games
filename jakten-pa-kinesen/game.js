@@ -27,6 +27,7 @@ const CREDITS = [
   'Musik: "Le Grand Chase" av Kevin MacLeod (incompetech.com), förkortad, CC BY 4.0 (creativecommons.org/licenses/by/4.0)  ·  "muay thai hard fight" av madmakingmistery (itch.io), CC0',
   'Ljud: "Muay Thai.wav" av RTB45 (freesound.org), bearbetad, CC BY 4.0 (creativecommons.org/licenses/by/4.0)  ·  "city_16" av garsipal, CC0',
 ];
+const VOICES = { lyssna: 'vo-lyssna.mp3', hordu: 'vo-hor-du.mp3' };   // Eddie K's own lines, played once: boss entrance and knockout
 const SOUNDS = { boss: 'music-boss.mp3', crowd: 'amb-crowd.mp3', run: 'music-run.mp3', street: 'amb-street.mp3' }; // a missing file is skipped
 
 // where each effect sits on 10a-effects (1914 x 822)
@@ -155,6 +156,12 @@ async function loadAll(onStep) {
       const a = new Audio(URL.createObjectURL(await r.blob())); a.loop = true; a.preload = 'auto'; SND[k] = a;
     } catch (e) { /* optional */ }
   }));
+  await Promise.all(Object.keys(VOICES).map(async k => {
+    try {
+      const r = await fetch('assets/' + VOICES[k]); if (!r.ok) return;
+      const a = new Audio(URL.createObjectURL(await r.blob())); a.preload = 'auto'; VO[k] = a;
+    } catch (e) { /* optional */ }
+  }));
   onStep(1, 'Klart');
 }
 
@@ -196,6 +203,8 @@ const sfx = {
   win: () => [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => tone(f, f, 0.18, 'square', 0.1), i * 120)),
   lose: () => [392, 330, 262, 196].forEach((f, i) => setTimeout(() => tone(f, f, 0.22, 'triangle', 0.14), i * 160)),
 };
+const VO = {};
+function say(k) { const a = VO[k]; if (!a || muted) return; a.currentTime = 0; a.volume = 1; a.play().catch(() => {}); }
 let music = '';
 function setMusic(mode) {
   music = mode;
@@ -403,7 +412,7 @@ function updateRun(dt) {
   G.obs = G.obs.filter(o => !o.gone && o.x > -260 && o.x < W + 600 && (o.fy || 0) > -900);
   G.kx = lerp(1140, 930, clamp(prog, 0, 1)) + Math.sin(G.t * 2.2) * 14;
   G.score += G.speed * dt * 0.02;
-  if (G.dist >= L.len) { G.scene = 'intro'; G.t = 0; G.obs.forEach(o => { if (!o.fly && o.kind !== 'tuk') { o.fly = true; o.done = true; o.fvx = 600; o.fvy = 700; } }); P.tuk = 0; }
+  if (G.dist >= L.len) { G.scene = 'intro'; G.t = 0; say('lyssna'); G.obs.forEach(o => { if (!o.fly && o.kind !== 'tuk') { o.fly = true; o.done = true; o.fvx = 600; o.fvy = 700; } }); P.tuk = 0; }
 }
 function drawObstacles() {
   for (const o of G.obs) {
@@ -495,7 +504,7 @@ function updateBoss(dt) {
     if (B.t > 2.6 - G.level * 0.1) go('back');
   } else if (B.st === 'hurt') {
     B.pose = BP.hurt;
-    if (B.t > 0.7) { if (B.hp <= 0) { go('dead'); P.win = true; sfx.win(); setMusic(''); G.shots = []; } else go('back'); }
+    if (B.t > 0.7) { if (B.hp <= 0) { go('dead'); P.win = true; sfx.win(); say('hordu'); setMusic(''); G.shots = []; } else go('back'); }
   } else if (B.st === 'back') {
     if (B.t === dt || !B.hop) { B.hop = true; const T = 2 * 820 / 2600; B.vy = 820; B.vx = (B.home - B.x) / T; }
     B.pose = BP.dash; B.x += B.vx * dt; B.y += B.vy * dt; B.vy -= 2600 * dt;
@@ -752,7 +761,7 @@ function clearInput() { K.jump = K.duck = K.left = K.right = false; K.jumpBuf = 
 addEventListener('blur', clearInput);
 document.addEventListener('visibilitychange', () => {
   clearInput();
-  if (document.hidden) { for (const k in SND) SND[k].pause(); } else if (music) setMusic(music);
+  if (document.hidden) { for (const k in SND) SND[k].pause(); for (const k in VO) VO[k].pause(); } else if (music) setMusic(music);
 });
 function zone(e) {
   const r = cv.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * W, y = (e.clientY - r.top) / r.height * H;
