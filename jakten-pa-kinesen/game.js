@@ -863,7 +863,8 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) { for (const k in SND) SND[k].pause(); for (const k in VO) VO[k].pause(); } else if (music) setMusic(music);
 });
 function zone(e) {
-  const r = cv.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * W, y = (e.clientY - r.top) / r.height * H;
+  const r = cv.getBoundingClientRect(), turned = document.body.classList.contains('turn');
+  const x = (turned ? (e.clientY - r.top) / r.height : (e.clientX - r.left) / r.width) * W, y = (turned ? (r.right - e.clientX) / r.width : (e.clientY - r.top) / r.height) * H;
   if (G.scene === 'boss') { if (y > H - 150 && x < 140) return 'left'; if (y > H - 150 && x < 270) return 'right'; return x > W / 2 ? 'jump' : (x < W / 4 ? 'left' : 'right'); }
   if (Math.hypot(x - (W - 200), y - (H - 70)) < 70) return 'duck';   // the ▼ button
   return x < W / 2 ? 'duck' : 'jump';
@@ -880,7 +881,25 @@ cv.addEventListener('contextmenu', e => e.preventDefault());
 
 function toggleMute() { muted = !muted; $('btnMute').textContent = muted ? 'Ljud: av' : 'Ljud: på'; $('btnMute').setAttribute('aria-pressed', String(muted)); setMusic(music); }
 $('btnMute').addEventListener('click', e => { audioOn(); toggleMute(); e.currentTarget.blur(); });
-$('btnFull').addEventListener('click', e => { e.currentTarget.blur(); try { (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {}); } catch (e) { /* not allowed here */ } });
+// full screen: not every browser has it (Safari on iPhone has none), so the button only shows where it works
+const root = document.documentElement, fsOn = root.requestFullscreen || root.webkitRequestFullscreen, fsOff = document.exitFullscreen || document.webkitExitFullscreen;
+const noFs = !fsOn || !(document.fullscreenEnabled || document.webkitFullscreenEnabled), framed = window.top !== window;
+// no full screen here (iPhone): inside a shop page the button opens the game on a page of its own, which turns itself to fill the phone; on a page of its own it is hidden
+if (noFs && !framed) $('btnFull').hidden = true;
+$('btnFull').addEventListener('click', e => {
+  e.currentTarget.blur();
+  if (noFs) { window.open(location.href.split('?')[0], '_blank'); return; }
+  try {
+    if (document.fullscreenElement || document.webkitFullscreenElement) { const p = fsOff.call(document); if (p && p.catch) p.catch(() => {}); return; }
+    const p = fsOn.call(root), lock = () => { try { const l = screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape'); if (l && l.catch) l.catch(() => {}); } catch (e) { /* no lock here */ } };
+    if (p && p.then) p.then(lock).catch(() => {}); else lock();
+  } catch (e) { /* not allowed here */ }
+});
+// a touch screen held upright: turn the game a quarter instead of asking the player to turn the phone
+const upright = matchMedia('(orientation: portrait) and (pointer: coarse)');
+const setTurn = () => { document.body.classList.toggle('turn', upright.matches); clearInput(); };
+if (upright.addEventListener) upright.addEventListener('change', setTurn); else upright.addListener(setTurn);
+setTurn();
 
 /* ---------- boot ---------- */
 let last = 0;
