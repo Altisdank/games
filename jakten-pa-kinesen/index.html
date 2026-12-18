@@ -10,6 +10,9 @@
 <meta name="description" content="Jakten på Kinesen: ett serietecknat jaktspel i Bangkoks natt. Spring, hoppa, ducka, kör tuk-tuk och möt bossen i slutet av tre banor. Tangentbord eller mobil.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b0708'/%3E%3Ccircle cx='16' cy='16' r='9' fill='%23e11d1d'/%3E%3C/svg%3E">
 <style>
+  /* a held finger must never bring up the phone's copy / paste / magnifier menu */
+  html, body, #stage, canvas, #tools button { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+  html, body { touch-action: none; overscroll-behavior: none; }
   html, body { margin: 0; height: 100%; background: #0b0708; color: #f4efe6; font-family: Impact, "Arial Narrow Bold", "Helvetica Neue", Arial, sans-serif; overflow: hidden; }
   #stage { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; }
   canvas { width: min(var(--vw, 100vw), calc(var(--vh, 100vh) * 16 / 9)); height: auto; aspect-ratio: 16 / 9; display: block; background: #0b0708; touch-action: none; user-select: none; -webkit-user-select: none; }

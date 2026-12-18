@@ -260,6 +260,11 @@ function text(str, x, y, size, o = {}) {
   ctx.fillStyle = o.color || '#f4efe6'; ctx.fillText(str, x, y);
   ctx.restore();
 }
+// arrows are drawn as shapes: the ▲ ▼ ◀ ▶ characters turn into coloured emoji on phones
+function arrow(x, y, dir, size, color) {   // dir: 0 right, 1 down, 2 left, 3 up
+  ctx.save(); ctx.translate(x, y); ctx.rotate(dir * Math.PI / 2); ctx.fillStyle = color;
+  ctx.beginPath(); ctx.moveTo(size, 0); ctx.lineTo(-size * 0.7, -size * 0.85); ctx.lineTo(-size * 0.7, size * 0.85); ctx.closePath(); ctx.fill(); ctx.restore();
+}
 function drawBg(img, scroll) {
   const bw = img.width * H / img.height;
   let x = -(((scroll % bw) + bw) % bw);
@@ -675,7 +680,7 @@ function drawBoss(scaleIn = 1) {
   }
   if (B.st === 'tele') drawC(S.fx.alert, x - B.h * 0.3, y - B.h - 30, 90);
   if (B.st === 'air') { ctx.save(); ctx.globalAlpha = 0.3 + 0.3 * Math.sin(t * 30); ctx.fillStyle = '#e11d1d'; ctx.beginPath(); ctx.ellipse(B.tx, GROUND + 6, B.h * 0.32, 13, 0, 0, 7); ctx.fill(); ctx.restore(); }   // where he lands
-  if (B.st === 'dizzy') text('▼', x, y - B.h - 50 + Math.abs(Math.sin(t * 7)) * -16, 46, { color: '#e11d1d', shadowCol: '#0b0708' });
+  if (B.st === 'dizzy') { const ay = y - B.h - 50 + Math.abs(Math.sin(t * 7)) * -16; arrow(x, ay + 3, 1, 30, '#0b0708'); arrow(x, ay, 1, 24, '#e11d1d'); }
   if (B.st === 'panic' && B.t > 0.6 && S.ui.bubble) drawC(S.ui.bubble, Math.min(x + 150, W - 150), Math.max(110, y - B.h - 70), 280 * clamp((B.t - 0.6) * 6, 0, 1), { rot: Math.sin(t * 30) * 0.03 });
 }
 function drawLady() {
@@ -757,11 +762,16 @@ function hud() {
     for (let i = 0; i < B.max; i++) { ctx.fillStyle = i < B.hp ? '#e11d1d' : '#3a3033'; ctx.fillRect(x0 + i * (w / B.max) + 2, 54, w / B.max - 4, 16); }
   }
   if (G.touch && (G.scene === 'run' || G.scene === 'boss')) {
-    ctx.save(); ctx.globalAlpha = 0.35; ctx.fillStyle = '#f4efe6';
-    const b = (x, lab) => { ctx.beginPath(); ctx.arc(x, H - 70, 52, 0, 7); ctx.fill(); ctx.globalAlpha = 0.9; text(lab, x, H - 68, 30, { shadow: false, color: '#0b0708' }); ctx.globalAlpha = 0.35; };
-    if (G.scene === 'boss') { b(80, '◀'); b(200, '▶'); }
-    if (G.scene === 'run') b(W - 200, '▼');   // ducking does nothing against the boss, and the button would cover him
-    b(W - 80, '▲');
+    ctx.save();
+    // the stick (left): down ducks, left / right walks against the boss
+    const on = stick.id !== null;
+    ctx.globalAlpha = on ? 0.4 : 0.25; ctx.fillStyle = '#f4efe6'; ctx.beginPath(); ctx.arc(stick.ox, stick.oy, STICK_R, 0, 7); ctx.fill();
+    ctx.globalAlpha = on ? 0.85 : 0.45; ctx.beginPath(); ctx.arc(stick.cx, stick.cy, 46, 0, 7); ctx.fill();
+    if (!on) { ctx.globalAlpha = 0.75; if (G.scene === 'boss') { arrow(stick.ox - 44, stick.oy, 2, 20, '#0b0708'); arrow(stick.ox + 44, stick.oy, 0, 20, '#0b0708'); } arrow(stick.ox, stick.oy + 44, 1, 20, '#0b0708'); }
+    // jump (right): the whole right side works, the button shows where
+    const jx = W - 170, jy = H - 250, jd = K.jump;
+    ctx.globalAlpha = jd ? 0.7 : 0.35; ctx.fillStyle = '#f4efe6'; ctx.beginPath(); ctx.arc(jx, jy, 84, 0, 7); ctx.fill();
+    ctx.globalAlpha = 0.9; arrow(jx, jy - 4, 3, 40, '#0b0708');
     ctx.restore();
   }
 }
@@ -780,7 +790,7 @@ function render() {
     draw(S.eddieRun.frames[((G.t * 12) | 0) % 8], 380, GROUND, 176 / S.eddieRun.ref);
     if (S.ui.title) drawC(S.ui.title, W / 2, 170 + Math.sin(G.t * 2) * 6, 900); else text('JAKTEN', W / 2, 170, 120);
     button('STARTA', W / 2, 372, 330, ((G.t * 2) | 0) % 2 === 0);
-    text(G.touch ? 'Tryck till höger för att hoppa, till vänster för att ducka' : 'Hoppa: mellanslag eller ↑    Ducka: ↓    Mot bossen: ← →', W / 2, 452, 24, { shadow: false });
+    text(G.touch ? 'Hoppa: tryck till höger    Ducka: dra ratten nedåt    Mot bossen: dra åt sidan' : 'Hoppa: mellanslag eller ↑    Ducka: ↓    Mot bossen: ← →', W / 2, 452, 24, { shadow: false });
     if (DOUBLE) text('Dubbelhopp: hoppa en gång till i luften', W / 2, 486, 24, { shadow: false });
     if (diag.length) text(diag.join(' · '), W / 2, H - 20, 16, { shadow: false, color: '#e11d1d' });
     else CREDITS.forEach((line, i) => text(line, W / 2, H - 52 + i * 22, 15, { shadow: false, alpha: 0.8 }));
@@ -856,28 +866,46 @@ addEventListener('keydown', e => {
 addEventListener('keyup', e => { const a = KEYMAP[e.code]; if (a) K[a] = false; });
 const pointers = new Map();
 // let go of everything: a held key or finger must not carry over into the next scene or survive a lost window
-function clearInput() { K.jump = K.duck = K.left = K.right = false; K.jumpBuf = 0; pointers.clear(); }
+function clearInput() { K.jump = K.duck = K.left = K.right = false; K.jumpBuf = 0; pointers.clear(); if (typeof stickEnd === 'function') stickEnd(); }
 addEventListener('blur', clearInput);
 document.addEventListener('visibilitychange', () => {
   clearInput();
   if (document.hidden) { for (const k in SND) SND[k].pause(); for (const k in VO) VO[k].pause(); } else if (music) setMusic(music);
 });
-function zone(e) {
+// touch: a stick on the left (down = duck, left / right = walk against the boss) and the whole right side is the jump button
+const STICK_R = 90, STICK_HOME = { x: 190, y: H - 250 };   // high up, clear of the browser's bars and the thumbs' own shadow
+const stick = { id: null, ox: STICK_HOME.x, oy: STICK_HOME.y, cx: STICK_HOME.x, cy: STICK_HOME.y };
+function toGame(e) {
   const r = cv.getBoundingClientRect(), turned = document.body.classList.contains('turn');
-  const x = (turned ? (e.clientY - r.top) / r.height : (e.clientX - r.left) / r.width) * W, y = (turned ? (r.right - e.clientX) / r.width : (e.clientY - r.top) / r.height) * H;
-  if (G.scene === 'boss') { if (y > H - 150 && x < 140) return 'left'; if (y > H - 150 && x < 270) return 'right'; return x > W / 2 ? 'jump' : (x < W / 4 ? 'left' : 'right'); }
-  if (Math.hypot(x - (W - 200), y - (H - 70)) < 70) return 'duck';   // the ▼ button
-  return x < W / 2 ? 'duck' : 'jump';
+  return { x: (turned ? (e.clientY - r.top) / r.height : (e.clientX - r.left) / r.width) * W, y: (turned ? (r.right - e.clientX) / r.width : (e.clientY - r.top) / r.height) * H };
 }
+function stickSet(p) {
+  const dx = p.x - stick.ox, dy = p.y - stick.oy, d = Math.hypot(dx, dy) || 1, k = Math.min(1, STICK_R / d);
+  stick.cx = stick.ox + dx * k; stick.cy = stick.oy + dy * k;
+  const sx = (stick.cx - stick.ox) / STICK_R, sy = (stick.cy - stick.oy) / STICK_R;
+  K.left = sx < -0.35; K.right = sx > 0.35; K.duck = sy > 0.45;
+}
+function stickEnd() { stick.id = null; stick.cx = stick.ox = STICK_HOME.x; stick.cy = stick.oy = STICK_HOME.y; K.left = K.right = K.duck = false; }
 cv.addEventListener('pointerdown', e => {
   e.preventDefault(); audioOn(); if (music) setMusic(music);
   if (e.pointerType === 'touch') G.touch = true;
   K.any = true;
-  if (G.scene === 'run' || G.scene === 'boss') { const a = zone(e); pointers.set(e.pointerId, a); K[a] = true; if (a === 'jump') K.jumpBuf = 0.14; }
+  if (G.scene !== 'run' && G.scene !== 'boss') return;
+  const p = toGame(e);
+  if (e.pointerType === 'touch' && p.x < W * 0.45) {
+    if (stick.id === null) { stick.id = e.pointerId; stick.ox = clamp(p.x, STICK_R + 20, W * 0.45 - 20); stick.oy = clamp(p.y, H * 0.35, H - 250); stick.cx = stick.ox; stick.cy = stick.oy; stickSet(p); try { cv.setPointerCapture(e.pointerId); } catch (err) { /* fine */ } }
+  } else { pointers.set(e.pointerId, 'jump'); K.jump = true; K.jumpBuf = 0.14; }
 });
-const release = e => { const a = pointers.get(e.pointerId); if (a) { pointers.delete(e.pointerId); if (![...pointers.values()].includes(a)) K[a] = false; } };
-cv.addEventListener('pointerup', release); cv.addEventListener('pointercancel', release); cv.addEventListener('pointerleave', release);
+cv.addEventListener('pointermove', e => { if (e.pointerId === stick.id) stickSet(toGame(e)); });
+const release = e => {
+  if (e.pointerId === stick.id) stickEnd();
+  if (pointers.has(e.pointerId)) { pointers.delete(e.pointerId); if (![...pointers.values()].includes('jump')) K.jump = false; }
+};
+cv.addEventListener('pointerup', release); cv.addEventListener('pointercancel', release);
 cv.addEventListener('contextmenu', e => e.preventDefault());
+// iPhone: a long press starts text selection or the copy / paste bubble, and pinching zooms the page; none of that belongs in a game
+for (const t of ['contextmenu', 'selectstart', 'dragstart', 'gesturestart', 'gesturechange']) document.addEventListener(t, e => e.preventDefault(), { passive: false });
+for (const t of ['touchstart', 'touchmove']) document.addEventListener(t, e => { if (e.target.tagName !== 'BUTTON') e.preventDefault(); }, { passive: false });
 
 function toggleMute() { muted = !muted; $('btnMute').textContent = muted ? 'Ljud: av' : 'Ljud: på'; $('btnMute').setAttribute('aria-pressed', String(muted)); setMusic(music); }
 $('btnMute').addEventListener('click', e => { audioOn(); toggleMute(); e.currentTarget.blur(); });
@@ -898,6 +926,7 @@ $('btnFull').addEventListener('click', e => {
 // size and turn come from the real window size, measured again after every rotation: phones report the new size late and
 // browser bars come and go, so CSS units alone left the game at the wrong size after turning the phone back and forth
 const coarse = matchMedia('(pointer: coarse)');
+if (coarse.matches) G.touch = true;   // a touch screen: show the touch hints and controls from the start
 function fit() {
   const vv = window.visualViewport, w = Math.round((vv && vv.width) || innerWidth), h = Math.round((vv && vv.height) || innerHeight);
   const st = document.documentElement.style; st.setProperty('--vw', w + 'px'); st.setProperty('--vh', h + 'px');
