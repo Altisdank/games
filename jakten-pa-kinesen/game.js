@@ -5,6 +5,9 @@
 const W = 1280, H = 720, GROUND = 664;
 // Double jump: part of the game. index.html?enkelhopp turns it off (for comparing while testing).
 const DOUBLE = !new URLSearchParams(location.search).has('enkelhopp');
+// The start: the plain link opens with the TerraForma Studios a.k.a. AltisDank title pulsing to the bass (intro.js),
+// ?utanintro goes straight to the title screen. ?barn is the older opening; its files are only in the local copy.
+const START = (q => q.has('barn') ? 'barn' : q.has('utanintro') || q.has('utanbarn') ? '' : 'tagg')(new URLSearchParams(location.search));
 const cv = document.getElementById('game'), ctx = cv.getContext('2d');
 const $ = id => document.getElementById(id);
 const rand = (a, b) => a + Math.random() * (b - a);
@@ -129,7 +132,7 @@ async function loadAll(onStep) {
   });
   await step('Skär ut hinder', () => {
     S.tuk = gridSheet('tuk', raw.tuk, 3, 2, { ref: 0 });
-    S.gf = gridSheet('gf', raw.gf, 4, 2, { ref: 0 });          // level 3 intro: Eddie's girlfriend comes in, kisses him
+    S.gf = gridSheet('gf', raw.gf, 4, 2, { ref: 0, clean: [4, 5] });          // level 3 intro: Eddie's girlfriend comes in, kisses him
     S.emut = gridSheet('emut', raw.emut, 4, 2, { ref: 7 });   // ... and Eddie grows into the giant
     S.gpose = gridSheet('gpose', raw.gpose, 4, 3, { ref: EP.tired });   // the giant Eddie, same poses as S.pose
     S.lady = gridSheet('lady', raw.lady, LADY_GRID[0], LADY_GRID[1], { ref: 0 });
@@ -157,7 +160,7 @@ async function loadAll(onStep) {
     S.ui = {};
     UI_NAMES.forEach((names, ri) => names.forEach((n, i) => { const r = rows[ri] && rows[ri][i]; if (r) S.ui[n] = Object.assign(Slicer.crop(u, r), { lift: 0 }); else diag.push('ui: ' + n + ' saknas'); }));
   });
-  S.opening = await Opening.load(loadImage);   // intro.js
+  S.opening = START && await Opening.load(loadImage, START === 'tagg');   // intro.js
   S.bg1 = raw.bg1; S.bg2 = raw.bg2; S.bg3 = raw.bg3;
   await Promise.all(Object.keys(SOUNDS).map(async k => {
     try {
@@ -444,6 +447,28 @@ function drawGF() {
   const g = gfState();
   draw(S.gf.frames[g.f], g.x, GROUND, 172 / S.gf.ref, { flip: g.flip });
   if (r.kissed && r.t < EM_START + 0.9) { const k = r.t - (GF_T[0] + GF_T[1] + 0.6); for (let n = 0; n < 5; n++) kissHeart(r.x + Math.sin(n * 2.3 + k * 3) * 60, GROUND - 170 - n * 22 - k * 70, 15, Math.sin(k * 5 + n) * 0.3); }
+}
+
+// The win screen: she runs in from the right, hugs Eddie, blows him a kiss and then cheers beside him.
+const WIN_RUN = 1.1, WIN_HUG = 0.7, WIN_KISS = 0.9, WIN_WAIT = 2.2;   // seconds; WIN_WAIT: when a press starts over, so nobody skips her by accident
+function updateWinGF() {
+  if (!S.gf) return;
+  if (!G.winSaid && G.t > 0.2) { G.winSaid = true; say('gf'); }
+  if (!G.winKissed && G.t > WIN_RUN + WIN_HUG) { G.winKissed = true; tone(900, 1500, 0.12, 'sine', 0.1); }
+}
+function drawWinGF() {
+  if (!S.gf) return;
+  const t = G.t, hug = WIN_RUN + WIN_HUG, kiss = hug + WIN_KISS, near = W / 2 + 105, side = W / 2 + 150;
+  let x = side, f = 6, y = 620;
+  if (t < WIN_RUN) { x = lerp(W + 120, near, t / WIN_RUN); f = ((t * 10) | 0) % 2; }
+  else if (t < hug) { x = near; f = 4; }
+  else if (t < kiss) { x = lerp(near, side, Math.min(1, (t - hug) / 0.25)); f = 5; }
+  else y += Math.abs(Math.sin(t * 8 + 1)) * -12;
+  draw(S.gf.frames[f], x, y, 200 / S.gf.ref);
+  if (t > WIN_RUN) for (let n = 0; n < 6; n++) {      // hearts rising around them, one after another
+    const k = (t - WIN_RUN) * 0.55 - n * 0.17; if (k < 0) continue;
+    const u = k % 1; kissHeart(W / 2 + 60 + Math.sin(n * 2.4) * 190 + Math.sin(t * 3 + n) * 8, 560 - u * 150, 15 * Math.min(1, u * 6, (1 - u) * 5), Math.sin(t * 4 + n) * 0.25);
+  }
 }
 
 /* ---------- run scene ---------- */
@@ -817,9 +842,9 @@ function update(dt) {
       break;
     }
     case 'boss': updateBoss(dt); break;
-    case 'clear': if (any && G.t > 0.8) { P.win = false; if (G.level < 3) startLevel(G.level + 1); else { G.scene = 'win'; G.t = 0; } } break;
+    case 'clear': if (any && G.t > 0.8) { P.win = false; if (G.level < 3) startLevel(G.level + 1); else { G.scene = 'win'; G.t = 0; G.winSaid = G.winKissed = false; } } break;
     case 'over': if (any && G.t > 0.9) { G.score = Math.floor(G.score * 0.5); startLevel(G.level, G.wasBoss); } break;
-    case 'win': if (any && G.t > 1) { G.score = 0; G.scene = 'title'; G.t = 0; setMusic(''); } break;
+    case 'win': updateWinGF(); if (any && G.t > WIN_WAIT) { G.score = 0; G.scene = 'title'; G.t = 0; setMusic(''); } break;
   }
 }
 
@@ -961,7 +986,8 @@ function render() {
     text('DU FICK HONOM!', W / 2, 220, 120);
     text('Slutpoäng: ' + Math.floor(G.score), W / 2, 350, 50);
     draw(S.pose.frames[EP.win], W / 2, 620 + Math.abs(Math.sin(G.t * 8)) * -14, 220 / S.pose.ref);
-    if (G.t > 1) text('Tryck för att spela igen', W / 2, 670, 30, { shadow: false });
+    drawWinGF();
+    if (G.t > WIN_WAIT) text('Tryck för att spela igen', W / 2, 670, 30, { shadow: false });
   }
 }
 
