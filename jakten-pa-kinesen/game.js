@@ -322,13 +322,22 @@ const LV = [null,
   { name: 'SOI 2', bg: 'bg2', obs: 'obs2', len: 22000, speed: 470, bossHp: 4, bossH: 290, form: 1, sheet: 'boss2', atk: ['table', 'bomb', 'fire'] },
   { name: 'SOI 3', bg: 'bg3', obs: 'obs3', len: 25000, speed: 510, bossHp: 5, bossH: 440, form: 2, sheet: 'boss3', atk: ['table', 'bomb', 'fire'], double: true },
 ];
+// medium is the game as it was. run: street speed, gap: room between obstacles, dmg: hearts per hit, heal: hearts before a boss,
+// boss: extra hits he takes, wait / tele / daze: his pauses, his warning before the jump, how long he can be boxed,
+// shot: speed of what he throws, throws: attacks before he jumps, stomps: jumps in a row (0 = as the level says), bombs: extra ones
+const DIFF = {
+  easy:   { label: 'EASY',   info: 'Lugnt tempo och snälla bossar. Du tål dubbelt så mycket.', run: 0.8, gap: 1.4, dmg: 0.5, heal: 6, boss: -1, wait: 1.6, tele: 1.35, daze: 1.5, shot: 0.8, throws: 2, stomps: 1, bombs: 0 },
+  medium: { label: 'MEDIUM', info: 'Lagom svårt.', run: 1, gap: 1, dmg: 1, heal: 2, boss: 0, wait: 1, tele: 1, daze: 1, shot: 1, throws: 2, stomps: 0, bombs: 0 },
+  hard:   { label: 'HARD',   info: 'Svåra bossar. Bara HARD räknas på topplistan!', run: 1.1, gap: 0.93, dmg: 1, heal: 1, boss: 1, wait: 0.6, tele: 0.8, daze: 0.8, shot: 1.18, throws: 3, stomps: 2, bombs: 1 },
+};
+const D = () => DIFF[G.diff];
 // ground obstacles, in sheet order: crate, jug, cart, moped, dog, stools, sign, rider
 const OB = [{ h: 84 }, { h: 90 }, { h: 128 }, { h: 98 }, { h: 80, vx: 40 }, { h: 94 }, { h: 132 }, { h: 122, vx: 100 }];
 
-const G = { scene: 'load', level: 1, score: 0, t: 0, scroll: 0, speed: 0, dist: 0, shake: 0, obs: [], shots: [], pops: [], parts: [], nextObs: 0, tukAt: [], kx: 1100, touch: false, flash: 0 };
+const G = { scene: 'load', level: 1, score: 0, t: 0, scroll: 0, speed: 0, dist: 0, shake: 0, obs: [], shots: [], pops: [], parts: [], nextObs: 0, tukAt: [], kx: 1100, touch: false, flash: 0, diff: 'medium', run: null, sel: 1, name: '', next: null, mine: '' };
 const P = { x: 250, y: 0, vy: 0, ground: true, duck: false, hurt: 0, inv: 0, hp: 6, tuk: 0, boost: 0, ram: 0, land: 0, face: 1, bounced: false, moving: false };
 const B = {};
-const K = { jump: false, duck: false, left: false, right: false, jumpBuf: 0, any: false };
+const K = { jump: false, duck: false, left: false, right: false, jumpBuf: 0, any: false, tap: null, nav: 0 };
 
 function resetPlayer(full) {
   Object.assign(P, { x: 250, y: 0, vy: 0, ground: true, duck: false, hurt: 0, inv: 0, tuk: 0, boost: 0, ram: 0, land: 0, face: 1, bounced: false, kb: 0, kbT: 0, dbl: false });
@@ -336,7 +345,7 @@ function resetPlayer(full) {
 }
 function startLevel(n, atBoss) {
   G.level = n; const L = LV[n];
-  Object.assign(G, { scene: 'run', t: 0, dist: 0, speed: L.speed * 0.6, obs: [], shots: [], pops: [], parts: [], nextObs: 900, tukAt: [0.35, 0.75], spawned: 0, kx: 1120, shake: 0, wasBoss: false, lady: null, bossMade: false, guest: { x: 1700, visit: 0 } });
+  Object.assign(G, { scene: 'run', t: 0, dist: 0, speed: L.speed * D().run * 0.6, obs: [], shots: [], pops: [], parts: [], nextObs: 900, tukAt: [0.35, 0.75], spawned: 0, kx: 1120, shake: 0, wasBoss: false, lady: null, bossMade: false, guest: { x: 1700, visit: 0 } });
   if (atBoss) Object.assign(G, { dist: L.len, speed: L.speed, tukAt: [], kx: 930 });   // straight to the boss
   P.win = false; P.giant = false; G.rescue = null; G.rescueDue = false; G.rescued = false; B.max = 0; clearInput();
   resetPlayer(true);
@@ -349,11 +358,11 @@ function puff(x, y, n = 3, big = false) {
 
 function hurtPlayer(pushDir) {
   if (P.inv > 0 || P.tuk > 0 || G.scene === 'over') return false;
-  P.hp--; P.hurt = 0.6; P.inv = 1.5; G.shake = 10; G.flash = 0.12;
+  P.hp -= D().dmg; P.hurt = 0.6; P.inv = 1.5; G.shake = 10; G.flash = 0.12;
   sfx.hit(); pop(pick(['BAM', 'SMACK', 'POW']), P.x + 40, GROUND - P.y - 150, 210); shout('lyssna', 1, 2);
   if (G.scene === 'boss') { P.vy = 520; P.ground = false; P.kb = (pushDir || -1) * 420; P.kbT = 0.35; }
   else G.dist = Math.max(0, G.dist - 260);
-  if (P.hp <= 0) { G.wasBoss = G.scene === 'boss'; G.scene = 'over'; G.t = 0; P.y = 0; P.vy = 0; P.ground = true; P.kbT = 0; setMusic(''); sfx.lose(); }
+  if (P.hp <= 0) { G.wasBoss = G.scene === 'boss'; G.scene = 'over'; G.t = 0; G.sel = 0; P.y = 0; P.vy = 0; P.ground = true; P.kbT = 0; setMusic(''); sfx.lose(); }
   askRescue();
   return true;
 }
@@ -517,9 +526,10 @@ function spawnObstacle() {
   // two crates on top of each other: too high for one jump, needs the double jump
   const stack = tut => { const f = sheet.frames[0]; return G.obs.push({ kind: 'ground', i: 0, f, stack: true, x: W + 140, y: 0, h: OB[0].h, w: OB[0].h * f.w / f.h, vx: 0, min: 999, tut }); };
   if (DOUBLE && G.level === 1 && n === 2) return stack('DUBBELHOPP!');
-  const r = Math.random();
+  const prev = G.obs[G.obs.length - 1];
+  let r = Math.random(); if (r < 0.16 && prev && prev.stack) r = 0.5;   // no bird right after a double jump: you would still be in the air
   if (DOUBLE && r > 0.86) return stack();
-  if (r < 0.16) return G.obs.push({ kind: 'bird', x: W + 120, y: 96, w: 130, h: 56, vx: 150, min: 999 });
+  if (r < 0.16) return G.obs.push({ kind: 'bird', x: W + 380, y: 96, w: 130, h: 56, vx: 150, min: 999 });
   if (r < 0.30) return G.obs.push({ kind: 'log', x: W + 120, y: 16, w: 130, h: 44, vx: 210, rot: 0, min: 999 });
   const i = (Math.random() * 8) | 0, d = OB[i], f = sheet.frames[i];
   G.obs.push({ kind: 'ground', i, f, x: W + 140, y: 0, h: d.h, w: d.h * f.w / f.h, vx: d.vx || 0, min: 999 });
@@ -527,11 +537,12 @@ function spawnObstacle() {
 function obsBox(o) {
   if (o.kind === 'ground') return { x: o.x, w: o.w * 0.66, y: 0, h: o.stack ? 160 : o.h * 0.8 };
   if (o.kind === 'tuk') return { x: o.x, w: 170, y: 0, h: 120 };
+  if (o.kind === 'bird') return { x: o.x, w: o.w * 0.7, y: o.y, h: 300 };   // higher than a double jump: it has to be ducked
   return { x: o.x, w: o.w * 0.7, y: o.y, h: o.h };
 }
 function updateRun(dt) {
   const L = LV[G.level], prog = G.dist / L.len;
-  let target = L.speed * (1 + 0.3 * prog);
+  let target = L.speed * D().run * (1 + 0.3 * prog);
   if (P.tuk > 0) target *= P.boost > 0 ? 1.8 : 1.5;
   if (P.hurt > 0) target *= 0.5;
   G.speed += (target - G.speed) * Math.min(1, dt * 4);
@@ -546,7 +557,7 @@ function updateRun(dt) {
     if (P.tuk <= 0) { P.vy = 620; P.ground = false; P.bounced = true; P.inv = 1.2; puff(P.x, GROUND, 5, true); }
   }
   G.nextObs -= G.speed * dt;
-  if (G.nextObs <= 0 && G.dist < L.len - 1500) { spawnObstacle(); G.nextObs = rand(680, 1040) - G.level * 40 + (G.obs[G.obs.length - 1].vx || 0) * 1.8; }   // a mover gets more room behind it
+  if (G.nextObs <= 0 && G.dist < L.len - 1500) { spawnObstacle(); G.nextObs = (rand(680, 1040) - G.level * 40) * D().gap + (G.obs[G.obs.length - 1].vx || 0) * 1.8; }   // a mover gets more room behind it
   if (G.tukAt.length && prog > G.tukAt[0]) { G.tukAt.shift(); G.obs.push({ kind: 'tuk', x: W + 220, y: 0, w: 190, h: 150, min: 999 }); G.nextObs = Math.max(G.nextObs, 520); }
 
   const pb = playerBox();
@@ -554,6 +565,7 @@ function updateRun(dt) {
     if (o.fly) { o.x += o.fvx * dt; o.fy = (o.fy || 0) + o.fvy * dt; o.fvy -= 1800 * dt; o.rot = (o.rot || 0) + 9 * dt; continue; }
     o.x -= (G.speed + (o.vx || 0)) * dt;
     if (o.kind === 'log') o.rot -= 7 * dt;
+    if (o.kind === 'bird') o.lift = lerp(o.lift || 0, !P.ground && P.tuk <= 0 && o.x - P.x < 420 && o.x > P.x - 60 ? clamp(P.y - 40, 0, 230) : 0, Math.min(1, dt * 12));   // it flies up at someone who jumps
     const ob = obsBox(o);
     if (Math.abs(ob.x - pb.x) < (ob.w + pb.w) / 2) o.min = Math.min(o.min, o.kind === 'bird' ? ob.y - (pb.y + pb.h) : pb.y - (ob.y + ob.h));
     if (!o.done && overlap(pb, ob)) {
@@ -580,7 +592,7 @@ function drawObstacles() {
     const y = GROUND - (o.fy || 0);
     if (o.kind === 'ground') { draw(o.f, o.x, y, o.h / o.f.h, { rot: o.fly ? o.rot : 0 }); if (o.stack) draw(o.f, o.x + 5, y - o.h * 0.9, o.h / o.f.h * 0.96, { rot: o.fly ? -o.rot : 0 }); }
     else if (o.kind === 'tuk') draw(S.tuk.frames[0], o.x, GROUND, 178 / S.tuk.ref);
-    else if (o.kind === 'bird') drawC(S.fx.bird, o.x, y - o.y - o.h / 2 + Math.sin(G.t * 10 + o.x * 0.01) * 8, 150, { flip: true, rot: o.fly ? o.rot : 0 });
+    else if (o.kind === 'bird') drawC(S.fx.bird, o.x, y - o.y - (o.lift || 0) - o.h / 2 + Math.sin(G.t * 10 + o.x * 0.01) * 8, 150, { flip: true, rot: o.fly ? o.rot : 0 });
     else drawC(tableSprite(), o.x, y - o.y - o.h / 2 - Math.abs(Math.sin(o.rot)) * 8, 150, { rot: o.fly ? o.rot : Math.sin(o.rot) * 0.3 });   // the tables he throws behind him
   }
 }
@@ -592,21 +604,21 @@ const EM_START = GF_T[0] + GF_T[1] + GF_T[2], EM_END = EM_START + 8 * EM_F, RESC
 const LADY_ATK = ['kiss', 'fire'], LADY_H = 330, MUT = 1.9;   // the mutated boss: her attacks, her height, seconds of flicker before she appears
 function newBoss() {
   const L = LV[G.level];
-  Object.assign(B, { x: 1040, y: 0, vy: 0, vx: 0, hp: L.bossHp, max: L.bossHp, h: L.bossH, st: 'idle', t: 0, wait: 1.5, count: 0, pose: BP.idle, flash: 0, home: 1040, last: '', second: false, kind: '', fired: false, hop: false, scared: G.level === 3, form: '', beep: 0 });
+  Object.assign(B, { x: 1040, y: 0, vy: 0, vx: 0, hp: L.bossHp + D().boss, max: L.bossHp + D().boss, h: L.bossH, st: 'idle', t: 0, wait: 1.5, count: 0, pose: BP.idle, flash: 0, home: 1040, last: '', second: false, kind: '', fired: false, hop: false, scared: G.level === 3, form: '', beep: 0 });
   G.lady = null;
 }
 function bossBox() { const low = B.st === 'dizzy' || B.st === 'slam'; return { x: B.x, w: B.h * 0.5, y: B.y, h: B.h * (low ? 0.72 : 0.84) }; }
 function go(st) { B.st = st; B.t = 0; }
 function bossAttack(kind) {
-  const L = LV[G.level], lv = G.level;
+  const lv = G.level, sp = D().shot;       // faster shots also fly further apart, so the rhythm stays the same
   if (kind === 'kiss') {                                           // the ladyboy's own: three blown kisses along the ground, jump them
-    for (let i = 0; i < 3; i++) G.shots.push({ kind: 'kiss', x: B.x - B.h * 0.3 + i * 430, y: 20, vx: -640, w: 64, h: 56, t: 0, ph: i * 1.7 });
+    for (let i = 0; i < 3; i++) G.shots.push({ kind: 'kiss', x: B.x - B.h * 0.3 + i * 430 * sp, y: 20, vx: -640 * sp, w: 64, h: 56, t: 0, ph: i * 1.7 });
     tone(900, 1500, 0.14, 'sine', 0.12); setTimeout(() => tone(1100, 1700, 0.14, 'sine', 0.1), 130);
   } else if (kind === 'table') {
-    G.shots.push({ kind: 'table', x: B.x - B.h * 0.3, y: 18, vx: -(520 + lv * 70), w: 110, h: 44, rot: 0, t: 0 });
-    if (lv >= 2) G.shots.push({ kind: 'table', x: B.x - B.h * 0.3 + 520, y: 18, vx: -(520 + lv * 70), w: 110, h: 44, rot: 0, t: 0 });
+    G.shots.push({ kind: 'table', x: B.x - B.h * 0.3, y: 18, vx: -(520 + lv * 70) * sp, w: 110, h: 44, rot: 0, t: 0 });
+    if (lv >= 2) G.shots.push({ kind: 'table', x: B.x - B.h * 0.3 + 520 * sp, y: 18, vx: -(520 + lv * 70) * sp, w: 110, h: 44, rot: 0, t: 0 });
   } else if (kind === 'bomb') {
-    const n = lv >= 3 ? 2 : 1;
+    const n = (lv >= 3 ? 2 : 1) + D().bombs;
     for (let i = 0; i < n; i++) {
       const T = 0.95 + i * 0.25, x0 = B.x - B.h * 0.25, y0 = B.h * 0.75, tx = clamp(P.x + (i ? rand(-220, 220) : 0), 80, B.x - 160);
       G.shots.push({ kind: 'bomb', x: x0, y: y0, vx: (tx - x0) / T, vy: (0.5 * 1800 * T * T - y0) / T, phase: 'fly', t: 0 });
@@ -642,26 +654,27 @@ function updateBoss(dt) {
         B.scared = true; G.lady = { x: W + 130, t: 0 }; G.shots = G.shots.filter(s => s.kind === 'bomb'); go('panic');
         tone(520, 1250, 0.3, 'sine', 0.14); setTimeout(() => tone(1250, 700, 0.25, 'sine', 0.12), 300);
       }
-      else if (B.count >= 2) { go('tele'); sfx.warn(); shout('mamma', 1, 0); }
+      else if (B.count >= D().throws) { go('tele'); sfx.warn(); shout('mamma', 1, 0); }
       else { B.kind = pick((B.form === 'lady' ? LADY_ATK : L.atk).filter(a => a !== B.last)); B.last = B.kind; B.fired = false; go('throw'); shout('bord', 1, 0); }
     }
   } else if (B.st === 'throw') {
     B.pose = BP[B.kind] ?? BP.idle;
     if (!B.fired && B.t > 0.35) { B.fired = true; bossAttack(B.kind); }
-    if (B.t > 0.85) { B.count++; B.wait = rand(0.8, 1.2) - G.level * 0.12; go('idle'); }
+    if (B.t > 0.85) { B.count++; B.wait = (rand(0.8, 1.2) - G.level * 0.12) * D().wait; go('idle'); }
   } else if (B.st === 'tele') {
     B.pose = BP.crouch;
-    if (B.t > 0.55) { const T = 2 * 1250 / 2600; B.vy = 1250; B.tx = clamp(P.x, 170, W - 170); B.vx = (B.tx - B.x) / T; go('air'); sfx.jump(); }
+    if (B.t > 0.55 * D().tele) { const T = 2 * 1250 / 2600; B.vy = 1250; B.tx = clamp(P.x, 170, W - 170); B.vx = (B.tx - B.x) / T; go('air'); sfx.jump(); }
   } else if (B.st === 'air') {
     B.pose = BP.jump; B.x += B.vx * dt; B.y += B.vy * dt; B.vy -= 2600 * dt;
     if (B.y <= 0 && B.vy < 0) {
       B.y = 0; G.shake = 16; sfx.boom(); pop('BOOM', B.x, GROUND - B.h - 30, 300); puff(B.x, GROUND, 8, true);
-      G.shots.push({ kind: 'ring', x: B.x, vx: -600, t: 0 }, { kind: 'ring', x: B.x, vx: 600, t: 0 });
+      G.shots.push({ kind: 'ring', x: B.x, vx: -600 * D().shot, t: 0 }, { kind: 'ring', x: B.x, vx: 600 * D().shot, t: 0 });
       go('slam');
     }
   } else if (B.st === 'slam') {
     B.pose = BP.slam;
-    if (B.t > (L.double && !B.second ? 0.7 : 0.45)) { if (L.double && !B.second) { B.second = true; go('tele'); sfx.warn(); } else go('dizzy'); }
+    const more = (B.second || 0) < (D().stomps || (L.double ? 2 : 1)) - 1;   // jumps again before he gets dizzy
+    if (B.t > (more ? 0.7 : 0.45)) { if (more) { B.second = (B.second || 0) + 1; go('tele'); sfx.warn(); } else go('dizzy'); }
   } else if (B.st === 'panic') {                                 // smitten: he sees her, goes weak at the knees and walks over to her
     B.love = true;
     B.pose = B.t < 0.6 ? BP.idle : BP.panic;                   // she is seen first, then his eyes go wide
@@ -679,7 +692,7 @@ function updateBoss(dt) {
     if (B.t > MUT + 1.4) { B.count = 0; B.second = false; B.last = ''; B.wait = 0.7; go('idle'); }
   } else if (B.st === 'dizzy') {
     B.pose = BP.dizzy;
-    if (B.t > 2.6 - G.level * 0.1) go('back');
+    if (B.t > (2.6 - G.level * 0.1) * D().daze) go('back');
   } else if (B.st === 'hurt') {
     B.pose = BP.hurt;
     if (B.t > 0.7) { if (B.hp <= 0) { if (B.form === 'lady') { B.form = ''; B.h = L.bossH; puff(B.x, GROUND - 120, 10, true); G.parts.push({ burst: true, x: B.x, y: GROUND - 130, t: 0, life: 0.35, size: 440 }); } go('dead'); P.win = true; sfx.win(); setMusic(''); G.shots = []; } else go('back'); }
@@ -854,17 +867,99 @@ function drawShots() {
   }
 }
 
+/* ---------- menus and top list ---------- */
+// the 20 best runs on hard, kept in this browser. One row per run; a better score in the same run moves the row up
+const Top = {
+  KEY: 'jakten.top20.v1', rows: [],
+  load() { try { const a = JSON.parse(localStorage.getItem(this.KEY)); if (Array.isArray(a)) this.rows = a.filter(o => o && typeof o.n === 'string' && Number.isFinite(o.s)).slice(0, 20); } catch (e) { /* private window: the list lives until the page closes */ } },
+  fits(s) { return s > 0 && (this.rows.length < 20 || s > this.rows[19].s); },
+  put(id, n, s) {
+    const old = this.rows.find(o => o.id === id);
+    if (old) old.s = Math.max(old.s, s); else this.rows.push({ id, n, s });
+    this.rows.sort((a, b) => b.s - a.s); this.rows.length = Math.min(20, this.rows.length);
+    try { localStorage.setItem(this.KEY, JSON.stringify(this.rows)); localStorage.setItem('jakten.name', n); } catch (e) { /* see load */ }
+  },
+};
+Top.load(); try { G.name = (localStorage.getItem('jakten.name') || '').slice(0, 10); } catch (e) { /* no storage */ }
+const MENU = {
+  title: [{ id: 'easy', label: 'EASY', x: 320, y: 318, w: 290 }, { id: 'medium', label: 'MEDIUM', x: 640, y: 318, w: 290 }, { id: 'hard', label: 'HARD', x: 960, y: 318, w: 290 }, { id: 'top', label: 'TOPPLISTA', x: 640, y: 448, w: 250 }],
+  over: [{ id: 'retry', label: 'FÖRSÖK IGEN', x: 480, y: 470, w: 310 }, { id: 'menu', label: 'MENY', x: 800, y: 470, w: 310 }],
+  top: [{ id: 'back', label: 'TILLBAKA', x: 640, y: 636, w: 250 }],
+  name: [{ id: 'del', label: 'SUDDA', x: 400, y: 620, w: 220 }, { id: 'ok', label: 'KLAR', x: 640, y: 620, w: 220 }, { id: 'skip', label: 'HOPPA ÖVER', x: 880, y: 620, w: 220 }],
+};
+const KEYS = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZÅÄÖ0123456789 '], keyAt = i => ({ x: 226 + (i % 10) * 92, y: 318 + ((i / 10) | 0) * 66 });
+// what was chosen: a tap has to land on a button, the keyboard moves the mark with left / right and takes the marked one
+function choose(list, any, tap, nav) {
+  if (nav) { G.sel = (G.sel + nav + list.length) % list.length; tone(500, 620, 0.05, 'square', 0.05); }
+  if (!any) return '';
+  if (!tap) return (list[G.sel] || list[0]).id;
+  const i = list.findIndex(b => Math.abs(tap.x - b.x) < b.w / 2 + 6 && Math.abs(tap.y - b.y) < Math.max(40, b.w * 0.17));
+  if (i < 0) return '';
+  G.sel = i; return list[i].id;
+}
+function drawMenu(list) { list.forEach((b, i) => button(b.label, b.x, b.y, b.w, i === G.sel)); }
+function toTitle() { G.scene = 'title'; G.t = 0; G.score = 0; G.level = 1; G.sel = Object.keys(DIFF).indexOf(G.diff); setMusic(''); }
+function toTop(next) { G.scene = 'top'; G.t = 0; G.sel = 0; G.next = next; }
+// the end of a run, or of a try: on hard it may go on the list first, then next() carries on
+function finish(next, show) {
+  const s = Math.floor(G.score), run = G.run;
+  if (G.diff !== 'hard' || !run) return next();               // run is missing when a level was opened with ?level=
+  if (run.saved) { Top.put(run.id, run.name, s); return show ? toTop(next) : next(); }
+  if (!Top.fits(s) || (run.skip && !show)) return next();   // said no once: not asked again at every lost try
+  G.scene = 'name'; G.t = 0; G.sel = 1; G.next = next;
+}
+function nameKey(k) {
+  if (G.scene !== 'name' || G.t < 0.3) return;
+  if (k === 'del') G.name = G.name.slice(0, -1);
+  else if (k === 'skip') { const n = G.next; G.run.skip = true; n(); return; }
+  else if (k === 'ok') {
+    const n = G.name.trim(); if (!n) return;
+    Object.assign(G.run, { saved: true, name: n }); G.mine = G.run.id; Top.put(G.run.id, n, Math.floor(G.score)); sfx.pickup(); toTop(G.next); return;
+  } else if (G.name.length < 10 && (k !== ' ' || G.name)) G.name += k;
+  tone(700, 800, 0.04, 'square', 0.05);
+}
+function renderName() {
+  ctx.fillStyle = 'rgba(11,7,8,.82)'; ctx.fillRect(0, 0, W, H);
+  text('DU ÄR MED PÅ TOPPLISTAN!', W / 2, 48, 58);
+  text('Poäng: ' + Math.floor(G.score) + '   Skriv ditt namn', W / 2, 172, 30, { shadow: false });
+  text((G.name || '') + (((G.t * 2) | 0) % 2 ? '_' : ' '), W / 2, 236, 62, { color: '#ffd34d', shadowCol: '#0b0708' });
+  KEYS.forEach((k, i) => { const p = keyAt(i); ctx.fillStyle = '#f4efe6'; ctx.fillRect(p.x - 41, p.y - 28, 82, 56); ctx.fillStyle = '#0b0708'; ctx.fillRect(p.x - 38, p.y - 25, 76, 50); text(k === ' ' ? 'MELLAN' : k, p.x, p.y + 2, k === ' ' ? 19 : 34, { shadow: false }); });
+  drawMenu(MENU.name);
+}
+function renderTop() {
+  ctx.fillStyle = 'rgba(11,7,8,.82)'; ctx.fillRect(0, 0, W, H);
+  text('TOPPLISTA: HARD', W / 2, 44, 58); text('De bästa rundorna på den här enheten', W / 2, 92, 22, { shadow: false, color: '#ffd34d' });
+  for (let i = 0; i < 20; i++) {
+    const o = Top.rows[i], x = i < 10 ? 110 : 680, y = 136 + (i % 10) * 45, me = o && o.id === G.mine, c = { align: 'left', shadow: false, color: me ? '#ffd34d' : i < 3 && o ? '#ff8a6b' : '#f4efe6', alpha: o ? 1 : 0.4 };
+    ctx.fillStyle = me ? 'rgba(225,29,29,.75)' : 'rgba(244,239,230,.08)'; ctx.fillRect(x - 14, y - 20, 518, 40);
+    text(String(i + 1), x + 34, y + 1, 28, { ...c, align: 'right' }); text(o ? o.n : '-', x + 56, y + 1, 28, c); if (o) text(String(o.s), x + 490, y + 1, 28, { ...c, align: 'right' });
+  }
+  if (!Top.rows.length) text('Ingen är med än. Spela på HARD!', W / 2, 340, 44);
+  drawMenu(MENU.top);
+}
+
 /* ---------- frame update ---------- */
 function update(dt) {
   if (caption && (caption.t += dt) > caption.life) caption = null;
   G.t += dt; G.shake = Math.max(0, G.shake - dt * 40); G.flash = Math.max(0, G.flash - dt);
   for (const p of G.pops) p.t += dt; G.pops = G.pops.filter(p => p.t < p.life);
   for (const p of G.parts) { p.t += dt; if (!p.burst) { p.x += (p.vx - (G.scene === 'run' ? G.speed : 0)) * dt; p.y += p.vy * dt; } } G.parts = G.parts.filter(p => p.t < p.life);
-  const any = K.any; K.any = false;
+  const any = K.any, tap = K.tap, nav = K.nav; K.any = false; K.tap = null; K.nav = 0;
   switch (G.scene) {
     case 'tap': if (any) { G.scene = 'opening'; G.t = 0; Opening.start(); } break;   // a press first: browsers hold back sound until then
-    case 'opening': if (Opening.update(any)) { G.scene = 'title'; G.t = 0; G.shake = 0; } break;
-    case 'title': G.scroll += 120 * dt; if (any) startLevel(1); break;
+    case 'opening': if (Opening.update(any)) { toTitle(); G.shake = 0; } break;
+    case 'title': {
+      G.scroll += 120 * dt; const c = choose(MENU.title, any && G.t > 0.25, tap, nav);
+      if (c === 'top') toTop(toTitle);
+      else if (c) { G.diff = c; G.score = 0; G.run = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), saved: false, name: '' }; startLevel(1); }
+      break;
+    }
+    case 'top': G.scroll += 60 * dt; if (choose(MENU.top, any && G.t > 0.4, tap, nav)) G.next(); break;
+    case 'name': {
+      G.scroll += 60 * dt; if (!any || !tap) break;             // the keyboard types straight into nameKey
+      const i = KEYS.findIndex((k, j) => { const p = keyAt(j); return Math.abs(tap.x - p.x) < 46 && Math.abs(tap.y - p.y) < 33; });
+      nameKey(i >= 0 ? KEYS[i] : choose(MENU.name, true, tap, 0)); break;
+    }
     case 'run': updateRun(dt); break;
     case 'intro': {
       G.speed *= Math.pow(0.02, dt); G.scroll += G.speed * dt;
@@ -874,19 +969,23 @@ function update(dt) {
       if (!G.bossMade && G.t > 1.0) { G.bossMade = true; newBoss(); G.shake = 14; sfx.boom(); puff(1040, GROUND, 8, true); G.parts.push({ burst: true, x: 1040, y: GROUND - 120, t: 0, life: 0.35, size: 420 }); setMusic('boss'); }
       if (G.level === 3 && G.t > 1.0 + MUT_PRE && !G.mutSwap) { G.mutSwap = true; tone(300, 900, 0.2, 'square', 0.1); G.shake = 8; puff(1040, GROUND - 120, 4, true); }
       if (G.level === 3 && G.t > MUT_START) { const fi = Math.min(8, ((G.t - MUT_START) / MUT_FRAME) | 0); if (fi !== G.mutFi) { G.mutFi = fi; if (fi < 8) { tone(260 + fi * 90, 320 + fi * 110, 0.14, 'square', 0.08); G.shake = Math.max(G.shake, 3 + fi); puff(1040 + rand(-80, 80), GROUND - rand(30, 300), 2); } else { G.shake = 18; G.flash = 0.1; sfx.boom(); sfx.win(); puff(1040, GROUND - 150, 10, true); } } }
-      if (G.t > (G.level === 3 ? MUT_END : 2.7)) { G.scene = 'boss'; G.t = 0; G.bossMade = false; G.obs = []; clearInput(); P.hp = Math.min(6, P.hp + 2); P.win = false; }
+      if (G.t > (G.level === 3 ? MUT_END : 2.7)) { G.scene = 'boss'; G.t = 0; G.bossMade = false; G.obs = []; clearInput(); P.hp = Math.min(6, P.hp + D().heal); P.win = false; }
       break;
     }
     case 'boss': updateBoss(dt); break;
     case 'clear': if (any && G.t > 0.8) { P.win = false; if (G.level < 3) startLevel(G.level + 1); else { G.scene = 'win'; G.t = 0; G.winSaid = G.winKissed = false; } } break;
-    case 'over': if (any && G.t > 0.9) { G.score = Math.floor(G.score * 0.5); startLevel(G.level, G.wasBoss); } break;
-    case 'win': updateWinGF(); if (any && G.t > WIN_WAIT) { G.score = 0; G.scene = 'title'; G.t = 0; setMusic(''); } break;
+    case 'over': {
+      const c = choose(MENU.over, any && G.t > 0.9, tap, nav), lv = G.level, boss = G.wasBoss;
+      if (c) finish(c === 'menu' ? toTitle : () => { G.score = Math.floor(G.score * 0.5); startLevel(lv, boss); }, c === 'menu');
+      break;
+    }
+    case 'win': updateWinGF(); if (any && G.t > WIN_WAIT) finish(toTitle, true); break;
   }
 }
 
 /* ---------- frame render ---------- */
 function heart(i, x, y) {
-  const v = clamp(P.hp - i * 2, 0, 2), f = S.fx[v === 2 ? 'heartFull' : v === 1 ? 'heartHalf' : 'heartEmpty'];
+  const v = clamp(P.hp - i * 2, 0, 2), f = S.fx[v > 1 ? 'heartFull' : v > 0 ? 'heartHalf' : 'heartEmpty'];
   drawC(f, x, y, 54);
 }
 function button(label, x, y, w, hi) {
@@ -894,14 +993,27 @@ function button(label, x, y, w, hi) {
   if (f) drawC(f, x, y, w); else { ctx.fillStyle = '#e11d1d'; ctx.fillRect(x - w / 2, y - 34, w, 68); }
   text(label, x, y + 2, w * 0.13, { shadowCol: '#0b0708' });
 }
+// the street's name as a sign. Impact's SOI reads as 'S01', so the I gets serifs, the O is wide and round, and the number has a box of its own
+function soiSign(num, x, y) {
+  const w = 190, h = 50, x0 = x - w / 2, y0 = y - h / 2, ink = '#0b0708', paper = '#f4efe6';
+  ctx.save(); ctx.lineJoin = 'round';
+  ctx.fillStyle = ink; ctx.fillRect(x0 - 5, y0 - 5, w + 10, h + 10); ctx.fillStyle = '#e11d1d'; ctx.fillRect(x0, y0, w, h);
+  ctx.strokeStyle = paper; ctx.lineWidth = 2; ctx.strokeRect(x0 + 4, y0 + 4, w - 8, h - 8);
+  ctx.fillStyle = paper; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = '36px Impact, "Arial Narrow Bold", Arial, sans-serif';
+  ctx.save(); ctx.translate(x0 + 27, y + 2); ctx.scale(1.2, 1); ctx.fillText('S', 0, 0); ctx.restore();
+  ctx.strokeStyle = paper; ctx.lineWidth = 8; ctx.beginPath(); ctx.ellipse(x0 + 62, y, 13.5, 11.5, 0, 0, 7); ctx.stroke();
+  ctx.fillRect(x0 + 91, y - 15, 8, 30); ctx.fillRect(x0 + 84, y - 15, 22, 7); ctx.fillRect(x0 + 84, y + 8, 22, 7);
+  ctx.fillRect(x0 + 124, y0 + 4, w - 128, h - 8); ctx.fillStyle = ink; ctx.font = '40px Impact, "Arial Narrow Bold", Arial, sans-serif'; ctx.fillText(num, x0 + 155, y + 2);
+  ctx.restore();
+}
 function hud() {
   for (let i = 0; i < 3; i++) heart(i, 44 + i * 58, 42);
   const L = LV[G.level];
-  text(G.level === 3 && G.scene !== 'run' ? 'WALKING STREET, PATTAYA' : L.name, W / 2, 34, 34);
+  if (G.level === 3 && G.scene !== 'run') text('WALKING STREET, PATTAYA', W / 2, 34, 34); else soiSign(L.name.split(' ')[1], W / 2, 29);
   if (G.scene === 'run' || G.scene === 'intro') {
     const x0 = W / 2 - 210, w = 420, p = clamp(G.dist / L.len, 0, 1);
     ctx.fillStyle = '#0b0708'; ctx.fillRect(x0 - 4, 60, w + 8, 18); ctx.fillStyle = '#f4efe6'; ctx.fillRect(x0, 64, w, 10); ctx.fillStyle = '#e11d1d'; ctx.fillRect(x0, 64, w * p, 10);
-    text(String(Math.floor(G.score)), W - 30, 36, 34, { align: 'right' });
+    text(String(Math.floor(G.score)), W - 30, 36, 34, { align: 'right' }); text(D().label, W - 30, 70, 20, { align: 'right', shadow: false });
     if (P.tuk > 0) { ctx.fillStyle = '#0b0708'; ctx.fillRect(28, 78, 168, 14); ctx.fillStyle = '#f4efe6'; if (P.tuk > 1.2 || ((G.t * 10) | 0) % 2) ctx.fillRect(31, 81, 162 * clamp(P.tuk / 4.5, 0, 1), 8); }
   } else if (G.scene === 'boss' && B.max) {
     const w = 300, x0 = W - 30 - w;
@@ -937,18 +1049,20 @@ function render() {
   if (G.shake > 0) ctx.translate(rand(-G.shake, G.shake), rand(-G.shake, G.shake) * 0.6);
   if (G.scene === 'tap') { Opening.renderTap(G.t); ctx.restore(); return; }
   if (G.scene === 'opening') { Opening.render(G.t); ctx.restore(); return; }
-  drawBg(S[G.scene === 'title' ? 'bg1' : L.bg], G.scroll);
+  drawBg(S[G.scene === 'title' || G.scene === 'top' ? 'bg1' : L.bg], G.scroll);
+  if (G.scene === 'top' || G.scene === 'name') { if (G.scene === 'top') renderTop(); else renderName(); ctx.restore(); return; }
   ctx.fillStyle = 'rgba(11,7,8,.34)'; ctx.fillRect(0, 0, W, 566);
   if (G.level === 3 && (G.scene === 'intro' || G.scene === 'boss' || G.scene === 'clear' || G.scene === 'win' || (G.scene === 'over' && G.wasBoss))) drawWalkingStreet();
 
   if (G.scene === 'title') {
     ctx.fillStyle = 'rgba(11,7,8,.45)'; ctx.fillRect(0, 0, W, H);
-    draw(S.kinRun.frames[((G.t * 12) | 0) % 8], 900, GROUND, 168 / S.kinRun.ref);
-    draw(S.eddieRun.frames[((G.t * 12) | 0) % 8], 380, GROUND, 176 / S.eddieRun.ref);
-    if (S.ui.title) drawC(S.ui.title, W / 2, 170 + Math.sin(G.t * 2) * 6, 900); else text('JAKTEN', W / 2, 170, 120);
-    button('STARTA', W / 2, 372, 330, ((G.t * 2) | 0) % 2 === 0);
-    text(G.touch ? 'Hoppa: tryck till höger    Ducka: dra ratten nedåt    Mot bossen: dra åt sidan' : 'Hoppa: mellanslag eller ↑    Ducka: ↓    Mot bossen: ← →', W / 2, 452, 24, { shadow: false });
-    if (DOUBLE) text('Dubbelhopp: hoppa en gång till i luften', W / 2, 486, 24, { shadow: false });
+    draw(S.kinRun.frames[((G.t * 12) | 0) % 8], 1130, GROUND, 168 / S.kinRun.ref);
+    draw(S.eddieRun.frames[((G.t * 12) | 0) % 8], 150, GROUND, 176 / S.eddieRun.ref);
+    if (S.ui.title) drawC(S.ui.title, W / 2, 142 + Math.sin(G.t * 2) * 6, 760); else text('JAKTEN', W / 2, 142, 110);
+    drawMenu(MENU.title);
+    text(G.sel < 3 ? DIFF[MENU.title[G.sel].id].info : 'De 20 bästa på HARD', W / 2, 384, 26, { shadow: false, color: '#ffd34d' });
+    text(G.touch ? 'Hoppa: tryck till höger    Ducka: dra ratten nedåt    Mot bossen: dra åt sidan' : 'Hoppa: mellanslag eller ↑    Ducka: ↓    Mot bossen: ← →', W / 2, 524, 24, { shadow: false });
+    if (DOUBLE) text('Dubbelhopp: hoppa en gång till i luften', W / 2, 556, 24, { shadow: false });
     if (diag.length) text(diag.join(' · '), W / 2, H - 20, 16, { shadow: false, color: '#e11d1d' });
     else CREDITS.forEach((line, i) => text(line, W / 2, H - 8 - (CREDITS.length - i) * 22, 15, { shadow: false, alpha: 0.8 }));
     ctx.restore(); return;
@@ -1021,7 +1135,7 @@ function render() {
     ctx.fillStyle = 'rgba(11,7,8,.6)'; ctx.fillRect(0, 0, W, H);
     text('HAN KOM UNDAN!', W / 2, 240, 110);
     text('Poäng: ' + Math.floor(G.score), W / 2, 350, 42);
-    if (G.t > 0.9) button('FÖRSÖK IGEN', W / 2, 470, 330, ((G.t * 2) | 0) % 2 === 0);
+    if (G.t > 0.9) drawMenu(MENU.over);
   }
   if (G.scene === 'win') {
     ctx.fillStyle = 'rgba(11,7,8,.6)'; ctx.fillRect(0, 0, W, H);
@@ -1030,14 +1144,21 @@ function render() {
     draw(S.pose.frames[EP.win], W / 2, 620 + Math.abs(Math.sin(G.t * 8)) * -14, 220 / S.pose.ref);
     drawWinGF();
     if (caption && caption.k === 'gf') text(caption.text, W / 2, 298, 36, { color: '#ff9cc6', shadowCol: '#0b0708', alpha: clamp((caption.life - caption.t) * 4, 0, 1) });
-    if (G.t > WIN_WAIT) text('Tryck för att spela igen', W / 2, 640, 28, { shadow: false });
+    if (G.t > WIN_WAIT) text(G.diff === 'hard' ? 'Tryck för att fortsätta' : 'Tryck för att fortsätta. Klarar du HARD kan du komma med på topplistan!', W / 2, 640, 28, { shadow: false });
   }
 }
 
 /* ---------- input ---------- */
 const KEYMAP = { Space: 'jump', ArrowUp: 'jump', KeyW: 'jump', ArrowDown: 'duck', KeyS: 'duck', ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right' };
 addEventListener('keydown', e => {
+  if (G.scene === 'name' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    const k = e.key.toUpperCase(); let c = '';
+    if (e.key === 'Enter') c = e.repeat ? '' : 'ok'; else if (e.key === 'Backspace') c = 'del'; else if (e.key === 'Escape') c = 'skip'; else if (KEYS.includes(k)) c = k;
+    if (c) { e.preventDefault(); audioOn(); nameKey(c); }
+    return;
+  }
   const a = KEYMAP[e.code];
+  if (a === 'left' || a === 'right') K.nav = a === 'left' ? -1 : 1;
   if (a) { e.preventDefault(); if (!e.repeat) { if (a === 'jump') K.jumpBuf = 0.14; K[a] = true; } }
   if (!e.repeat && (a === 'jump' || e.code === 'Enter')) { K.any = true; audioOn(); if (music) setMusic(music); }
   if (e.code === 'KeyM') toggleMute();
@@ -1075,7 +1196,7 @@ function stickEnd() { STICK.id = null; STICK.bx = STICK.kx = STICK_HOME.x; STICK
 cv.addEventListener('pointerdown', e => {
   e.preventDefault(); audioOn(); if (music) setMusic(music);
   if (e.pointerType === 'touch') G.touch = true;
-  K.any = true;
+  K.any = true; K.tap = toGame(e);
   if (G.scene !== 'run' && G.scene !== 'boss') return;
   const p = toGame(e);
   if (e.pointerType === 'touch' && p.x < W * 0.47 && p.y > 200) {
