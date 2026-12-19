@@ -23,6 +23,7 @@ const IMAGES = {
   obs1: '09a-obstacles-night-market.webp', obs2: '09b-obstacles-chinatown.webp', obs3: '09c-obstacles-canal.webp',
   fx: '10a-effects.webp', ui: '10b-title-ui.webp',
   gf: '13-girlfriend.webp', emut: '14-eddie-mutation.webp', gpose: '15-eddie-giant.webp',
+  end: '16-end-walking-street.webp',   // tools/exotics_sign.py
   lady: '06-ladyboy.webp',   // the owner's sheet: 8 poses, 4 x 2, facing left
 };
 const LADY_GRID = [4, 2];
@@ -162,6 +163,8 @@ async function loadAll(onStep) {
   });
   S.opening = START && await Opening.load(loadImage, START === 'tagg');   // intro.js
   S.bg1 = raw.bg1; S.bg2 = raw.bg2; S.bg3 = raw.bg3;
+  S.end = raw.end;
+  if (S.end) { const c = S.endSmall = document.createElement('canvas'), k = (c.width = W, c.height = H, c.getContext('2d')); k.imageSmoothingQuality = 'high'; k.drawImage(S.end, 0, 0, W, H); }
   await Promise.all(Object.keys(SOUNDS).map(async k => {
     try {
       const r = await fetch('assets/' + SOUNDS[k]); if (!r.ok) return;
@@ -319,8 +322,8 @@ function drawBg(img, scroll) {
 /* ---------- game state ---------- */
 const LV = [null,
   { name: 'SOI 1', bg: 'bg1', obs: 'obs1', len: 19000, speed: 430, bossHp: 3, bossH: 250, form: 0, sheet: null, atk: ['table', 'bomb'] },
-  { name: 'SOI 2', bg: 'bg2', obs: 'obs2', len: 22000, speed: 470, bossHp: 4, bossH: 290, form: 1, sheet: 'boss2', atk: ['table', 'bomb', 'fire'] },
-  { name: 'SOI 3', bg: 'bg3', obs: 'obs3', len: 25000, speed: 510, bossHp: 5, bossH: 440, form: 2, sheet: 'boss3', atk: ['table', 'bomb', 'fire'], double: true },
+  { name: 'SOI 7', bg: 'bg2', obs: 'obs2', len: 22000, speed: 470, bossHp: 4, bossH: 290, form: 1, sheet: 'boss2', atk: ['table', 'bomb', 'fire'] },
+  { name: 'SOI 15', bg: 'bg3', obs: 'obs3', len: 25000, speed: 510, bossHp: 5, bossH: 440, form: 2, sheet: 'boss3', atk: ['table', 'bomb', 'fire'], double: true },
 ];
 // medium is the game as it was. run: street speed, gap: room between obstacles, dmg: hearts per hit, heal: hearts before a boss,
 // boss: extra hits he takes, wait / tele / daze: his pauses, his warning before the jump, how long he can be boxed,
@@ -470,6 +473,23 @@ function drawGF() {
 
 // The win screen: she runs in from the right, hugs Eddie, blows him a kiss and then cheers beside him.
 const WIN_RUN = 1.1, WIN_HUG = 0.7, WIN_KISS = 0.9, WIN_WAIT = 2.2;   // seconds; WIN_WAIT: when a press starts over, so nobody skips her by accident
+function toWin() { G.scene = 'win'; G.t = 0; G.winSaid = G.winKissed = false; }
+
+// The end picture, between the last boss and the win screen: starts close to the EXOTICS PATTAYA shop, then pulls back to all of Walking Street.
+const STREET_CLOSE = 2.6, STREET_PULL = 1.8, STREET_SKIP = 4.6, STREET_END = 9;   // seconds: close-up, pulling back, when a press goes on, when it goes on by itself
+const STREET_SIGN = [170 / 1672, 326 / 941], STREET_ZOOM = 3.6;                  // the middle of the sign, as parts of the picture
+function drawStreet() {
+  const t = G.t, im = S.end, u = clamp((t - STREET_CLOSE) / STREET_PULL, 0, 1), e = u * u * (3 - 2 * u);
+  const z = Math.pow(STREET_ZOOM, 1 - e) * (1 + 0.04 * Math.min(1, t / STREET_CLOSE) * (1 - e)), w = im.width / z, h = im.height / z;
+  const x = clamp(STREET_SIGN[0] * im.width - w / 2, 0, im.width - w), y = clamp(STREET_SIGN[1] * im.height - h / 2, 0, im.height - h);
+  if (e >= 1) ctx.drawImage(S.endSmall, 0, 0); else ctx.drawImage(im, x, y, w, h, 0, 0, W, H);
+  const sx = (STREET_SIGN[0] * im.width - x) / w * W, sy = (STREET_SIGN[1] * im.height - y) / h * H, rad = 150 * z;   // the neon's light breathes
+  const g = ctx.createRadialGradient(sx, sy, 0, sx, sy, rad), a = 0.13 + 0.07 * Math.sin(t * 5);
+  ctx.save(); ctx.globalCompositeOperation = 'lighter';
+  g.addColorStop(0, `rgba(40,150,255,${a})`); g.addColorStop(1, 'rgba(40,150,255,0)'); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); ctx.restore();
+  if (t < 0.5) { ctx.fillStyle = `rgba(11,7,8,${1 - t / 0.5})`; ctx.fillRect(0, 0, W, H); }
+  if (t > STREET_SKIP) text('Tryck för att fortsätta', W / 2, 694, 28);
+}
 function updateWinGF() {
   if (!S.gf) return;
   if (!G.winSaid && G.t > 0.2) { G.winSaid = true; say('gf'); }
@@ -1050,7 +1070,8 @@ function update(dt) {
       break;
     }
     case 'boss': updateBoss(dt); break;
-    case 'clear': if (any && G.t > 0.8) { P.win = false; if (G.level < 3) startLevel(G.level + 1); else { G.scene = 'win'; G.t = 0; G.winSaid = G.winKissed = false; } } break;
+    case 'clear': if (any && G.t > 0.8) { P.win = false; if (G.level < 3) startLevel(G.level + 1); else if (S.end) { G.scene = 'street'; G.t = 0; clearInput(); } else toWin(); } break;
+    case 'street': if ((any && G.t > STREET_SKIP) || G.t > STREET_END) toWin(); break;
     case 'over': {
       const c = choose(MENU.over, any && G.t > 0.9, tap, nav), lv = G.level, boss = G.wasBoss;
       if (c) finish(c === 'menu' ? toTitle : () => { G.score = Math.floor(G.score * 0.5); startLevel(lv, boss); }, c === 'menu');
@@ -1127,6 +1148,7 @@ function render() {
   if (G.shake > 0) ctx.translate(rand(-G.shake, G.shake), rand(-G.shake, G.shake) * 0.6);
   if (G.scene === 'tap') { Opening.renderTap(G.t); ctx.restore(); return; }
   if (G.scene === 'opening') { Opening.render(G.t); ctx.restore(); return; }
+  if (G.scene === 'street') { drawStreet(); ctx.restore(); return; }
   drawBg(S[G.scene === 'title' || G.scene === 'top' ? 'bg1' : L.bg], G.scroll);
   if (G.scene === 'top' || G.scene === 'name') { if (G.scene === 'top') renderTop(); else renderName(); ctx.restore(); return; }
   ctx.fillStyle = 'rgba(11,7,8,.34)'; ctx.fillRect(0, 0, W, 566);
