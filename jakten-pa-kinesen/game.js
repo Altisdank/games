@@ -23,7 +23,7 @@ const IMAGES = {
   obs1: '09a-obstacles-night-market.webp', obs2: '09b-obstacles-chinatown.webp', obs3: '09c-obstacles-canal.webp',
   fx: '10a-effects.webp', ui: '10b-title-ui.webp',
   gf: '13-girlfriend.webp', emut: '14-eddie-mutation.webp', gpose: '15-eddie-giant.webp',
-  end: '16-end-walking-street.webp',   // tools/exotics_sign.py
+  end: '16-end-walking-street.webp?v=2',   // tools/exotics_sign.py
   lady: '06-ladyboy.webp',   // the owner's sheet: 8 poses, 4 x 2, facing left
 };
 const LADY_GRID = [4, 2];
@@ -477,11 +477,11 @@ function toWin() { G.scene = 'win'; G.t = 0; G.winSaid = G.winKissed = false; }
 
 // The end picture, between the last boss and the win screen: starts close to the EXOTICS PATTAYA shop, then pulls back to all of Walking Street.
 const STREET_CLOSE = 2.6, STREET_PULL = 1.8, STREET_SKIP = 4.6, STREET_END = 9;   // seconds: close-up, pulling back, when a press goes on, when it goes on by itself
-const STREET_SIGN = [170 / 1672, 326 / 941], STREET_ZOOM = 3.6;                  // the middle of the sign, as parts of the picture
+const STREET_SIGN = [170 / 1672, 326 / 941], STREET_LOOK = 428 / 941, STREET_ZOOM = 2.6;                  // the middle of the sign, as parts of the picture; LOOK: how far down the close-up aims, so the whole shop front shows
 function drawStreet() {
   const t = G.t, im = S.end, u = clamp((t - STREET_CLOSE) / STREET_PULL, 0, 1), e = u * u * (3 - 2 * u);
   const z = Math.pow(STREET_ZOOM, 1 - e) * (1 + 0.04 * Math.min(1, t / STREET_CLOSE) * (1 - e)), w = im.width / z, h = im.height / z;
-  const x = clamp(STREET_SIGN[0] * im.width - w / 2, 0, im.width - w), y = clamp(STREET_SIGN[1] * im.height - h / 2, 0, im.height - h);
+  const x = clamp(STREET_SIGN[0] * im.width - w / 2, 0, im.width - w), y = clamp(STREET_LOOK * im.height - h / 2, 0, im.height - h);
   if (e >= 1) ctx.drawImage(S.endSmall, 0, 0); else ctx.drawImage(im, x, y, w, h, 0, 0, W, H);
   const sx = (STREET_SIGN[0] * im.width - x) / w * W, sy = (STREET_SIGN[1] * im.height - y) / h * H, rad = 150 * z;   // the neon's light breathes
   const g = ctx.createRadialGradient(sx, sy, 0, sx, sy, rad), a = 0.13 + 0.07 * Math.sin(t * 5);
