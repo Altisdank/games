@@ -19,6 +19,7 @@ const IMAGES = {
   tuk: '07-tuktuk.webp', bg1: '08a-bg-soi1.webp', bg2: '08b-bg-soi2.webp', bg3: '08c-bg-soi3.webp',
   obs1: '09a-obstacles-night-market.webp', obs2: '09b-obstacles-chinatown.webp', obs3: '09c-obstacles-canal.webp',
   fx: '10a-effects.webp', ui: '10b-title-ui.webp',
+  gf: '13-girlfriend.webp', emut: '14-eddie-mutation.webp', gpose: '15-eddie-giant.webp',
   lady: '06-ladyboy.webp',   // the owner's sheet: 8 poses, 4 x 2, facing left
 };
 const LADY_GRID = [4, 2];
@@ -28,7 +29,7 @@ const CREDITS = [
   'Musik: "Le Grand Chase" av Kevin MacLeod (incompetech.com), förkortad, CC BY 4.0 (creativecommons.org/licenses/by/4.0)  ·  "muay thai hard fight" av madmakingmistery (itch.io), CC0',
   'Ljud: "Muay Thai.wav" av RTB45 (freesound.org), bearbetad, CC BY 4.0 (creativecommons.org/licenses/by/4.0)  ·  "city_16" av garsipal, CC0',
 ];
-const VOICES = { lyssna: 'vo-lyssna.mp3', hordu: 'vo-hor-du.mp3', bord: 'vo-leo-bord.mp3', mamma: 'vo-leo-mamma.mp3' };   // the last two are the boss's own lines: now and then when he throws, and before he jumps
+const VOICES = { gf: 'vo-gf.mp3', lyssna: 'vo-lyssna.mp3', hordu: 'vo-hor-du.mp3', bord: 'vo-leo-bord.mp3', mamma: 'vo-leo-mamma.mp3' };   // the last two are the boss's own lines: now and then when he throws, and before he jumps
 //   // Eddie K's own lines: "Lyssna!" when he gets hurt and when the boss comes in, the long one every time he lands a hit on the boss
 const SOUNDS = { boss: 'music-boss.mp3', crowd: 'amb-crowd.mp3', run: 'music-run.mp3', street: 'amb-street.mp3' }; // a missing file is skipped
 
@@ -128,6 +129,9 @@ async function loadAll(onStep) {
   });
   await step('Skär ut hinder', () => {
     S.tuk = gridSheet('tuk', raw.tuk, 3, 2, { ref: 0 });
+    S.gf = gridSheet('gf', raw.gf, 4, 2, { ref: 0 });          // level 3 intro: Eddie's girlfriend comes in, kisses him
+    S.emut = gridSheet('emut', raw.emut, 4, 2, { ref: 7 });   // ... and Eddie grows into the giant
+    S.gpose = gridSheet('gpose', raw.gpose, 4, 3, { ref: EP.tired });   // the giant Eddie, same poses as S.pose
     S.lady = gridSheet('lady', raw.lady, LADY_GRID[0], LADY_GRID[1], { ref: 0 });
     S.obs1 = gridSheet('obs1', raw.obs1, 4, 2); S.obs2 = gridSheet('obs2', raw.obs2, 4, 2); S.obs3 = gridSheet('obs3', raw.obs3, 4, 2);
   });
@@ -153,6 +157,7 @@ async function loadAll(onStep) {
     S.ui = {};
     UI_NAMES.forEach((names, ri) => names.forEach((n, i) => { const r = rows[ri] && rows[ri][i]; if (r) S.ui[n] = Object.assign(Slicer.crop(u, r), { lift: 0 }); else diag.push('ui: ' + n + ' saknas'); }));
   });
+  S.opening = await Opening.load(loadImage);   // intro.js
   S.bg1 = raw.bg1; S.bg2 = raw.bg2; S.bg3 = raw.bg3;
   await Promise.all(Object.keys(SOUNDS).map(async k => {
     try {
@@ -320,7 +325,7 @@ function startLevel(n, atBoss) {
   G.level = n; const L = LV[n];
   Object.assign(G, { scene: 'run', t: 0, dist: 0, speed: L.speed * 0.6, obs: [], shots: [], pops: [], parts: [], nextObs: 900, tukAt: [0.35, 0.75], spawned: 0, kx: 1120, shake: 0, wasBoss: false, lady: null, bossMade: false, guest: { x: 1700, visit: 0 } });
   if (atBoss) Object.assign(G, { dist: L.len, speed: L.speed, tukAt: [], kx: 930 });   // straight to the boss
-  P.win = false; B.max = 0; clearInput();
+  P.win = false; P.giant = false; G.rescue = null; G.rescueDue = false; G.rescued = false; B.max = 0; clearInput();
   resetPlayer(true);
   setMusic('run');
 }
@@ -336,11 +341,13 @@ function hurtPlayer(pushDir) {
   if (G.scene === 'boss') { P.vy = 520; P.ground = false; P.kb = (pushDir || -1) * 420; P.kbT = 0.35; }
   else G.dist = Math.max(0, G.dist - 260);
   if (P.hp <= 0) { G.wasBoss = G.scene === 'boss'; G.scene = 'over'; G.t = 0; P.y = 0; P.vy = 0; P.ground = true; P.kbT = 0; setMusic(''); sfx.lose(); }
+  askRescue();
   return true;
 }
 
 /* ---------- player ---------- */
 function playerBox() {
+  if (P.giant && P.tuk <= 0) return { x: P.x, w: 96, y: P.y, h: 250 };
   if (P.tuk > 0) return { x: P.x, w: 170, y: P.y, h: 140 };
   if (P.duck) return { x: P.x + 10, w: 96, y: P.y, h: 66 };
   return { x: P.x, w: 54, y: P.y, h: 140 };
@@ -378,7 +385,9 @@ function drawPlayer() {
     draw(f, P.x, footY + bob, 178 / S.tuk.ref, { rot: P.ground ? 0 : -0.06 });
     return;
   }
-  const ps = 172 / S.pose.ref, rs = 176 / S.eddieRun.ref, pf = S.pose.frames;
+  if (G.rescue && G.rescue.t >= EM_START && G.rescue.t < EM_END) { const i = Math.min(7, ((G.rescue.t - EM_START) / EM_F) | 0); return draw(S.emut.frames[i], P.x + (i < 7 ? Math.sin(G.t * 55) * (2 + i) : 0), footY, 172 * GIANT_K / S.emut.ref * 0.93); }
+  const gs = P.giant && S.gpose;
+  const ps = 172 * (gs ? GIANT_K : 1) / (gs ? S.gpose.ref : S.pose.ref), rs = 176 / S.eddieRun.ref, pf = gs ? S.gpose.frames : S.pose.frames;
   if (G.scene === 'over') return draw(pf[EP.knees], P.x, footY, ps, { flip });
   if (P.win) return draw(pf[EP.win], P.x, footY + Math.abs(Math.sin(G.t * 8)) * -10, ps, { flip });
   if (P.hurt > 0.3) return draw(pf[EP.hurt], P.x, footY, ps, { flip });
@@ -390,8 +399,51 @@ function drawPlayer() {
   if (P.duck) return draw(pf[EP.duck], P.x, footY, ps, { flip });
   if (P.land > 0) return draw(pf[EP.land], P.x, footY, ps, { flip });
   if (G.scene === 'boss' && !P.moving) return draw(pf[EP.tired], P.x, footY + Math.sin(G.t * 6) * 1.5, ps, { flip });
+  if (gs) return draw(pf[P.moving ? EP.stumble : EP.tired], P.x, footY + (P.moving ? Math.abs(Math.sin(G.t * 12)) * -8 : 0), ps, { flip });
   const fr = S.eddieRun.frames[((P.runT || 0) | 0) % 8];
   draw(fr, P.x, footY, rs, { flip });
+}
+
+
+// The secret of the last fight: down to half a heart, Eddie's girlfriend runs in and kisses him, his hearts fill up and he
+// grows into a giant for the rest of the fight. Once per fight; whoever never gets that close to losing never sees it.
+function askRescue() {
+  if (G.level === 3 && G.scene === 'boss' && P.hp === 1 && !G.rescued && S.gf && S.emut && S.gpose) { G.rescued = true; G.rescueDue = true; }
+}
+function tryRescue() {      // wait until both stand on the ground, nothing can hurt him meanwhile
+  if (!G.rescueDue) return false;
+  P.inv = Math.max(P.inv, 0.3);
+  if (!P.ground || P.hurt > 0 || B.y > 0 || B.st === 'hurt' || B.st === 'dead' || B.st === 'back') return false;
+  G.rescueDue = false; G.shots = []; P.inv = 0; P.kbT = 0; P.moving = false;
+  G.rescue = { t: 0, x0: P.x, x: clamp(P.x, 260, 700), bx: B.x, fi: -1, said: false, kissed: false };
+  B.love = false; B.pose = BP.idle; go('idle');
+  return true;
+}
+function updateRescue(dt) {
+  const r = G.rescue; r.t += dt; K.jumpBuf = 0;
+  const m = clamp(r.t / 0.6, 0, 1); P.x = lerp(r.x0, r.x, m); B.x = lerp(r.bx, B.home, m);      // both step back to make room for her
+  P.face = r.t > 0.9 && r.t < EM_START ? -1 : 1;
+  if (!r.said && r.t > GF_T[0]) { r.said = true; say('gf'); }
+  if (!r.kissed && r.t > GF_T[0] + GF_T[1] + 0.6) { r.kissed = true; P.hp = 6; tone(900, 1500, 0.12, 'sine', 0.1); }
+  if (r.t >= EM_START) {
+    const fi = Math.min(8, ((r.t - EM_START) / EM_F) | 0);
+    if (fi !== r.fi) { r.fi = fi; if (fi < 8) { tone(240 + fi * 80, 300 + fi * 100, 0.14, 'square', 0.08); G.shake = Math.max(G.shake, 3 + fi); puff(P.x + rand(-50, 50), GROUND - rand(30, 260), 2); } else { P.giant = true; G.shake = 18; G.flash = 0.1; sfx.boom(); sfx.win(); puff(P.x, GROUND - 150, 10, true); } }
+  }
+  if (r.t >= RESCUE_END) { G.rescue = null; P.inv = 1.5; B.x = B.home; B.hop = false; B.count = 0; B.second = false; B.wait = 0.9; go('idle'); }
+}
+function gfState() {      // where she is and which frame
+  const r = G.rescue, t = r.t, w = GF_T[0], h = GF_T[1], c = GF_T[2], at = r.x - 95;
+  if (t >= EM_END) return { x: at + 22 - (t - EM_END) * 620, f: ((t * 10) | 0) % 2, flip: false };
+  if (t < w) return { x: lerp(-90, at, t / w), f: ((t * 10) | 0) % 2, flip: true };
+  if (t < w + h) return { x: at, f: ((t * 5) | 0) % 2 ? 3 : 2, flip: true };
+  if (t < w + h + c) return { x: at + Math.min(1, (t - w - h) / 0.5) * 22, f: t - w - h < 0.6 ? 4 : 5, flip: true };
+  return { x: at + 22 - Math.min(1, (t - EM_START) / 0.8) * 70, f: 6, flip: true };
+}
+function drawGF() {
+  const r = G.rescue; if (!r) return;
+  const g = gfState();
+  draw(S.gf.frames[g.f], g.x, GROUND, 172 / S.gf.ref, { flip: g.flip });
+  if (r.kissed && r.t < EM_START + 0.9) { const k = r.t - (GF_T[0] + GF_T[1] + 0.6); for (let n = 0; n < 5; n++) kissHeart(r.x + Math.sin(n * 2.3 + k * 3) * 60, GROUND - 170 - n * 22 - k * 70, 15, Math.sin(k * 5 + n) * 0.3); }
 }
 
 /* ---------- run scene ---------- */
@@ -499,7 +551,9 @@ function drawObstacles() {
 }
 
 /* ---------- boss ---------- */
-const MUT_PRE = 0.7, MUT_START = 1.0 + 2 * MUT_PRE, MUT_FRAME = 0.42, MUT_END = MUT_START + 8 * MUT_FRAME + 0.9;   // level 3 intro: the growing starts as the boss turns up
+const GF_T = [1.2, 0.9, 1.0], EM_F = 0.26, GIANT_K = 2.3;   // girlfriend: seconds walking in, calling out, kissing; seconds per frame of Eddie's growing; giant size relative to normal Eddie
+const MUT_PRE = 0.7, MUT_START = 1.0 + 2 * MUT_PRE, MUT_FRAME = 0.42, MUT_END = MUT_START + 8 * MUT_FRAME + 0.9;
+const EM_START = GF_T[0] + GF_T[1] + GF_T[2], EM_END = EM_START + 8 * EM_F, RESCUE_END = EM_END + 1.0;   // the rescue's clock: Eddie starts growing, is a giant, the fight goes on
 const LADY_ATK = ['kiss', 'fire'], LADY_H = 330, MUT = 1.9;   // the mutated boss: her attacks, her height, seconds of flicker before she appears
 function newBoss() {
   const L = LV[G.level];
@@ -529,6 +583,7 @@ function bossAttack(kind) {
   }
 }
 function updateBoss(dt) {
+  if (G.rescue || tryRescue()) return updateRescue(dt);
   const L = LV[G.level];
   B.t += dt; B.flash = Math.max(0, B.flash - dt);
   // player
@@ -746,6 +801,8 @@ function update(dt) {
   for (const p of G.parts) { p.t += dt; if (!p.burst) { p.x += (p.vx - (G.scene === 'run' ? G.speed : 0)) * dt; p.y += p.vy * dt; } } G.parts = G.parts.filter(p => p.t < p.life);
   const any = K.any; K.any = false;
   switch (G.scene) {
+    case 'tap': if (any) { G.scene = 'opening'; G.t = 0; Opening.start(); } break;   // a press first: browsers hold back sound until then
+    case 'opening': if (Opening.update(any)) { G.scene = 'title'; G.t = 0; G.shake = 0; } break;
     case 'title': G.scroll += 120 * dt; if (any) startLevel(1); break;
     case 'run': updateRun(dt); break;
     case 'intro': {
@@ -817,6 +874,8 @@ function render() {
   ctx.clearRect(0, 0, W, H);
   ctx.save();
   if (G.shake > 0) ctx.translate(rand(-G.shake, G.shake), rand(-G.shake, G.shake) * 0.6);
+  if (G.scene === 'tap') { Opening.renderTap(G.t); ctx.restore(); return; }
+  if (G.scene === 'opening') { Opening.render(G.t); ctx.restore(); return; }
   drawBg(S[G.scene === 'title' ? 'bg1' : L.bg], G.scroll);
   ctx.fillStyle = 'rgba(11,7,8,.34)'; ctx.fillRect(0, 0, W, 566);
   if (G.level === 3 && (G.scene === 'intro' || G.scene === 'boss' || G.scene === 'clear' || G.scene === 'win' || (G.scene === 'over' && G.wasBoss))) drawWalkingStreet();
@@ -854,6 +913,7 @@ function render() {
   drawObstacles();
   drawShots();
   drawPlayer();
+  drawGF();
   for (const p of G.parts) {
     const k = p.t / p.life;
     if (p.burst) drawC(S.fx.burst, p.x, p.y, p.size * (0.5 + k * 0.8), { alpha: 1 - k });
@@ -869,7 +929,12 @@ function render() {
 
   if (G.scene === 'intro' && G.level === 3 && G.t > 1.1 && G.t < MUT_END - 0.9) text('KINESEN MUTERAR!', W / 2, 190, 78 * Math.min(1, (G.t - 1.1) * 5), { alpha: 0.75 + 0.25 * Math.sin(G.t * 24) });
   else if (G.scene === 'intro' && G.t > (G.level === 3 ? MUT_END - 0.9 : 1.1)) text(G.level === 3 ? 'LADYBOYEN!' : 'BOSS!', W / 2, 250, 130 * Math.min(1, (G.t - (G.level === 3 ? MUT_END - 0.9 : 1.1)) * 4));
-  if (G.scene === 'boss' && B.hp === B.max && B.st !== 'dead') text('Hoppa på honom när han är yr!', W / 2, G.level === 3 ? 340 : 150, 34, { alpha: B.st === 'dizzy' ? 1 : 0.75 });   // stays until the first hit
+  if (G.rescue) {
+    const t = G.rescue.t;
+    if (t >= EM_START && t < EM_END) text('EDDIE MUTERAR!', W / 2, 256, 72, { alpha: 0.75 + 0.25 * Math.sin(G.t * 24) });
+    else if (t >= EM_END) text('LADYBOY-KILLER!', W / 2, 256, 76 * Math.min(1, (t - EM_END) * 4));
+  }
+  if (G.scene === 'boss' && !G.rescue && B.hp === B.max && B.st !== 'dead') text('Hoppa på honom när han är yr!', W / 2, G.level === 3 ? 340 : 150, 34, { alpha: B.st === 'dizzy' ? 1 : 0.75 });   // stays until the first hit
   if (G.scene === 'boss' && B.st === 'mutate') {
     if (B.t < MUT) text('KINESEN MUTERAR!', W / 2, 190, 78 * Math.min(1, B.t * 5), { alpha: 0.75 + 0.25 * Math.sin(B.t * 24) });
     else text('LADYBOYEN!', W / 2, 190, 120 * Math.min(1, (B.t - MUT) * 6));
@@ -1002,7 +1067,7 @@ function boot() {
   loadAll((p, label) => { $('bar').firstElementChild.style.width = Math.round(p * 100) + '%'; $('status').textContent = label; })
     .then(() => {
       $('loader').remove();
-      G.scene = 'title'; G.t = 0;
+      G.scene = S.opening ? 'tap' : 'title'; G.t = 0;
       // testing only: index.html?level=2 starts on level 2, index.html?level=3&boss goes straight to that boss
       const q = new URLSearchParams(location.search), dl = Number(q.get('level'));
       if (dl >= 1 && dl <= 3) startLevel(dl, q.has('boss'));
