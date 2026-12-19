@@ -32,7 +32,7 @@ const CREDITS = [
   'Musik: "Le Grand Chase" av Kevin MacLeod (incompetech.com), förkortad, CC BY 4.0 (creativecommons.org/licenses/by/4.0)  ·  "muay thai hard fight" av madmakingmistery (itch.io), CC0',
   'Ljud: "Muay Thai.wav" av RTB45 (freesound.org), bearbetad, CC BY 4.0 (creativecommons.org/licenses/by/4.0)  ·  "city_16" av garsipal, CC0',
 ];
-const VOICES = { gf: 'vo-gf.mp3', lyssna: 'vo-lyssna.mp3', hordu: 'vo-hor-du.mp3', bord: 'vo-leo-bord.mp3', mamma: 'vo-leo-mamma.mp3' };   // the last two are the boss's own lines: now and then when he throws, and before he jumps
+const VOICES = { gf: 'vo-gf.mp3?v=2', lyssna: 'vo-lyssna.mp3', hordu: 'vo-hor-du.mp3', bord: 'vo-leo-bord.mp3', mamma: 'vo-leo-mamma.mp3' };   // the last two are the boss's own lines: now and then when he throws, and before he jumps
 //   // Eddie K's own lines: "Lyssna!" when he gets hurt and when the boss comes in, the long one every time he lands a hit on the boss
 const SOUNDS = { boss: 'music-boss.mp3', crowd: 'amb-crowd.mp3', run: 'music-run.mp3', street: 'amb-street.mp3' }; // a missing file is skipped
 
@@ -172,6 +172,7 @@ async function loadAll(onStep) {
     try {
       const r = await fetch('assets/' + VOICES[k]); if (!r.ok) return;
       const a = new Audio(URL.createObjectURL(await r.blob())); a.preload = 'auto'; VO[k] = a;
+      if (k === 'gf') a.addEventListener('pause', () => { if (music && !document.hidden) setMusic(music); });   // also fires when the line ends: music back up
     } catch (e) { /* optional */ }
   }));
   onStep(1, 'Klart');
@@ -217,16 +218,17 @@ const sfx = {
 };
 const VO = {};
 let voFree = 0;        // no shouted line before this time, so they never pile up or wear thin
-function say(k) { const a = VO[k]; if (!a || muted) return; for (const o in VO) if (o !== k) VO[o].pause(); a.currentTime = 0; a.volume = 1; a.play().catch(() => {}); voFree = performance.now() + ((a.duration || 2) + 0.4) * 1000; }
+function say(k) { const a = VO[k]; if (!a || muted) return; for (const o in VO) if (o !== k) VO[o].pause(); a.currentTime = 0; a.volume = 1; a.play().catch(() => {}); if (k === 'gf' && music) setMusic(music); voFree = performance.now() + ((a.duration || 2) + 0.4) * 1000; }
 // a line as a sound effect: only when no other line is running, after a pause, and not every time
 function shout(k, chance, pause) { if (performance.now() < voFree || Math.random() > chance) return; say(k); voFree += pause * 1000; }
 let music = '';
 function setMusic(mode) {
   music = mode;
   const want = muted ? {} : mode === 'boss' ? { boss: 0.5, crowd: 0.35 } : mode === 'run' ? { run: 0.5, street: 0.3 } : {};
+  const duck = VO.gf && !VO.gf.paused ? 0.35 : 1;      // the girlfriend is talking: music steps back
   for (const k in SND) {
     const a = SND[k];
-    if (want[k]) { a.volume = want[k]; if (a.paused) a.play().catch(() => {}); }
+    if (want[k]) { a.volume = want[k] * duck; if (a.paused) a.play().catch(() => {}); }
     else if (!a.paused) { a.pause(); if (k === 'boss') a.currentTime = 0; }
   }
 }
