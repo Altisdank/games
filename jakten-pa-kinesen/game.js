@@ -7,7 +7,7 @@ const W = 1280, H = 720, GROUND = 664;
 const DOUBLE = !new URLSearchParams(location.search).has('enkelhopp');
 // The start: the plain link opens with the TerraForma Studios a.k.a. AltisDank title pulsing to the bass (intro.js),
 // ?utanintro goes straight to the title screen. ?barn is the older opening; its files are only in the local copy.
-const START = (q => q.has('barn') ? 'barn' : q.has('utanintro') || q.has('utanbarn') ? '' : 'tagg')(new URLSearchParams(location.search));
+const START = (q => q.has('barn') ? 'barn' : q.has('utanintro') || !q.has('tagg') ? '' : 'tagg')(new URLSearchParams(location.search));
 const cv = document.getElementById('game'), ctx = cv.getContext('2d');
 const $ = id => document.getElementById(id);
 const rand = (a, b) => a + Math.random() * (b - a);
