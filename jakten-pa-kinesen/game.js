@@ -218,7 +218,7 @@ const sfx = {
 };
 const VO = {};
 let voFree = 0;        // no shouted line before this time, so they never pile up or wear thin
-// the boss's two lines are also written out above him, the girlfriend's at the bottom of the picture; with the sound off too
+// the boss's two lines are also written out above him, the girlfriend's in the middle (the sound buttons cover the bottom in small windows); with the sound off too
 const CAPTION = { bord: 'JAG KASTADE INGET BORD!', mamma: 'KN***A DIN M***A!', gf: 'LEO CHINESE! LOOK OUT WHEN I FIND YOU!' };
 let caption = null;
 function say(k) {
@@ -995,9 +995,9 @@ function render() {
     if (t >= EM_START && t < EM_END) text('EDDIE MUTERAR!', W / 2, 256, 72, { alpha: 0.75 + 0.25 * Math.sin(G.t * 24) });
     else if (t >= EM_END) text('LADYBOY-KILLER!', W / 2, 256, 76 * Math.min(1, (t - EM_END) * 4));
   }
-  if (G.scene === 'boss' && !G.rescue && B.hp === B.max && B.st !== 'dead') text('Hoppa på honom när han är yr!', W / 2, G.level === 3 ? 340 : 150, 34, { alpha: B.st === 'dizzy' ? 1 : 0.75 });   // stays until the first hit
+  if (G.scene === 'boss' && !G.rescue && !(caption && caption.k === 'gf') && B.hp === B.max && B.st !== 'dead') text('Hoppa på honom när han är yr!', W / 2, G.level === 3 ? 340 : 150, 34, { alpha: B.st === 'dizzy' ? 1 : 0.75 });   // stays until the first hit
   if (caption && caption.k === 'gf') {
-    if (G.scene === 'boss') text(caption.text, W / 2, 692, 40 * Math.min(1, 0.4 + caption.t * 6), { alpha: clamp((caption.life - caption.t) * 4, 0, 1) });
+    if (G.scene === 'boss') text(caption.text, 590, 340, 38 * Math.min(1, 0.4 + caption.t * 6), { alpha: clamp((caption.life - caption.t) * 4, 0, 1) });
   } else if (caption && G.scene === 'boss' && !G.rescue && B.st !== 'dead') {
     const size = 46, half = caption.text.length * size * 0.25, high = B.h > 400;     // beside the giant's head, above the others
     text(caption.text, clamp(high ? B.x - B.h * 0.36 - half : B.x - 60, half + 20, W - half - 20), high ? 255 : Math.max(125, GROUND - B.y - B.h - 130), size * Math.min(1, 0.4 + caption.t * 6), { alpha: clamp((caption.life - caption.t) * 4, 0, 1) });
@@ -1030,7 +1030,7 @@ function render() {
     draw(S.pose.frames[EP.win], W / 2, 620 + Math.abs(Math.sin(G.t * 8)) * -14, 220 / S.pose.ref);
     drawWinGF();
     if (caption && caption.k === 'gf') text(caption.text, W / 2, 298, 36, { color: '#ff9cc6', shadowCol: '#0b0708', alpha: clamp((caption.life - caption.t) * 4, 0, 1) });
-    if (G.t > WIN_WAIT) text('Tryck för att spela igen', W / 2, 670, 30, { shadow: false });
+    if (G.t > WIN_WAIT) text('Tryck för att spela igen', W / 2, 640, 28, { shadow: false });
   }
 }
 
