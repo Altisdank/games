@@ -29,6 +29,7 @@
   /* a phone held upright: the game turns itself a quarter, so it also works with the rotation lock on */
   body.turn #stage { inset: auto; top: 0; left: 0; width: var(--vh, 100vh); height: var(--vw, 100vw); transform-origin: 0 0; transform: rotate(90deg) translateY(-100%); }
   body.turn canvas { width: min(var(--vh, 100vh), calc(var(--vw, 100vw) * 16 / 9)); }
+  body.list #tools { display: none; }
   body.turn #tools { top: 50%; bottom: auto; left: auto; right: 13vw; transform: translate(50%, -50%) rotate(90deg); }
   @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
@@ -37,8 +38,8 @@
 <div id="stage"><canvas id="game" width="1280" height="720" aria-label="Spelet"></canvas></div>
 <div id="tools"><button id="btnMute" type="button" aria-pressed="false">Ljud: på</button><button id="btnFull" type="button">Helskärm</button></div>
 <div id="loader"><h1>LADDAR…</h1><div id="bar"><i></i></div><div id="status">Hämtar bilder</div></div>
-<script src="slicer.js?v=20261219h"></script>
-<script src="intro.js?v=20261219h"></script>
-<script src="game.js?v=20261219h"></script>
+<script src="slicer.js?v=20261219j"></script>
+<script src="intro.js?v=20261219j"></script>
+<script src="game.js?v=20261219j"></script>
 </body>
 </html>

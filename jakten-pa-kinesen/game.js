@@ -272,7 +272,7 @@ function drawC(f, x, y, width, o = {}) { // centred on x,y
 }
 function text(str, x, y, size, o = {}) {
   ctx.save();
-  ctx.font = `${size}px Impact, "Arial Narrow Bold", "Helvetica Neue", Arial, sans-serif`;
+  ctx.font = `${size}px Impact, Anton, "Arial Narrow Bold", "Helvetica Neue", Arial, sans-serif`;
   ctx.textAlign = o.align || 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
   if (o.alpha != null) ctx.globalAlpha = o.alpha;
   if (o.shadow !== false) { ctx.fillStyle = o.shadowCol || '#e11d1d'; ctx.fillText(str, x + size * 0.06, y + size * 0.07); }
@@ -301,7 +301,7 @@ function drawWalkingStreet() {
   ctx.fillStyle = '#0b0708'; ctx.fillRect(cx - half - 60, top, half * 2 + 120, 118);   // the sign
   ctx.shadowColor = '#ff2fb0'; ctx.shadowBlur = 24 * flick; ctx.strokeStyle = '#ff5fc8'; ctx.lineWidth = 5;
   ctx.strokeRect(cx - half - 48, top + 12, half * 2 + 96, 94);
-  ctx.font = `bold 74px Impact, "Arial Narrow Bold", Arial, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.font = `bold 74px Impact, Anton, "Arial Narrow Bold", Arial, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   ctx.globalAlpha = flick; ctx.fillStyle = '#fff2fb'; ctx.fillText('WALKING STREET', cx, top + 62);
   ctx.globalAlpha = 1; ctx.shadowBlur = 0;
   for (let i = 0; i < 26; i++) {   // string lights hanging between the posts
@@ -868,26 +868,52 @@ function drawShots() {
 }
 
 /* ---------- menus and top list ---------- */
-// the 20 best runs on hard, kept in this browser. One row per run; a better score in the same run moves the row up
+// phones have no Impact: they get Anton (SIL Open Font License)
+if (window.FontFace) new FontFace('Anton', 'url(assets/anton.woff2)').load().then(f => document.fonts.add(f)).catch(() => { /* the next font in the line */ });
+// the world's 20 best runs on hard. They live in the owner's Google Sheet; server/topplista.gs answers for it (GET: the list, POST: a run).
+// This browser keeps the last list it saw, and a run that could not be sent, which goes off the next time the game opens.
 const Top = {
-  KEY: 'jakten.top20.v1', rows: [],
-  load() { try { const a = JSON.parse(localStorage.getItem(this.KEY)); if (Array.isArray(a)) this.rows = a.filter(o => o && typeof o.n === 'string' && Number.isFinite(o.s)).slice(0, 20); } catch (e) { /* private window: the list lives until the page closes */ } },
-  fits(s) { return s > 0 && (this.rows.length < 20 || s > this.rows[19].s); },
-  put(id, n, s) {
-    const old = this.rows.find(o => o.id === id);
-    if (old) old.s = Math.max(old.s, s); else this.rows.push({ id, n, s });
-    this.rows.sort((a, b) => b.s - a.s); this.rows.length = Math.min(20, this.rows.length);
-    try { localStorage.setItem(this.KEY, JSON.stringify(this.rows)); localStorage.setItem('jakten.name', n); } catch (e) { /* see load */ }
+  URL: 'https://script.google.com/macros/s/AKfycbxTWetdM50nj3_v3a5VIG5DlCEbFb5pQNeWfgHAfTQce4H3SuHecFBoo7LIllTMnhjL0Q/exec',
+  KEY: 'jakten.world.v1', rows: [], state: 'wait', place: 0, unsent: {}, asked: 0, shown: 0,   // unsent: run id -> run
+  stored() { try { return JSON.parse(localStorage.getItem(this.KEY)) || {}; } catch (e) { return {}; } },
+  load() { const o = this.stored(); this.rows = this.clean(o.rows); this.unsent = Object.assign({}, o.unsent); this.fetch(); },
+  keep(done) {                                                    // another tab may have runs of its own waiting
+    const all = Object.assign({}, this.stored().unsent, this.unsent); if (done) delete all[done]; this.unsent = all;
+    try { localStorage.setItem(this.KEY, JSON.stringify({ rows: this.rows, unsent: all })); } catch (e) { /* private window: nothing kept */ }
   },
+  clean(a) { return Array.isArray(a) ? a.filter(o => o && typeof o.n === 'string' && Number.isFinite(o.s)).map(o => ({ n: o.n.slice(0, 10), s: o.s })).slice(0, 20) : []; },
+  async ask(body) {
+    const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 12000), no = ++this.asked;
+    try {                                                         // a plain text body: no extra question to the server first
+      const a = await fetch(this.URL, body ? { method: 'POST', body: JSON.stringify(body), signal: stop.signal } : { signal: stop.signal, cache: 'no-store' });
+      const o = await a.json();
+      if (o.ok) { this.state = 'ok'; if (no > this.shown) { this.shown = no; this.rows = this.clean(o.rows); this.keep(); } }   // a late answer never replaces a newer one
+      return o;
+    } finally { clearTimeout(timer); }
+  },
+  async fetch() {
+    if (this.state !== 'ok') this.state = 'wait';
+    try { const o = await this.ask(); if (!o.ok) this.state = 'off'; } catch (e) { this.state = 'off'; }
+    if (this.state === 'ok' && !this.resending) { this.resending = true; for (const run of Object.values(this.unsent)) if (await this.send(run, true) === 'off') break; this.resending = false; }
+  },
+  async send(run, quiet) {                                        // '' when it is on the list, else why not
+    try {
+      const o = await this.ask(run);
+      if (o.ok) { if (!quiet) this.place = o.place; this.keep(run.id); return ''; }
+      if (o.why !== 'busy') { this.keep(run.id); return o.why || 'format'; }
+    } catch (e) { /* no contact */ }
+    if (!quiet) this.state = 'off'; const old = this.unsent[run.id]; if (!old || old.s < run.s) this.unsent[run.id] = run; this.keep(); return 'off';
+  },
+  fits(s) { return s > 0 && (this.rows.length < 20 || s > this.rows[19].s); },
 };
 Top.load(); try { G.name = (localStorage.getItem('jakten.name') || '').slice(0, 10); } catch (e) { /* no storage */ }
 const MENU = {
   title: [{ id: 'easy', label: 'EASY', x: 320, y: 318, w: 290 }, { id: 'medium', label: 'MEDIUM', x: 640, y: 318, w: 290 }, { id: 'hard', label: 'HARD', x: 960, y: 318, w: 290 }, { id: 'top', label: 'TOPPLISTA', x: 640, y: 448, w: 250 }],
   over: [{ id: 'retry', label: 'FÖRSÖK IGEN', x: 480, y: 470, w: 310 }, { id: 'menu', label: 'MENY', x: 800, y: 470, w: 310 }],
-  top: [{ id: 'back', label: 'TILLBAKA', x: 640, y: 636, w: 250 }],
-  name: [{ id: 'del', label: 'SUDDA', x: 400, y: 620, w: 220 }, { id: 'ok', label: 'KLAR', x: 640, y: 620, w: 220 }, { id: 'skip', label: 'HOPPA ÖVER', x: 880, y: 620, w: 220 }],
+  top: [{ id: 'back', label: 'VIDARE', x: 640, y: 662, w: 220 }],
+  name: [{ id: 'del', label: 'SUDDA', x: 400, y: 636, w: 220 }, { id: 'ok', label: 'KLAR', x: 640, y: 636, w: 220 }, { id: 'skip', label: 'HOPPA ÖVER', x: 880, y: 636, w: 220 }],
 };
-const KEYS = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZÅÄÖ0123456789 '], keyAt = i => ({ x: 226 + (i % 10) * 92, y: 318 + ((i / 10) | 0) * 66 });
+const KEYS = [...'1234567890QWERTYUIOPASDFGHJKLÖZXCVBNMÅÄ '], keyAt = i => ({ x: 136 + (i % 10) * 112, y: 264 + ((i / 10) | 0) * 80 });
 // what was chosen: a tap has to land on a button, the keyboard moves the mark with left / right and takes the marked one
 function choose(list, any, tap, nav) {
   if (nav) { G.sel = (G.sel + nav + list.length) % list.length; tone(500, 620, 0.05, 'square', 0.05); }
@@ -898,43 +924,94 @@ function choose(list, any, tap, nav) {
   G.sel = i; return list[i].id;
 }
 function drawMenu(list) { list.forEach((b, i) => button(b.label, b.x, b.y, b.w, i === G.sel)); }
-function toTitle() { G.scene = 'title'; G.t = 0; G.score = 0; G.level = 1; G.sel = Object.keys(DIFF).indexOf(G.diff); setMusic(''); }
-function toTop(next) { G.scene = 'top'; G.t = 0; G.sel = 0; G.next = next; }
+function toTitle() { G.placed = false; G.scene = 'title'; G.t = 0; G.score = 0; G.level = 1; G.sel = Object.keys(DIFF).indexOf(G.diff); setMusic(''); }
+function toTop(next) { G.scene = 'top'; G.t = 0; G.sel = 0; G.next = next; if (!G.placed && !G.sending) Top.fetch(); }
 // the end of a run, or of a try: on hard it may go on the list first, then next() carries on
 function finish(next, show) {
   const s = Math.floor(G.score), run = G.run;
   if (G.diff !== 'hard' || !run) return next();               // run is missing when a level was opened with ?level=
-  if (run.saved) { Top.put(run.id, run.name, s); return show ? toTop(next) : next(); }
+  if (run.saved) { if (s > run.best) { run.best = s; G.mine = run.name + '|' + s; G.placed = false; G.sending = true; Top.send({ id: run.id, n: run.name, s }).then(why => { G.sending = false; if (G.run === run) G.placed = !why; }); } return show ? toTop(next) : next(); }
   if (!Top.fits(s) || (run.skip && !show)) return next();   // said no once: not asked again at every lost try
-  G.scene = 'name'; G.t = 0; G.sel = 1; G.next = next;
+  G.scene = 'name'; G.t = 0; G.sel = 1; G.next = next; G.busy = false; G.note = '';
 }
-function nameKey(k) {
-  if (G.scene !== 'name' || G.t < 0.3) return;
+async function nameKey(k) {
+  if (G.scene !== 'name' || G.t < 0.3 || G.busy) return;
+  G.note = '';
   if (k === 'del') G.name = G.name.slice(0, -1);
   else if (k === 'skip') { const n = G.next; G.run.skip = true; n(); return; }
   else if (k === 'ok') {
-    const n = G.name.trim(); if (!n) return;
-    Object.assign(G.run, { saved: true, name: n }); G.mine = G.run.id; Top.put(G.run.id, n, Math.floor(G.score)); sfx.pickup(); toTop(G.next); return;
+    const n = G.name.replace(/ +/g, ' ').trim(), s = Math.floor(G.score), run = G.run; if (!n) { G.note = 'Skriv ett namn först'; return; }
+    G.busy = true; const why = await Top.send({ id: run.id, n, s }); G.busy = false;
+    if (why === 'word' || why === 'name') { G.note = 'Det namnet går inte. Välj ett annat'; return; }
+    Object.assign(run, { saved: true, name: n, best: s }); G.mine = n + '|' + s; G.placed = !why;
+    try { localStorage.setItem('jakten.name', n); } catch (e) { /* no storage */ }
+    sfx.pickup(); toTop(G.next); return;
   } else if (G.name.length < 10 && (k !== ' ' || G.name)) G.name += k;
   tone(700, 800, 0.04, 'square', 0.05);
 }
+// the hand lettering of the merch: red letters in a thick white edge, on an arc, every letter a little crooked
+const RED = '#e11d1d', INK = '#0b0708', PAPER = '#f4efe6', GOLD = '#ffd34d';
+function lettering(str, x, y, size, arc = 26, fill = RED) {
+  ctx.save(); ctx.font = `${size}px Impact, Anton, "Arial Narrow Bold", "Helvetica Neue", Arial, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
+  const gap = size * 0.06, ws = [...str].map(c => ctx.measureText(c).width + gap), all = ws.reduce((a, b) => a + b, 0);
+  const each = f => { let at = -all / 2; [...str].forEach((c, i) => { const m = at + ws[i] / 2, k = m / (all / 2); at += ws[i]; ctx.save(); ctx.translate(x + m, y + arc * k * k + (i % 2 ? 3 : -3)); ctx.rotate(k * arc / all * 3.2 + (i % 2 ? 0.035 : -0.035)); f(c); ctx.restore(); }); };
+  for (const [w, col] of [[0.42, INK], [0.24, PAPER]]) { ctx.strokeStyle = col; ctx.lineWidth = size * w; each(c => ctx.strokeText(c, 0, 0)); }
+  ctx.fillStyle = INK; each(c => ctx.fillText(c, size * 0.04, size * 0.05)); ctx.fillStyle = fill; each(c => ctx.fillText(c, 0, 0)); ctx.restore();
+}
+// the painted crown with running paint from the Eddie K logo
+function crown(x, y, w) {
+  const k = w / 100; ctx.save(); ctx.translate(x, y); ctx.scale(k, k); ctx.lineJoin = ctx.lineCap = 'round';
+  for (const [lw, col] of [[17, INK], [9, RED]]) {
+    ctx.strokeStyle = col; ctx.lineWidth = lw; ctx.beginPath(); ctx.moveTo(-38, 22); ctx.lineTo(-48, -18); ctx.lineTo(-20, 2); ctx.lineTo(1, -34); ctx.lineTo(21, 1); ctx.lineTo(49, -21); ctx.lineTo(39, 20); ctx.quadraticCurveTo(0, 12, -38, 22); ctx.stroke();
+    ctx.lineWidth = lw * 0.6; ctx.beginPath(); ctx.moveTo(-24, 20); ctx.lineTo(-24, 36); ctx.moveTo(12, 17); ctx.lineTo(12, 30); ctx.moveTo(30, 19); ctx.lineTo(30, 42); ctx.stroke();
+  }
+  ctx.restore();
+}
+function swoosh(x, y, w) {                                     // one stroke with a dry brush
+  ctx.save(); ctx.translate(x, y); ctx.fillStyle = RED; ctx.beginPath(); ctx.moveTo(-w / 2, 5); ctx.quadraticCurveTo(0, -13, w / 2, -3); ctx.lineTo(w / 2 - 34, 1); ctx.lineTo(w / 2 - 12, 4); ctx.quadraticCurveTo(0, -3, -w / 2 + 26, 10); ctx.closePath(); ctx.fill(); ctx.restore();
+}
+function ribbon(str, x, y, w) {
+  ctx.save(); ctx.translate(x, y); ctx.lineJoin = 'round'; ctx.lineWidth = 4; ctx.strokeStyle = INK;
+  for (const m of [-1, 1]) { ctx.fillStyle = RED; ctx.beginPath(); ctx.moveTo(m * (w / 2 - 22), -11); ctx.lineTo(m * (w / 2 + 34), -11); ctx.lineTo(m * (w / 2 + 18), 8); ctx.lineTo(m * (w / 2 + 34), 27); ctx.lineTo(m * (w / 2 - 22), 27); ctx.closePath(); ctx.fill(); ctx.stroke(); }
+  ctx.fillStyle = PAPER; ctx.beginPath(); ctx.rect(-w / 2, -19, w, 38); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = INK; ctx.font = '25px Impact, Anton, "Arial Narrow Bold", "Helvetica Neue", Arial, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(str, 0, 2, w - 24); ctx.restore();
+}
+function rays(x, y, m) { ctx.save(); ctx.translate(x, y); ctx.fillStyle = PAPER; for (const a of [-0.5, 0, 0.5]) { ctx.save(); ctx.rotate((m > 0 ? 0 : Math.PI) + a * m); ctx.beginPath(); ctx.moveTo(8, -2); ctx.lineTo(48, -6); ctx.lineTo(48, 6); ctx.lineTo(8, 2); ctx.closePath(); ctx.fill(); ctx.restore(); } ctx.restore(); }
+function plain(str, x, y, size, col, align = 'left', max) { ctx.fillStyle = col; ctx.font = `${size}px Impact, Anton, "Arial Narrow Bold", "Helvetica Neue", Arial, sans-serif`; ctx.textAlign = align; ctx.textBaseline = 'middle'; ctx.fillText(str, x, y + size * 0.05, max); }
+const points = n => String(n).replace(/\B(?=(\d{3})+$)/g, ' ');
+function stage() {                                             // black as the shirts, the street only just there
+  ctx.fillStyle = 'rgba(11,7,8,.88)'; ctx.fillRect(0, 0, W, H); ctx.fillStyle = RED; ctx.fillRect(0, H - 8, W, 8);
+}
 function renderName() {
-  ctx.fillStyle = 'rgba(11,7,8,.82)'; ctx.fillRect(0, 0, W, H);
-  text('DU ÄR MED PÅ TOPPLISTAN!', W / 2, 48, 58);
-  text('Poäng: ' + Math.floor(G.score) + '   Skriv ditt namn', W / 2, 172, 30, { shadow: false });
-  text((G.name || '') + (((G.t * 2) | 0) % 2 ? '_' : ' '), W / 2, 236, 62, { color: '#ffd34d', shadowCol: '#0b0708' });
-  KEYS.forEach((k, i) => { const p = keyAt(i); ctx.fillStyle = '#f4efe6'; ctx.fillRect(p.x - 41, p.y - 28, 82, 56); ctx.fillStyle = '#0b0708'; ctx.fillRect(p.x - 38, p.y - 25, 76, 50); text(k === ' ' ? 'MELLAN' : k, p.x, p.y + 2, k === ' ' ? 19 : 34, { shadow: false }); });
+  stage(); lettering('DU ÄR MED!', W / 2, 48, 64, 14); rays(W / 2 - 195, 50, -1); rays(W / 2 + 195, 50, 1);
+  ribbon(points(Math.floor(G.score)) + ' POÄNG PÅ HARD', W / 2, 122, 400);
+  ctx.fillStyle = PAPER; ctx.fillRect(W / 2 - 230, 158, 460, 58); ctx.fillStyle = INK; ctx.fillRect(W / 2 - 225, 163, 450, 48);
+  plain(G.name + (((G.t * 2) | 0) % 2 && !G.busy && G.name.length < 10 ? '_' : ''), W / 2, 187, 42, GOLD, 'center');
+  KEYS.forEach((k, i) => { const p = keyAt(i); ctx.fillStyle = PAPER; ctx.fillRect(p.x - 52, p.y - 36, 104, 72); ctx.fillStyle = G.busy ? '#3a3032' : INK; ctx.fillRect(p.x - 49, p.y - 33, 98, 66); plain(k === ' ' ? 'MELLAN' : k, p.x, p.y, k === ' ' ? 27 : 42, PAPER, 'center'); });
+  plain(G.busy ? 'Skickar...' : G.note || 'Namnet syns för alla i hela världen', W / 2, 566, 26, G.note ? '#ff8a6b' : PAPER, 'center');
   drawMenu(MENU.name);
 }
 function renderTop() {
-  ctx.fillStyle = 'rgba(11,7,8,.82)'; ctx.fillRect(0, 0, W, H);
-  text('TOPPLISTA: HARD', W / 2, 44, 58); text('De bästa rundorna på den här enheten', W / 2, 92, 22, { shadow: false, color: '#ffd34d' });
-  for (let i = 0; i < 20; i++) {
-    const o = Top.rows[i], x = i < 10 ? 110 : 680, y = 136 + (i % 10) * 45, me = o && o.id === G.mine, c = { align: 'left', shadow: false, color: me ? '#ffd34d' : i < 3 && o ? '#ff8a6b' : '#f4efe6', alpha: o ? 1 : 0.4 };
-    ctx.fillStyle = me ? 'rgba(225,29,29,.75)' : 'rgba(244,239,230,.08)'; ctx.fillRect(x - 14, y - 20, 518, 40);
-    text(String(i + 1), x + 34, y + 1, 28, { ...c, align: 'right' }); text(o ? o.n : '-', x + 56, y + 1, 28, c); if (o) text(String(o.s), x + 490, y + 1, 28, { ...c, align: 'right' });
+  stage(); const R = Top.rows, ok = Top.state === 'ok', at = G.placed && Top.place ? Top.place - 1 : R.findIndex(o => o.n + '|' + o.s === G.mine);
+  lettering('TOPPLISTAN', W / 2, 48, 58, 12); rays(W / 2 - 205, 48, -1); rays(W / 2 + 205, 48, 1);
+  const last = R[19], say = G.placed && Top.place ? (Top.place <= 20 ? 'DU ÄR NUMMER ' + Top.place + ' I VÄRLDEN!' : 'DU BLEV NUMMER ' + Top.place + '. TOPP 20 KRÄVER ' + points((last ? last.s : 0) + 1))
+    : G.sending ? 'SKICKAR DIN POÄNG...' : Top.state === 'wait' && !R.length ? 'HÄMTAR LISTAN...' : Top.state === 'off' ? (Object.keys(Top.unsent).length ? 'INGEN KONTAKT. DIN POÄNG SKICKAS SENARE' : 'INGEN KONTAKT MED LISTAN JUST NU') : R.length ? 'DE 20 BÄSTA I VÄRLDEN PÅ HARD' : 'TOMT! KLARA HARD OCH BLI NUMMER 1';
+  ribbon(say, W / 2, 116, 500);
+  [[1, 350, 78], [2, 930, 54], [0, 640, 112]].forEach(([i, x, h]) => {          // the steps: 2 to the left, 3 to the right, 1 highest in the middle
+    const o = R[i], me = i === at && !!o, y = 384 - h, w = 290;
+    ctx.fillStyle = PAPER; ctx.fillRect(x - w / 2, y, w, h); ctx.fillStyle = i ? INK : RED; ctx.fillRect(x - w / 2 + 5, y + 5, w - 10, h - 5);
+    ctx.fillStyle = PAPER; ctx.fillRect(x - w / 2 - 8, y - 4, w + 16, 12); plain(String(i + 1), x, y + 8 + (h - 8) / 2, [92, 62, 42][i], PAPER, 'center');
+    if (me) { ctx.fillStyle = PAPER; ctx.fillRect(x - w / 2 + 12, y - 84, w - 24, 76); }
+    plain(o ? o.n : ok ? 'LEDIG' : '...', x, y - 60, o ? 42 : 32, me ? INK : o ? PAPER : '#a39896', 'center', w - 30); if (o) plain(points(o.s), x, y - 24, 32, me ? RED : GOLD, 'center');
+    if (!i && o) crown(x, y - 110, 62);
+  });
+  for (let i = 3; i < 20; i++) {                                                 // then across: 4 5 6, next line 7 8 9
+    const o = R[i], x = 60 + ((i - 3) % 3) * 394, y = 396 + (((i - 3) / 3) | 0) * 38, mid = y + 17, me = i === at && !!o;
+    ctx.fillStyle = me ? PAPER : '#1e1518'; ctx.fillRect(x, y, 372, 34); ctx.fillStyle = RED; ctx.fillRect(x, y, 50, 34);
+    plain(String(i + 1), x + 25, mid, 26, PAPER, 'center'); if (!o) continue;
+    plain(o.n, x + 64, mid, 28, me ? INK : PAPER, 'left', 205); plain(points(o.s), x + 360, mid, 28, me ? RED : GOLD, 'right');
   }
-  if (!Top.rows.length) text('Ingen är med än. Spela på HARD!', W / 2, 340, 44);
+  draw(S.eddieRun.frames[((G.t * 12) | 0) % 8], 108, 384, 170 / S.eddieRun.ref); draw(S.kinRun.frames[((G.t * 12) | 0) % 8], 1178, 384, 164 / S.kinRun.ref);
   drawMenu(MENU.top);
 }
 
@@ -951,13 +1028,13 @@ function update(dt) {
     case 'title': {
       G.scroll += 120 * dt; const c = choose(MENU.title, any && G.t > 0.25, tap, nav);
       if (c === 'top') toTop(toTitle);
-      else if (c) { G.diff = c; G.score = 0; G.run = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), saved: false, name: '' }; startLevel(1); }
+      else if (c) { G.diff = c; G.score = 0; G.run = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 10), saved: false, name: '', best: 0 }; startLevel(1); }
       break;
     }
     case 'top': G.scroll += 60 * dt; if (choose(MENU.top, any && G.t > 0.4, tap, nav)) G.next(); break;
     case 'name': {
       G.scroll += 60 * dt; if (!any || !tap) break;             // the keyboard types straight into nameKey
-      const i = KEYS.findIndex((k, j) => { const p = keyAt(j); return Math.abs(tap.x - p.x) < 46 && Math.abs(tap.y - p.y) < 33; });
+      const i = KEYS.findIndex((k, j) => { const p = keyAt(j); return Math.abs(tap.x - p.x) < 56 && Math.abs(tap.y - p.y) < 40; });
       nameKey(i >= 0 ? KEYS[i] : choose(MENU.name, true, tap, 0)); break;
     }
     case 'run': updateRun(dt); break;
@@ -999,11 +1076,11 @@ function soiSign(num, x, y) {
   ctx.save(); ctx.lineJoin = 'round';
   ctx.fillStyle = ink; ctx.fillRect(x0 - 5, y0 - 5, w + 10, h + 10); ctx.fillStyle = '#e11d1d'; ctx.fillRect(x0, y0, w, h);
   ctx.strokeStyle = paper; ctx.lineWidth = 2; ctx.strokeRect(x0 + 4, y0 + 4, w - 8, h - 8);
-  ctx.fillStyle = paper; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = '36px Impact, "Arial Narrow Bold", Arial, sans-serif';
+  ctx.fillStyle = paper; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = '36px Impact, Anton, "Arial Narrow Bold", Arial, sans-serif';
   ctx.save(); ctx.translate(x0 + 27, y + 2); ctx.scale(1.2, 1); ctx.fillText('S', 0, 0); ctx.restore();
   ctx.strokeStyle = paper; ctx.lineWidth = 8; ctx.beginPath(); ctx.ellipse(x0 + 62, y, 13.5, 11.5, 0, 0, 7); ctx.stroke();
   ctx.fillRect(x0 + 91, y - 15, 8, 30); ctx.fillRect(x0 + 84, y - 15, 22, 7); ctx.fillRect(x0 + 84, y + 8, 22, 7);
-  ctx.fillRect(x0 + 124, y0 + 4, w - 128, h - 8); ctx.fillStyle = ink; ctx.font = '40px Impact, "Arial Narrow Bold", Arial, sans-serif'; ctx.fillText(num, x0 + 155, y + 2);
+  ctx.fillRect(x0 + 124, y0 + 4, w - 128, h - 8); ctx.fillStyle = ink; ctx.font = '40px Impact, Anton, "Arial Narrow Bold", Arial, sans-serif'; ctx.fillText(num, x0 + 155, y + 2);
   ctx.restore();
 }
 function hud() {
@@ -1042,6 +1119,7 @@ function hud() {
   }
 }
 function render() {
+  document.body.classList.toggle('list', G.scene === 'top' || G.scene === 'name');   // the sound buttons would lie on top of the list
   const L = LV[G.level] || LV[1];
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.clearRect(0, 0, W, H);
@@ -1060,7 +1138,7 @@ function render() {
     draw(S.eddieRun.frames[((G.t * 12) | 0) % 8], 150, GROUND, 176 / S.eddieRun.ref);
     if (S.ui.title) drawC(S.ui.title, W / 2, 142 + Math.sin(G.t * 2) * 6, 760); else text('JAKTEN', W / 2, 142, 110);
     drawMenu(MENU.title);
-    text(G.sel < 3 ? DIFF[MENU.title[G.sel].id].info : 'De 20 bästa på HARD', W / 2, 384, 26, { shadow: false, color: '#ffd34d' });
+    text(G.sel < 3 ? DIFF[MENU.title[G.sel].id].info : 'De 20 bästa i världen', W / 2, 384, 26, { shadow: false, color: '#ffd34d' });
     text(G.touch ? 'Hoppa: tryck till höger    Ducka: dra ratten nedåt    Mot bossen: dra åt sidan' : 'Hoppa: mellanslag eller ↑    Ducka: ↓    Mot bossen: ← →', W / 2, 524, 24, { shadow: false });
     if (DOUBLE) text('Dubbelhopp: hoppa en gång till i luften', W / 2, 556, 24, { shadow: false });
     if (diag.length) text(diag.join(' · '), W / 2, H - 20, 16, { shadow: false, color: '#e11d1d' });
