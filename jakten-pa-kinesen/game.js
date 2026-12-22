@@ -59,10 +59,24 @@ const S = {};          // sprites
 const SND = {};        // audio elements
 const diag = [];       // notes from slicing
 
-async function loadImage(file) {
-  const r = await fetch('assets/' + file);
-  if (!r.ok) throw new Error(file + ' saknas');
-  const blob = await r.blob();
+// the whole file as a blob, or an error: a download that stands still for `ms` is given up instead of waited for for ever
+async function getFile(file, ms = 20000) {
+  const stop = new AbortController();
+  let timer = 0;
+  const alive = () => { clearTimeout(timer); timer = setTimeout(() => stop.abort(), ms); };
+  alive();
+  try {
+    const r = await fetch('assets/' + file, { signal: stop.signal });
+    if (!r.ok) throw new Error(file + ' saknas');
+    if (!r.body) return await r.blob();
+    const parts = [], reader = r.body.getReader();
+    for (;;) { const { done, value } = await reader.read(); if (done) break; parts.push(value); alive(); }
+    return new Blob(parts, { type: r.headers.get('content-type') || '' });
+  } catch (e) { throw stop.signal.aborted ? new Error(file + ' svarar inte') : e; } finally { clearTimeout(timer); }
+}
+async function loadImage(file, tries = 3) {
+  let blob;
+  for (let i = 1; !blob; i++) try { blob = await getFile(file, 10000); } catch (e) { if (i >= tries) throw e; }
   // createImageBitmap also works while the tab is in the background (Image.decode can wait there for ever)
   if (window.createImageBitmap) { try { return await createImageBitmap(blob); } catch (e) { /* fall back below */ } }
   const im = new Image();
@@ -124,7 +138,7 @@ async function loadAll(onStep) {
   let done = 0;
   await Promise.all(keys.map(async k => { raw[k] = await loadImage(IMAGES[k]); onStep(++done / (keys.length + 4), 'Hämtar bilder'); }));
   const left = {};
-  await Promise.all(Object.keys(LEFT).map(async k => { try { left[k] = await loadImage(LEFT[k]); } catch (e) { /* optional: the ordinary print is mirrored then */ } }));
+  await Promise.all(Object.keys(LEFT).map(async k => { try { left[k] = await loadImage(LEFT[k], 1); } catch (e) { /* optional: the ordinary print is mirrored then */ } }));
   const step = async (label, fn) => { onStep(Math.min(0.98, ++done / (keys.length + 4)), label); await new Promise(r => setTimeout(r, 0)); fn(); };
   await step('Skär ut Eddie', () => {
     S.eddieRun = gridSheet('eddieRun', raw.eddieRun, 4, 2, { lift: true, left: left.eddieRun });
@@ -173,20 +187,19 @@ async function loadAll(onStep) {
   S.bg1 = raw.bg1; S.bg2 = raw.bg2; S.bg3 = raw.bg3;
   S.end = raw.end;
   if (S.end) { const c = S.endSmall = document.createElement('canvas'), k = (c.width = W, c.height = H, c.getContext('2d')); k.imageSmoothingQuality = 'high'; k.drawImage(S.end, 0, 0, W, H); }
-  await Promise.all(Object.keys(SOUNDS).map(async k => {
-    try {
-      const r = await fetch('assets/' + SOUNDS[k]); if (!r.ok) return;
-      const a = new Audio(URL.createObjectURL(await r.blob())); a.loop = true; a.preload = 'auto'; SND[k] = a;
-    } catch (e) { /* optional */ }
-  }));
-  await Promise.all(Object.keys(VOICES).map(async k => {
-    try {
-      const r = await fetch('assets/' + VOICES[k]); if (!r.ok) return;
-      const a = new Audio(URL.createObjectURL(await r.blob())); a.preload = 'auto'; VO[k] = a;
-      if (k === 'gf') a.addEventListener('pause', () => { if (music && !document.hidden) setMusic(music); });   // also fires when the line ends: music back up
-    } catch (e) { /* optional */ }
-  }));
   onStep(1, 'Klart');
+}
+
+// Music and voices come in behind the game: they are big and optional, so the loading screen never waits for them.
+function loadSounds() {
+  for (const k of Object.keys(SOUNDS)) getFile(SOUNDS[k]).then(blob => {
+    const a = new Audio(URL.createObjectURL(blob)); a.loop = true; a.preload = 'auto'; SND[k] = a;
+    if (music && !document.hidden) setMusic(music);         // it was already asked for: start it now
+  }).catch(() => { /* optional */ });
+  for (const k of Object.keys(VOICES)) getFile(VOICES[k]).then(blob => {
+    const a = new Audio(URL.createObjectURL(blob)); a.preload = 'auto'; VO[k] = a;
+    if (k === 'gf') a.addEventListener('pause', () => { if (music && !document.hidden) setMusic(music); });   // also fires when the line ends: music back up
+  }).catch(() => { /* optional */ });
 }
 
 /* ---------- sound ---------- */
@@ -1365,6 +1378,7 @@ function boot() {
   loadAll((p, label) => { $('bar').firstElementChild.style.width = Math.round(p * 100) + '%'; $('status').textContent = label; })
     .then(() => {
       $('loader').remove();
+      loadSounds();
       G.scene = S.opening ? 'tap' : 'title'; G.t = 0;
       // testing only: index.html?level=2 starts on level 2, index.html?level=3&boss goes straight to that boss
       const q = new URLSearchParams(location.search), dl = Number(q.get('level'));
