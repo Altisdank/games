@@ -182,7 +182,7 @@ const Slicer = (() => {
     const x = Math.max(0, r.x - pad), y = Math.max(0, r.y - pad);
     const w = Math.min(k.w - x, r.w + pad * 2), h = Math.min(k.h - y, r.h + pad * 2);
     const c = document.createElement('canvas'); c.width = w; c.height = h;
-    c.getContext('2d').drawImage(k.canvas, x, y, w, h, 0, 0, w, h);
+    c.getContext('2d', { willReadFrequently: true }).drawImage(k.canvas, x, y, w, h, 0, 0, w, h);
     return { c, w, h, sx: x, sy: y, ax: r.cx - x, bottom: y + h };
   }
   return { keyImage, components, sliceGrid, sliceRows, crop, union, maskBox, dropStrays };
