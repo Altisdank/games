@@ -127,10 +127,19 @@ function gridSheet(name, im, cols, rows, opt = {}) {
   const hs = frames.map(f => f.h).sort((a, b) => a - b);
   const ref = opt.ref != null ? frames[opt.ref].h : hs[(hs.length * 0.6) | 0];
   if (opt.left) for (const f of new Set(frames)) {   // the whole frame again with the print for facing left
-    const c = f.left = document.createElement('canvas'), x = (c.width = f.w, c.height = f.h, c.getContext('2d'));
+    const c = f.left = document.createElement('canvas'), x = (c.width = f.w, c.height = f.h, c.getContext('2d', { willReadFrequently: true }));
     x.drawImage(f.c, 0, 0); x.drawImage(opt.left, -f.sx, -f.sy);
   }
   return { frames, ref };
+}
+
+// The graphics card can drop what it holds (little memory, a driver restart, the computer waking up), and a canvas is then
+// empty for good: the title, the buttons and every figure vanished while the street stayed. An ImageBitmap made from a canvas
+// in ordinary memory (willReadFrequently) can always be sent to the card again, just like the street pictures.
+async function keepSprites(o) {
+  if (!o || typeof o !== 'object' || !window.createImageBitmap) return;
+  if (Array.isArray(o) || !(o.c instanceof HTMLCanvasElement)) { await Promise.all(Object.values(o).filter(v => v && !(v instanceof Node) && !(v instanceof ImageBitmap)).map(keepSprites)); return; }
+  for (const k of ['c', 'left']) if (o[k] instanceof HTMLCanvasElement) { const c = o[k]; try { o[k] = await createImageBitmap(c); c.width = c.height = 0; } catch (e) { /* the canvas stays */ } }
 }
 
 async function loadAll(onStep) {
@@ -183,10 +192,12 @@ async function loadAll(onStep) {
     S.ui = {};
     UI_NAMES.forEach((names, ri) => names.forEach((n, i) => { const r = rows[ri] && rows[ri][i]; if (r) S.ui[n] = Object.assign(Slicer.crop(u, r), { lift: 0 }); else diag.push('ui: ' + n + ' saknas'); }));
   });
+  for (const k in S) await keepSprites(S[k]);
+  for (const im of [...Object.keys(raw).filter(k => !['bg1', 'bg2', 'bg3', 'end'].includes(k)).map(k => raw[k]), ...Object.values(left)]) if (im && im.close) im.close();   // the whole sheets are not needed any more: about 150 MB back
   S.opening = START && await Opening.load(loadImage, START === 'tagg');   // intro.js
   S.bg1 = raw.bg1; S.bg2 = raw.bg2; S.bg3 = raw.bg3;
   S.end = raw.end;
-  if (S.end) { const c = S.endSmall = document.createElement('canvas'), k = (c.width = W, c.height = H, c.getContext('2d')); k.imageSmoothingQuality = 'high'; k.drawImage(S.end, 0, 0, W, H); }
+  if (S.end) { const c = S.endSmall = document.createElement('canvas'), k = (c.width = W, c.height = H, c.getContext('2d', { willReadFrequently: true })); k.imageSmoothingQuality = 'high'; k.drawImage(S.end, 0, 0, W, H); }
   onStep(1, 'Klart');
 }
 
@@ -280,7 +291,7 @@ function draw(f, x, footY, sc, o = {}) {
 function whiteOf(f) {
   if (!f.wc) {
     const c = document.createElement('canvas'); c.width = f.c.width; c.height = f.c.height;
-    const x = c.getContext('2d'); x.drawImage(f.c, 0, 0); x.globalCompositeOperation = 'source-in'; x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height);
+    const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(f.c, 0, 0); x.globalCompositeOperation = 'source-in'; x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height);
     f.wc = c;
   }
   return f.wc;
@@ -879,7 +890,7 @@ let tableS = null;
 function tableSprite() {
   if (tableS) return tableS;
   const c = document.createElement('canvas'); c.width = 340; c.height = 200;
-  const x = c.getContext('2d'); x.lineJoin = x.lineCap = 'round';
+  const x = c.getContext('2d', { willReadFrequently: true }); x.lineJoin = x.lineCap = 'round';
   const poly = p => { const q = new Path2D(); p.forEach(([a, d], i) => i ? q.lineTo(a, d) : q.moveTo(a, d)); q.closePath(); return q; };
   const back = [poly([[84, 60], [102, 60], [98, 148], [86, 148]]), poly([[238, 60], [256, 60], [254, 148], [242, 148]])];
   const front = [poly([[34, 70], [62, 70], [54, 186], [36, 186]]), poly([[278, 70], [306, 70], [304, 186], [286, 186]])];
