@@ -1,0 +1,60 @@
+# Aetheris: handover (work moved to a cloud session, 2026-12-23)
+
+Read this first, then `design/pause.md` (the builders' notes, newest at the end). Keep this file current: while the work is in the cloud it stands in for the note on the owner's PC.
+
+## How the owner wants the work done
+- He writes Swedish and is answered in Swedish: short, plain words. The game starts in English; Swedish is a choice inside the game (`src/i18n.js`, `data-sv` / `data-en`).
+- Nothing is published without his yes. Tell him when a build is ready and wait for his answer.
+- He moved the work to the cloud to use many subagents at once. Give each one its own files so two writers never touch the same file, and keep the hard parts (new mechanics across files, bugs with an unclear cause) for the strongest model.
+- Before he is told a build can be played: a tester (smoke test and screenshots), a harsh first-time-player critic, and a sound check. Say plainly what nobody could verify (nobody hears the sound; no real phone; no real microphone).
+- Sound: a sound plan first, then a second pair of eyes on the plan and on the result. Real free clips before sounds computed in code. Name the creators in the game.
+- Commit and push to `aetheris-source` as you go. When the game is finished he wants it brought back to his PC: that is a pull of this branch into his local folder, done by a chat on the PC.
+- `graphify-out/` is git-ignored, so build the graph first: `pip install graphifyy`, then `graphify update .`; query it before changes and update it after. If it cannot be installed, say so.
+- His shared board, diary, notes and sound library are on his PC and cannot be reached from the cloud. Say so once and carry on.
+
+## Where things are
+- Source: branch `aetheris-source` of `Altisdank/games`. The game is the branch root: `index.html`, `style.css`, `src/`, `vendor/` (three.js), `tests/`, `design/`, `assets/`.
+- Public page: https://altisdank.github.io/games/aetheris/ is the folder `aetheris/` on `main` (GitHub Pages). It shows the state of commit `aa85b1a` (2026-12-17).
+- To publish (only on his yes): copy `index.html`, `style.css`, `src/*.js` and any finished asset folder into `aetheris/` on `main`. `aetheris/vendor` there is a pruned copy of `vendor/`: leave it, and check that every import still resolves. Other games live on `main` too: touch only `aetheris/`.
+
+## The game now
+Three.js, no build step, PeerJS for co-op. You wake in a skiff, fly to the sunken city, go on foot (rope and ledges) and enter the hollow: a walled maze seen through your own eyes. Spec: `design/maze.md`. Look: `design/art.md`. Scripted scares: `design/scares.md`.
+- Two kinds of creature (`src/creatures.js`, `src/stalkers.js`, numbers in `src/tuning.js`): the Stare (Watcher) sees your torch; the Listener (Blind) has no eyes and hears. Both are tall and gangly with big drooling jaws. They can come to an arm's length and sniff you: stand still and silent and they leave.
+- Torch on and off, sneak, run, stones to pick up and throw as a lure, checkpoints (`src/mazeRun.js`, `src/stones.js`, `src/playerOnFoot.js`).
+- Fear (`src/fear.js`, `src/look.js`, `src/shots.js`): heartbeat by distance, a thin red pulse at the screen edges on every beat while one lurks near, panting and whimpers, the first scare (the view turns to the face, a clawed hand grabs from the side, the screen shakes, you are dragged toward the bars) and a catch shot where the jaw fills the screen.
+- Optional microphone (`src/mic.js`): off until the player turns it on; only the loudness is used; talking is heard by the creatures. Browsers allow it only on https or localhost.
+- All sound is still computed in code (`src/audio.js`, `src/fear.js`).
+- Tests: `tests/smoke.mjs` (all 64 checks passed on 2026-12-17), `tests/maze-shots.mjs` (screenshots), `tests/perf.mjs` (frame and shader measurements).
+
+## What the owner asked for (everything, in his order)
+1. Much prettier: design and graphics, everything.
+2. The rope (hold to swing) works "somewhat": it should work better.
+3. A real maze with walls, seen ahead like tunnel vision, in first person.
+4. Light is a must, but an enemy that sees the torch sees you, so you have to put it out.
+5. Pick things up from the ground and throw them to change where the enemies go.
+6. The enemies that do not see, hear. Hold Shift to run and hold a key to sneak; while you sneak they do not hear you unless you are close.
+7. Creepy enemy sounds. It should feel uneasy to be in there, most of all when you first come in.
+8. Creatures much scarier: long, thin, gangly beasts with big drooling jaws. You hear them breathe when they are near. They can come very close without seeing you, and then you must be dead quiet.
+9. Optional: the laptop microphone, so that talking is heard by them.
+10. The first scare shakes the whole screen, grabs you and shows how frightened the character is.
+11. The pulse, "dunk, dunk, dunk", seen around the screen as if the screen were his eyes, every time a monster lurks in the dark. He moans and pants, most the first time, and breathes heavier every time an enemy comes.
+12. NOT BUILT: big rooms in the maze where you cannot see far, with something to cross, such as a narrow bridge over a drop. You must sneak across or they come and take you.
+13. NOT BUILT: throw things down the drop so that a beast follows, falls and dies. The others hear it, are furious that their friend died, and want you even more.
+14. Picking up and throwing must be obvious (he reminded us twice).
+15. NOT FIXED: the game lags a lot, most of all with two players.
+16. NOT FIXED: Ctrl+W (sneak and forward) makes the browser ask to leave the page.
+
+## Open work, in order
+1. **Ctrl+W.** A page cannot stop Ctrl+W. Make C the sneak key in the game and in every text (EN and SV); allow Ctrl only in fullscreen with the keyboard locked; keep the leave-page question during play. The plan with line numbers is at the end of `design/pause.md`.
+2. **Lag.** Measured headless on his PC (8 GB RAM, RTX 3050): the steady frame rate was fine there (over 200 fps), but the game froze 3.1-3.4 s when a friend joined and 1.6-1.9 s when stepping out of the skiff, and the shader programs grew from 35 to 91 during a run. Likely causes are listed at the end of `design/pause.md`: a SpotLight on every remote skiff, lights switched with `visible`, antialias wasted behind the composer, DOM writes every frame, nothing disposed when a friend leaves, no automatic quality step-down. Not measured: weak graphics, a phone as the second player (he tried the game on his phone the same day), two real machines. Fix the causes, add a quality step-down that reacts to a low frame rate, and prove it with counts (shader programs, lights, draw calls, compile hitches): frame rates from a cloud machine without a graphics card say nothing about his PC.
+3. **Bridge rooms** (wishes 12 to 14). Design first: the rooms, the bridge, the drop, where the stones lie, how a beast is lured over the edge, what "furious" changes in the others. Then build, then test. `tests/maze-shots.mjs` already has a `bridge` slot.
+4. **Real sounds.** The 50 chosen clips are in `assets/audio/raw/`; the list and treatment are in `design/sound-final.md` (read `assets/audio/README.md` first). The last sound check (`design/soundcheck-round4.md`) was applied as gain changes but never measured again, and nobody has listened. Torch, pick-up and throw, checkpoint and "caught" have no clips yet.
+5. **Looks the critic still found weak** (`design/critic-round4.md`): the grabbing hand is smooth and puppet-like; lit close-ups of face and jaw look flat tan, like plastic; the eyes sit mostly off screen in the catch shot; the shake may still be small in real play.
+6. **Never verified:** a real microphone on the https page, a real phone and the touch layout, a full playthrough from start to end, sound by ear, co-op between two real machines.
+
+## Running and testing
+- `PORT=5175 node tests/serve.mjs` serves the folder (no dependencies).
+- `tests/smoke.mjs` and `tests/maze-shots.mjs` need Playwright. Install it outside the repo (`npm i playwright`, `npx playwright install chromium`), point `NODE_PATH` at that `node_modules`, and leave `CHROMIUM` unset unless a specific browser binary is needed. Without `SMOKE_GPU=1` they render in software (SwiftShader), which is what a cloud machine has: the full smoke test took 6 minutes with a graphics card and will take much longer without one. `SMOKE_QUICK=1` skips chapter 1.
+- `tests/perf.mjs` was written for his Windows graphics card (`--use-angle=d3d11`): change the flags before using it elsewhere.
+- Screenshots go to `tests/shots/` (git-ignored). Look at them: several faults (a panel covering the start screen, a scare that did not read) were found only by looking.
+- Co-op uses the public PeerJS service. If the network blocks it, simulate the friend with fed 'state' messages (`tests/perf.mjs` does this with `?net=local`) or run a PeerJS server on the machine.

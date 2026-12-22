@@ -4,7 +4,7 @@
 - No browser or process left running. Game load not tested by this agent.
 
 ## Scarier creatures, near misses, dread, microphone (game-vfx-artist), paused 2026-12-17
-Paused by the coordinator mid-work. All files pass `node --check`; the game has NOT been loaded in a browser since these edits and the smoke test was NOT run. Backups of the pre-edit files: C:\Users\haral\AppData\Local\Temp\claude\s\232888737354\scratchpad\ (may be cleared on reboot).
+Paused by the coordinator mid-work. All files pass `node --check`; the game has NOT been loaded in a browser since these edits and the smoke test was NOT run. Backups of the pre-edit files were kept in a scratch folder on the owner's PC (may be gone).
 
 Done (code written, untested):
 - `src/creatures.js` rewritten: Watcher (the Stare) ~2.8 m, stilt legs, wasp ribcage, floor-length arms with jointed fingers, long stretching neck, long skull with 4 amber eyes and a slack gaping jaw full of teeth, gums, throat. Blind (the Listener) ~4 m long, sagging starved body, spider limbs with elbows above the back, eyeless wrinkled head that is mostly jaw, ear flaps. Shared `maw()`, `headRig()` (twitches; 'sniff' brings the face to ~0.85 m of your eye), and `Drool` (verlet saliva strands between the teeth that thin as the jaw opens, hanging strands that drop, splats on the floor; `userData.drool` mesh is added to the hollow group).
@@ -43,3 +43,28 @@ Left:
 
 ## Round 4 test pass (2026-12-17)
 Full smoke test passes; fear/stare shots checked. Fixed: missing mic panel CSS, mic test placement, voice-chase warning, stronger red throb. Left: bridge rooms, real sounds, maze music mute.
+
+## Lag (2 players) + Ctrl+W, paused 2026-12-17
+Paused by the owner. No game code changed, nothing committed; this note is the only edit. Tests not run.
+
+Measured (headless Chromium, RTX 3050, 1920x930 canvas, uncapped frame rate, friend simulated by fed 'state' messages):
+
+| Scene | fps | avg / p95 frame ms | draw calls |
+|---|---|---|---|
+| Drive, solo | 241-260 | 3.8-4.1 / 7 | 210 |
+| Drive, 2 players | 246-248 | 4.0-4.1 / 7-11 | 238 |
+| City on foot, 2 players | 251-261 | 3.8-4.0 / 12-13 | 79 |
+| Maze, 2 players | 204-235 | 4.3-4.9 / 8-9 | 137-143 |
+
+- Freezes: 3.1-3.4 s when a friend joins, 1.6-1.9 s when stepping out of the skiff. Shader programs grow 35 -> 56 -> 71 -> 91 over the run.
+- Not measured: Intel UHD (the low-power flag still picked the NVIDIA card), the live site, real PeerJS with two machines, memory use.
+
+Likely causes (from the code, fixes not tried):
+1. Each remote skiff adds a SpotLight (`createSkiffMesh`); intensity 0 still counts, so every material recompiles on join and pays for it per pixel. Remove it from remote skiffs (remotePlayers.js).
+2. `foot.light` / `torch.visible` toggle on exit/board changes the light count and recompiles. Keep lights visible, use intensity 0; maybe `renderer.compileAsync` at start.
+3. `antialias: true` is wasted behind EffectComposer. `document.body.dataset.phase` is written every frame; HUD text too.
+4. No automatic quality step-down yet (pixel ratio up to 1.5). `RemotePlayers.remove` does not dispose geometry/materials.
+
+Ctrl+W, not started: make C the advertised sneak key (mazeRun.js lines 155 and 164, README, design/maze.md, EN+SV); Ctrl only when `safety.locked` (fullscreen + keyboard lock), in input.js `poll`; keep `beforeunload`; update the Ctrl check in tests/smoke.mjs (~line 209).
+
+Profiling script: `tests/perf.mjs` (`node tests/perf.mjs <repo root> <port> low`). It was written for a Windows graphics card (`--use-angle=d3d11`): switch it to SwiftShader on a machine without one.
