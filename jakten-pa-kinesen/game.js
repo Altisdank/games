@@ -17,15 +17,17 @@ const lerp = (a, b, t) => a + (b - a) * t;
 
 /* ---------- assets ---------- */
 const IMAGES = {
-  eddieRun: '01-eddie-run.webp', kinRun: '02-kinesen-run.webp', pose: '03-eddie-poses.webp',
+  eddieRun: '01-eddie-run.webp?v=2', kinRun: '02-kinesen-run.webp', pose: '03-eddie-poses.webp?v=2',
   forms: '04-kinesen-boss-forms.webp', boss2: '05a-boss-form2-anim.webp', boss3: '11-boss3-giant.webp', mut: '12-boss3-mutation.webp',
-  tuk: '07-tuktuk.webp', bg1: '08a-bg-soi1.webp', bg2: '08b-bg-soi2.webp', bg3: '08c-bg-soi3.webp',
+  tuk: '07-tuktuk.webp?v=2', bg1: '08a-bg-soi1.webp', bg2: '08b-bg-soi2.webp', bg3: '08c-bg-soi3.webp',
   obs1: '09a-obstacles-night-market.webp', obs2: '09b-obstacles-chinatown.webp', obs3: '09c-obstacles-canal.webp',
   fx: '10a-effects.webp', ui: '10b-title-ui.webp',
-  gf: '13-girlfriend.webp', emut: '14-eddie-mutation.webp', gpose: '15-eddie-giant.webp',
+  gf: '13-girlfriend.webp', emut: '14-eddie-mutation.webp?v=2', gpose: '15-eddie-giant.webp?v=2',
   end: '16-end-walking-street.webp?v=2',   // tools/exotics_sign.py
   lady: '06-ladyboy.webp',   // the owner's sheet: 8 poses, 4 x 2, facing left
 };
+// Eddie's cap print for when he faces left: patches on the same sheet coordinates, so the text still reads right after the flip. Optional.
+const LEFT = { eddieRun: '01-eddie-run-left.webp?v=2', pose: '03-eddie-poses-left.webp?v=2', gpose: '15-eddie-giant-left.webp?v=2' };
 const LADY_GRID = [4, 2];
 // shown on the title screen: the CC BY clips need their makers named
 const CREDITS = [
@@ -110,6 +112,10 @@ function gridSheet(name, im, cols, rows, opt = {}) {
   }
   const hs = frames.map(f => f.h).sort((a, b) => a - b);
   const ref = opt.ref != null ? frames[opt.ref].h : hs[(hs.length * 0.6) | 0];
+  if (opt.left) for (const f of new Set(frames)) {   // the whole frame again with the print for facing left
+    const c = f.left = document.createElement('canvas'), x = (c.width = f.w, c.height = f.h, c.getContext('2d'));
+    x.drawImage(f.c, 0, 0); x.drawImage(opt.left, -f.sx, -f.sy);
+  }
   return { frames, ref };
 }
 
@@ -117,10 +123,12 @@ async function loadAll(onStep) {
   const keys = Object.keys(IMAGES), raw = {};
   let done = 0;
   await Promise.all(keys.map(async k => { raw[k] = await loadImage(IMAGES[k]); onStep(++done / (keys.length + 4), 'Hämtar bilder'); }));
+  const left = {};
+  await Promise.all(Object.keys(LEFT).map(async k => { try { left[k] = await loadImage(LEFT[k]); } catch (e) { /* optional: the ordinary print is mirrored then */ } }));
   const step = async (label, fn) => { onStep(Math.min(0.98, ++done / (keys.length + 4)), label); await new Promise(r => setTimeout(r, 0)); fn(); };
   await step('Skär ut Eddie', () => {
-    S.eddieRun = gridSheet('eddieRun', raw.eddieRun, 4, 2, { lift: true });
-    S.pose = gridSheet('pose', raw.pose, 4, 3, { ref: EP.tired });
+    S.eddieRun = gridSheet('eddieRun', raw.eddieRun, 4, 2, { lift: true, left: left.eddieRun });
+    S.pose = gridSheet('pose', raw.pose, 4, 3, { ref: EP.tired, left: left.pose });
   });
   await step('Skär ut Kinesen', () => {
     S.kinRun = gridSheet('kinRun', raw.kinRun, 4, 2, { lift: true });
@@ -135,7 +143,7 @@ async function loadAll(onStep) {
     S.tuk = gridSheet('tuk', raw.tuk, 3, 2, { ref: 0 });
     S.gf = gridSheet('gf', raw.gf, 4, 2, { ref: 0, clean: [4, 5] });          // level 3 intro: Eddie's girlfriend comes in, kisses him
     S.emut = gridSheet('emut', raw.emut, 4, 2, { ref: 7 });   // ... and Eddie grows into the giant
-    S.gpose = gridSheet('gpose', raw.gpose, 4, 3, { ref: EP.tired });   // the giant Eddie, same poses as S.pose
+    S.gpose = gridSheet('gpose', raw.gpose, 4, 3, { ref: EP.tired, left: left.gpose });   // the giant Eddie, same poses as S.pose
     S.lady = gridSheet('lady', raw.lady, LADY_GRID[0], LADY_GRID[1], { ref: 0 });
     S.obs1 = gridSheet('obs1', raw.obs1, 4, 2); S.obs2 = gridSheet('obs2', raw.obs2, 4, 2); S.obs3 = gridSheet('obs3', raw.obs3, 4, 2);
   });
@@ -252,7 +260,7 @@ function draw(f, x, footY, sc, o = {}) {
   if (o.rot) { ctx.translate(0, -f.h * sc / 2); ctx.rotate(o.rot); ctx.translate(0, f.h * sc / 2); }
   ctx.scale((o.flip ? -1 : 1) * sc * (o.sx || 1), sc * (o.sy || 1));
   if (o.alpha != null) ctx.globalAlpha = o.alpha;
-  ctx.drawImage(o.white ? whiteOf(f) : f.c, -f.ax, -f.h);
+  ctx.drawImage(o.white ? whiteOf(f) : (o.flip && f.left) || f.c, -f.ax, -f.h);
   ctx.restore();
 }
 // the same cut-out filled white, made once: the two shapes the boss flickers between while he mutates
