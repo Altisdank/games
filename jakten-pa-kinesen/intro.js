@@ -17,13 +17,13 @@ const Opening = (() => {
   async function load(loadImage, justTag) {                 // everything here is optional: without it the game starts as before
     tagOnly = !!justTag;
     if (tagOnly) {
-      try { const r = await fetch('assets/intro-tagg3.mp3'); if (r.ok) bytes = await r.arrayBuffer(); } catch (e) { /* silent then */ }
+      try { bytes = await (await getFile('intro-tagg3.mp3', 4000)).arrayBuffer(); } catch (e) { /* silent then */ }
       film = document.createElement('video'); film.muted = true; film.playsInline = true; film.preload = 'auto'; film.src = 'assets/intro-tagg.mp4';
       return true;
     }
     try {
-      [son, girl] = await Promise.all(['18-intro-son.webp', '17-intro-dotter.webp'].map(loadImage));
-      const r = await fetch('assets/intro.mp3'); if (r.ok) bytes = await r.arrayBuffer();
+      [son, girl] = await Promise.all(['18-intro-son.webp', '17-intro-dotter.webp'].map(f => loadImage(f)));
+      bytes = await (await getFile('intro.mp3', 4000)).arrayBuffer();
     } catch (e) { son = girl = null; }
     return !!(son && girl);
   }
