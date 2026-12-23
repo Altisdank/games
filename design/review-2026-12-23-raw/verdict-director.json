@@ -1,0 +1,100 @@
+[
+ {
+  "id": "director-1",
+  "verdict": "confirmed",
+  "how": "Read stalkers.js 128, 159-163 and mazeRun.js 144-145, then re-ran the director's Node simulation with the real modules (no browser): B2 chasing with 4, 8, 8.8 and 12 m left, player stops: caught after 0.6-2.3 s; 16 m and more: safe. Running on: never caught. The lesson 'outrun' (line 169: Shift runs, faster than any of them) can show at the same time as 'Stop running', so the screen also contradicts itself.",
+  "severity": "high",
+  "fixNote": "The proposed rule fix was tried on a scratch copy of stalkers.js: Blind, not perceiving for 0.4 s and d < 4 goes to 'sniff'; the still-player catch at 0.9 m in a chase needs e.hears for a Blind. All six 'stop' cases then survive and running is unchanged. Limit both changes to kind 'blind' (a Watcher must still catch). Set e.linger = 0 and the target when it goes to sniff. The 'outrun' text needs a rewrite as well. Not tested: how it feels, or the whole smoke run with the patch."
+ },
+ {
+  "id": "director-2",
+  "verdict": "confirmed",
+  "how": "By code and arithmetic: 'entered' at r >= 7, scare at r === 8; one 4 m row is 0.87 s at 4.6 m/s; gutterAt = 5 s. hud.say replaces the queue. Worse than claimed: 'maze' starts at row 0, its first English line stays 6.4 s, and row 7 is 6.1 s away at walking speed, so a player who walks straight on never gets 'Light is seen. Noise is heard. A stone can talk for you.' (fired once, never repeated). The scare also hides the HUD for 2 s, so the entrance line is hidden too. A browser run was queued but not completed.",
+  "severity": "high",
+  "fixNote": "Moving the entrance into the landing chamber works. Holding the lunge until row 8-10 does NOT: sightClear says w0 at (11,8) is visible from (8,8) only, not from (8,7), (8,9) or (8,10), so the face shot and the grab would go through a wall. Keep the scare on row 8, start the entrance at row 1-2 (about 5 s walking, 3 s running before it) and let a sprinter have it early, or lengthen the approach. All three radio lines take about 17 s, so do not queue all three before the scare: cut or move one."
+ },
+ {
+  "id": "director-3",
+  "verdict": "confirmed",
+  "how": "Read the code: the 'stone' lesson needs r <= 5 and a stone within 6 m; the first stone is at (5,4), landing (8,1), checkpoint and door on column 8, i.e. 12 m to the side, so the straight walk never triggers it. Stones at (12,15) and (13,15) lie on the route and give 'Press E'; the 'aim' lesson and the sleeper hint name no key on desktop. No controls list exists on the pause screen or elsewhere in index.html. A player who detours or waits 25 s gets the door hint (E, not the throw key). Touch texts do name the button.",
+  "severity": "high",
+  "fixNote": "Works. teach() shows each id once, so a second chance needs its own id or a check of whether a stone was thrown. tests/smoke.mjs picks up at cell (5,4): update it if the stone moves, or add one at column 8 and keep the old. Cheapest part first: write the key in the 'aim' text (left mouse or G). Hand model and outline are extra, not needed to fix this."
+ },
+ {
+  "id": "director-4",
+  "verdict": "confirmed",
+  "how": "respawn() calls stalkers.reset(3), which puts b1 back at (9,16) and b4 at (8,36), 4 m from checkpoints (9,17) and (8,37). Re-ran the simulation: walking straight on after 1-8.6 s: b1 catches 13 of 20, b4 13 of 20. Standing still is safe (it sniffs at 3.0 s and again at 22.6 s: about every 20 s, not 'every time the grace ends').",
+  "severity": "high",
+  "fixNote": "Tried in the simulation: with that sleeper off, 20 of 20 pass at both checkpoints. e.off is never cleared by reset(), so set it both ways in respawn() and clear it in MazeRun.reset(), or a new run lacks the sleeper. Moving the checkpoint instead is worse: at (10,18) W1 took 4 of 20, and the smoke test expects 9,17."
+ },
+ {
+  "id": "director-5",
+  "verdict": "confirmed",
+  "how": "The mechanics hold: a Watcher's senses are lit torch, running and voice; a dark sneaker gives radius 0. Simulation repeated: dark 29/30 in both sections, lit 15/30 and 23/30. The bot knows the shortest way and sees creatures at 4.5 m through the dark, so 'never a dilemma' for a person is not proved; that part needs a human player.",
+  "severity": "medium",
+  "fixNote": "Severity lowered: partly the intended stealth answer (the owner asked that you put the light out). Making the bridge need light fits. The second part (Watcher notices a moving dark player within 3 m) breaks the taught rule 'dark = hidden' and needs a new text and a cue; try the bridge first."
+ },
+ {
+  "id": "director-6",
+  "verdict": "confirmed",
+  "how": "main.js 185 'drawn only: enemies are per client'; Stalkers.update gets only the local player; the message list in network.js and wireNet has no enemy, catch or respawn message; createAvatar makes the torch but never adds userData.light (the flame is drawn, it lights nothing). It is a written design choice (maze.md, Multiplayer), so a weakness, not a bug.",
+  "severity": "high",
+  "fixNote": "Right to decide before the bridge, but the host version is bigger than described: the host may be in another chapter or have left, so the owner of the simulation must be someone who is in the maze; one player's catch calls stalkers.reset() for all creatures, which would teleport them for the friend; a checkpoint is per player. Minimum: sync throw noise and beast deaths, and say so on the start screen. Do not simply add the friend's torch light: a new light recompiles the shaders (the known join freeze)."
+ },
+ {
+  "id": "director-7",
+  "verdict": "confirmed",
+  "how": "b4 on row 36 with stones on row 35 repeats b1 on row 16 with stones on row 15; after it only rows 37-40, then story.js 215 calls maze.idle(), which hides every creature and clears the chase. No S8 code. The galleries and the twist between them are different, so 'repeat, nothing' is only true of the last room. How flat it feels is taste.",
+  "severity": "medium",
+  "fixNote": "Works together with director-14. Needs GATES, GATE_TEXT and MAZE_HINTS 'wind', the checkpoint at (8,37) and the b4 smoke check rewritten. idle() must stop hiding the creatures that hunt, and they must be stopped or out of reach at the shaft: climbing is slow and there is no checkpoint in it."
+ },
+ {
+  "id": "director-8",
+  "verdict": "confirmed",
+  "how": "finish() writes text and one sound; no 'end' beat in RADIO_SCRIPT; the last Lamplighter story line is 'maze' (after that only maze stuck hints). Beacons only raise G.beacons plus a toast that promises a voice. buildFinale: three rings, z -300, -230, -165, goal -90. With the skiff's own numbers the way takes about 6 s flat out, a little more with the climb to 98 m.",
+  "severity": "medium",
+  "fixNote": "Works. The end card covers the view as soon as finish() runs, so play the lines before it or delay the card. Radio lines have no recorded voice, only a computed beep: word the beacon toast accordingly."
+ },
+ {
+  "id": "director-9",
+  "verdict": "confirmed",
+  "how": "Only 'aetheris-muted', 'games-lang' and the mic sensitivity are in localStorage; MazeRun.reset() sets cp back to the first. On a desktop beforeunload asks before leaving, so an accidental Ctrl+W or refresh can be cancelled; a phone dropping the tab, a crash or a yes to the question loses everything.",
+  "severity": "medium",
+  "fixNote": "Works but needs more state than { chapter, cp, beacons }: skiff.ignition must be 3 (flight needs it in chapter 3), relic taken, skiff.occupied false, phase and camera 'foot', torch, and the already fired radio lines. Set maze.cp after enterHollow(), which resets it. Offer it in solo only. Do it after the high ones."
+ },
+ {
+  "id": "director-10",
+  "verdict": "confirmed",
+  "how": "story.js 238-241: stuck counts whenever the straight-line distance to the goal has not shrunk by 3 m, except in a chase; no cap on repeats. A niche or a detour away from the gate counts. One sniff lasts only about 5 s, so that alone never triggers it; it only adds to the time.",
+  "severity": "medium",
+  "fixNote": "The proposed rule would break the most needed hint: threat includes nearness, and in a simulation a still, dark player in the sleeper's throw row (10-11,15) and in (7,35) and (10,35) sits at 0.30-0.40 the whole time, so 'throw a stone' would never come. Pause the count instead while st.closest, in a niche, or while any creature is in sniff, investigate, search or chase. The cap of two and 60 s are fine, but keep 25 s for the first sleeper hint."
+ },
+ {
+  "id": "director-11",
+  "verdict": "confirmed",
+  "how": "moments() holds the entrance, the lunge and the B2 visit only; grep finds no code for S3, S4, S5, S7 or S8. S6 exists only as the general sniff. Sniff visits and patrols still give unscripted near misses, so 'nothing happens' is only true of staged ones.",
+  "severity": "medium",
+  "fixNote": "S7 is possible: W2's route starts at (8,28), behind those bars. S5 collides with the built B2 visit: both fire on row 18, and scares.md asks for 30 s between them; move the visit to row 21 or later, or drop S5. Marking the rest as cut is right."
+ },
+ {
+  "id": "director-12",
+  "verdict": "unverified",
+  "how": "The facts are right in code, but whether a wish is fulfilled is for the owner to judge, and rope, creature looks, first scare and microphone have not been judged by anybody, so 'built' means only 'code exists'. One count is wrong: wish 16 is partly built (C sneaks already, fullscreen with keyboard lock, a warning, and a leave question: input.js 27, 61-71). By the same measure it is 7 built, 6 partly, 3 not.",
+  "severity": "medium",
+  "fixNote": "Use 7/6/3, call the first group 'code exists, not judged', and have the owner decide. The order (Ctrl+W, lag, director-1 to 4, then the bridge) is sensible."
+ },
+ {
+  "id": "director-13",
+  "verdict": "confirmed",
+  "how": "'clash' is used only for the knockback (main.js 176) and the rival gate count (442); 'hunted' is disabled. No lobby text says horror or headphones (the microphone panel mentions headphones). story.cave is set in all of chapter 2, so world.state.abyss = 1 and audio.js sets music gain to (..) * 0: the music task is already done and design/sound-final.md is outdated there. Read in code, not listened to.",
+  "severity": "medium",
+  "fixNote": "No test uses the mode buttons. Remove the dead 'Hunted' button and add the horror line now; Clash is a working mode, so ask the owner first. Keep G.mode in the welcome message as 'coop'."
+ },
+ {
+  "id": "director-14",
+  "verdict": "confirmed",
+  "how": "Judged as an idea. stones.js removes a stone below y -25 without calling onNoise unless it struck a wall first; stalkers.js 100 skips e.off (comment: 'tests and the dead'). Chases 5.4 and 6.2 against a run of 7.4, so faster patrols and a longer 'lose' keep it escapable. One room first is the sound order.",
+  "severity": "medium",
+  "fixNote": "The owner asked for 'big rooms', plural: tell him that one comes first. Missing from the plan: e.off hides the body at once, so a fall needs its own state and animation; walk() paths only over enemyOk cells, so the drop tile must be walkable for the lured Blind but not for patrols; groundAt, fallen() and safeSpot need the drop inside the grid; mark the edge so it can be read. Four rows may be too small for 'cannot see far'. Reset the dead and the fury on respawn. Decide co-op (director-6) first."
+ }
+]

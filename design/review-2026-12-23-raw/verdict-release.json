@@ -1,0 +1,100 @@
+[
+ {
+  "id": "release-1",
+  "verdict": "confirmed",
+  "how": "Ran a copy of the current tree in Electron 37 under Xvfb: during play win.close() fired will-prevent-unload once and the window was still open 4 s later; no dialog. In the lobby it closes normally. With the proposed handler the window closed.",
+  "severity": "low",
+  "fixNote": "Fix works. I checked its obvious risk: Electron's default menu has Ctrl+W = Close, but the page cancels that key (CTRL_GUARD), so a synthetic Ctrl+W during play did not close the window even with the fix. Keep KeyW in CTRL_GUARD when Open work 1 is done. Severity lowered: no exe is published today. It would be medium for a shipped exe."
+ },
+ {
+  "id": "release-2",
+  "verdict": "confirmed",
+  "how": "build-www.mjs copies only index.html, style.css, src, vendor, and package.json build.files adds only electron/**. assets/ is in neither. The game loads no asset files today, so nothing is broken yet.",
+  "severity": "low",
+  "fixNote": "Fix is right, but it is a task inside Open work 4, not a present fault. raw/ measures 11 MB, so the exclusion matters. cpSync fails if assets/ is missing, but it exists on this branch."
+ },
+ {
+  "id": "release-3",
+  "verdict": "confirmed",
+  "how": "index.html has no fright or flashing warning; the only description is about hover-drift. The lobby screenshot shows a creature in a cave but no words. The start page card on origin/main promises sunlit canyons and a friend. Stronger than stated: the public copy already contains the same scares (src on main equals this branch except line endings).",
+  "severity": "medium",
+  "fixNote": "Worth doing. At 1280x720 the lobby is already full: Join ends at the bottom edge and the back link is below the fold. Keep the warning to one short line. The start page change needs the owner's yes."
+ },
+ {
+  "id": "release-4",
+  "verdict": "confirmed",
+  "how": "Grep of index.html and src finds no credits or licences. The owner's rule is in design/handover.md and assets/audio/README.md. Author tags for rubberduck and garsipal read in the files; Ben Burnes and Karoryfer read in the free-sfx-library licence notes; Kenney and rubberduck in alvana-audio CREDITS.md.",
+  "severity": "low",
+  "fixNote": "Severity lowered: no clip ships yet and CC0 needs no credit. Build it together with Open work 4. The back link is below the fold at 720p, so a credits link beside it needs scrolling; acceptable for credits. Alvana also made some effects itself, so credit Alvana as a maker where the clip is one of those."
+ },
+ {
+  "id": "release-5",
+  "verdict": "confirmed",
+  "how": "vendor/ holds only THREE-LICENSE, the minified peerjs file has no licence header, and origin/main:aetheris/vendor/PEERJS-LICENSE exists (MIT, Michelle Bu and Eric Zhang).",
+  "severity": "low",
+  "fixNote": "Fix works as written; both build lists copy all of vendor/."
+ },
+ {
+  "id": "release-6",
+  "verdict": "confirmed",
+  "how": "The three files have no tags. The library's LICENSE-NOTES.md says MissLavs Sounds and beast_or_animal have no notice of their own and are covered by the collection's CC0 licence. Whether the recordist agreed cannot be settled here.",
+  "severity": "low",
+  "fixNote": "Swapping is possible: monster_17, snore_02 and breath are in raw/. But snore_02 is already the main breath and monster_17 is already in the shriek (sound-final.md), so reuse would make the sounds more alike; Monster Noise 7 (Ben Burnes, with its own CC0 notice) is the better stand-in for the moan. Nobody has heard any of them."
+ },
+ {
+  "id": "release-7",
+  "verdict": "confirmed",
+  "how": "PREFIX is fixed at aetheris-cd-v1-, and hello, welcome and the other messages carry no version (network.js, main.js wireNet). The live page is served with cache-control max-age=600. A mismatch between two builds was not run. The harm starts only when rooms or messages change.",
+  "severity": "low",
+  "fixNote": "Bumping PREFIX in that commit is enough and cheap: old and new builds then cannot find each other and the No room message shows. It also separates an old exe from the web version, which matters if release-8 is fixed."
+ },
+ {
+  "id": "release-8",
+  "verdict": "confirmed",
+  "how": "Code trace: shareUrl() uses location.href and only file: is special-cased. The Capacitor config sets androidScheme https and no hostname, so the default host localhost applies. Not run on a phone.",
+  "severity": "low",
+  "fixNote": "Fix works, but the window.Capacitor test is needed because Android's protocol is https. Sending exe players a web link only helps if both builds have the same version (release-7)."
+ },
+ {
+  "id": "release-9",
+  "verdict": "confirmed",
+  "how": "Opened the reviewer's downloaded Capacitor 7 templates: the Android manifest asks only for INTERNET, while BridgeWebChromeClient requests RECORD_AUDIO and MODIFY_AUDIO_SETTINGS and denies if not granted; the iOS Info.plist has no NSMicrophoneUsageDescription. The behaviour on a device (silent refusal, iOS stopping the app) is documented platform behaviour, not run.",
+  "severity": "low",
+  "fixNote": "README note is the right size. If hiding instead, hide with CSS and do not remove the elements: mic.js looks them up. No phone app is published."
+ },
+ {
+  "id": "release-10",
+  "verdict": "confirmed",
+  "how": "Ran in Electron 37: clicking the link gave ERR_FILE_NOT_FOUND and an empty page.",
+  "severity": "low",
+  "fixNote": "Fix is safe: nothing else in src refers to the back link. The link is only on the lobby, so no progress is lost."
+ },
+ {
+  "id": "release-11",
+  "verdict": "confirmed",
+  "how": "Followed the imports from src/main.js in both trees with my own script: 36 modules each, none missing. The public vendor/ lacks the other add-ons, and the tests serve the full local folder. Weakened: the handover already tells the publisher to check that every import resolves, so it breaks only if that step is skipped.",
+  "severity": "low",
+  "fixNote": "The counts are wrong and dangerous to follow: the reviewer's 75 unused here and 3 unused on main include peerjs.min.js, which IS used, by a plain script tag. Never prune it. Really unused: 74 files, about 396 KB here, and 2 on main (UnrealBloomPass, LuminosityHighPassShader). Cheapest fix: just change the publish step to copy vendor/ too; pruning is optional."
+ },
+ {
+  "id": "release-12",
+  "verdict": "confirmed",
+  "how": "README.md lines 40-42 say to push the folder and deploy main / root; on main the root is the start page for all games. Line 78 says no asset files, true today and stale once clips are added. A plain push would be rejected without force, so the damage needs a deliberate overwrite.",
+  "severity": "low",
+  "fixNote": "Fix is right. README line 34 (Publish to GitHub Pages (below)) points at that section and needs the same edit."
+ },
+ {
+  "id": "release-13",
+  "verdict": "confirmed",
+  "how": "Grep finds D: drive paths in design/sound.md lines 3, 14, 17 and design/sound-final.md line 5; the handover forbids local PC paths. No user name in them.",
+  "severity": "low",
+  "fixNote": "Fix is right. sound.md also names the licence folder and picks that are not in raw/, so there use the words the owner's sound library rather than assets/audio/raw."
+ },
+ {
+  "id": "release-14",
+  "verdict": "confirmed",
+  "how": "index.html has no og, twitter or icon tags; the start page on main has them; altisdank.github.io/favicon.ico answers 404; images/aetheris.webp is on main. How a chat app shows the link was not tested.",
+  "severity": "low",
+  "fixNote": "Would work and is cheap: tags only. Only a WebP exists for Aetheris (images/share.jpg is the whole site's picture), so a JPG must be made and put on main, which needs the owner's yes. Tags are static, so they are in English only."
+ }
+]

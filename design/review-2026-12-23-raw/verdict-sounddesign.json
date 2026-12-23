@@ -1,0 +1,100 @@
+[
+ {
+  "id": "sounddesign-1",
+  "verdict": "confirmed",
+  "how": "Own run, really walking with W from row 5: amb.gain stayed 1 throughout, wind about 0.04, a drip 0.2 s after mazeEnter, scare 0.85 s after mazeEnter (3.75 to 4.60). Only the bed went quiet. Code: mazeRun.js 214 calls ambLevel(1) after mazeEnter in the same frame and every frame. Correction: when you walk in normally, the 'maze' radio line is spoken first, so the entrance line's voice comes 0.7 s AFTER the scream, on top of the scare, not in the silence. Worse than reported.",
+  "severity": "high",
+  "fixNote": "Works, but choose the timing carefully. (1) The place for the later chord/wail is not free: (8,9) is a checkpoint and chimes, and Fear.scare(1) queues sobs, moan and whimper until 10 s after the scare, plus heartbeat and panting. Start the chord about 4-5 s after the scare and drop some cues, or it is trampled again. (2) mazeEnter schedules all its tones at once, so clearing enterUntil does not stop them: they must be moved to a timer. (3) The Watcher at the bars already claws and breathes, and the heart beats, before the scare: the silence is of the ambience only. (4) Entering is triggered at r >= 7: silence from row 6 needs that condition changed too. (5) Clear enterUntil in MazeRun.reset(). Both say() lines ('maze' and 'entrance') must be held back, not only 'entrance'."
+ },
+ {
+  "id": "sounddesign-2",
+  "verdict": "confirmed",
+  "how": "Own offline render, loudest 50 ms (all / above 250 Hz / above 1 kHz): bed with wind -28/-34/-42; stone at 12 m -45/-45/-42; walking step -39/-55/-58; running -33/-48/-56; throw -47/-46/-47. So steps are really buried, about 20 dB under the bed above 250 Hz. The stone is weaker evidence: above 1 kHz it equals the bed, so its click may still be noticed. No step call while crouching: playerOnFoot.js 252. How audible it is needs ears.",
+  "severity": "medium",
+  "fixNote": "Direction right, numbers partly wrong. A peak of -12 dB at 12 m would be louder than the shriek at full volume (peak about -14) and even louder close by: aim at about -18 to -20 at 12 m. The simple x4 gain puts the stone at -29 (50 ms), about level with the bed: enough as a first step. Ducking the amb bus with a direct call will fail, because ambience() sets ambLevel every frame (same fault as finding 1): add a duck timer in ambience(). If sneaking calls onStep('sneak'), main.js:87 passes it as 'hard' and a string is true, so it would sound like running unless footstep() is changed too."
+ },
+ {
+  "id": "sounddesign-3",
+  "verdict": "confirmed",
+  "how": "ffprobe: snore_02 is 0.93 s, so 1.55 + 1.86 = 3.4 s at the listed rates; level drops to silence at 0.74 s. stalkers.js 283 sets 0.8 / 1.5-2.0 / 2.2-3.6 s with no check of length; computed breaths are 2.6 and 2.5 s, so three overlap in a chase today. How it sounds is unheard.",
+  "severity": "medium",
+  "fixNote": "Fix works. Severity lowered: the clips are not wired yet; today's overlap in a chase is real but nobody has heard it as a fault. Detail: voice() goes through sound(), which returns nothing and skips play() below volume 0.01, so the length must be passed out of the callback with a fallback, otherwise breathT becomes NaN and that creature never paces its breathing right again."
+ },
+ {
+  "id": "sounddesign-4",
+  "verdict": "confirmed",
+  "how": "Read sound-final.md, sound.md, fear.js. Music and drone gains were 0 in the swing cave, the maze and the climb in my run, so 'Fix first' 1 is done. No rows for pant, fearVoice, swing cave, climb, rope or bridge rooms. sound.md still lists plinkfx, knife, Wobble and InhumanMoan clips. Correction: caught(), torch, throw and checkpoint ARE named, under Gaps, as staying computed; and there is a row for breath (caught).",
+  "severity": "medium",
+  "fixNote": "One merged table is right and cheap. A documentation fault, so not high. The proposed bridge sounds are guesses from file names; angerdog/Voice 3/Growl 2 must be removed from the table as well (finding 5). Mixing recorded creatures with a computed player voice is taste: decide after hearing it."
+ },
+ {
+  "id": "sounddesign-5",
+  "verdict": "confirmed",
+  "how": "Measured angerdog1.ogg in 50 ms steps, mono: loudest -30 dB at 0.3-0.75 s, -27 at 0.85-1.4 s, then bursts to -15 dB (peak -3 dBFS) from 1.45 to about 6.8 s. So random offsets do give bursts 12-15 dB louder. That they are barks cannot be settled without listening. README says MissLavs Sounds and beast_or_animal have no licence notice: that covers exactly angerdog1, Growl 2 and Voice 3.",
+  "severity": "medium",
+  "fixNote": "Dropping all three is right and costs nothing: no unclear licences are left. monster_17 (0.87 s) at 0.45 lasts 1.9 s, Monster Noise 7 is 1.95 s: both long enough. Character unheard. If monster_17 is also used for shriek and fury, the rattle will share its sound."
+ },
+ {
+  "id": "sounddesign-6",
+  "verdict": "confirmed",
+  "how": "Own run: swing cave and climb both have music 0, drone 0, bed 0, wind 0. Code: mazeRun.js 91, audio.js 323 (maze = chapter 2), world.js 543 (abyss = 1 in the cave). idle() runs only in chapter 2.",
+  "severity": "medium",
+  "fixNote": "Works. The levels must also be zeroed in enterSky(), as said. Do not add the drip timer by calling ambience(): it uses maze cells. mazeBed eases with a 1.2 s time constant, so there is no jump at the maze door, but finding 1's silence then has to start from a sounding cave, which helps it."
+ },
+ {
+  "id": "sounddesign-7",
+  "verdict": "confirmed",
+  "how": "story.js 110-113 calls caught(), breath() and fear.scare(), no jaw(); go() snaps only on a change into 'chase', so in a normal chase the snap was seconds earlier. Own render, 50 ms: caught -31, breath -46, and breath goes to sfx with the echo, not dry().",
+  "severity": "medium",
+  "fixNote": "Timing is wrong: shots.js does not close the jaw at 0.4 s. It opens fully by 0.4 s, holds, and presses closer from 0.5 s; the blackout starts at 0.8 s and is black at 1.5 s. Put 'open' at 0 and the snap at about 0.8-1.0 s, then the breath at about 1.5 s. Duck only sfx: amb feeds sfx, and an amb duck would be overridden each frame by ambience(), which keeps running during the shot. jaw() needs a dry option (finding 9). The player's gasp, cry and heartbeat use dry() and will not be ducked: lower them or the snap is still covered. Restoring sfx in respawn() is needed."
+ },
+ {
+  "id": "sounddesign-8",
+  "verdict": "confirmed",
+  "how": "Own walk, one frame: watcherShriek(0.99, 0.53), jaw(0.99, 0.53), watcherShriek(0.99, 1), jaw(0.6, 1), barsRattle(0.6, 1). Correction: walking in normally BOTH shrieks are clear and at the same pan; the muffled copy in the report came from teleporting the player there. If the Watcher is already chasing when you reach row 8, only one plays.",
+  "severity": "medium",
+  "fixNote": "Works. go() also clears the sniff state (close, visit, sniffCd), so when setting the state directly keep that, or simply give go() a 'quiet' flag: smaller and safer. Pan 0 is right with the forced turn; with reduced motion there is no turn, so there use the creature's own pan."
+ },
+ {
+  "id": "sounddesign-9",
+  "verdict": "confirmed",
+  "how": "stalkers.js 289 does not take the fourth argument (close); sniff, jaw and drool always use side(). Own render at the volume they really get at your face: breath -25, sniff -34, jaw open -38, drool -51 (50 ms).",
+  "severity": "medium",
+  "fixNote": "Works: sound() already passes close as the fourth value. sound() with range 10 also lowers sniff and jaw to about 0.65 at arm's length, so the +8 dB is needed. Drool x6 gives about -35: reasonable. dry() has no low-pass, so use it only when close, as proposed."
+ },
+ {
+  "id": "sounddesign-10",
+  "verdict": "confirmed",
+  "how": "main.js 315 uses click(); own render (50 ms): torch on and off -29, checkpoint -33, against walking step -39 and stone at 12 m -45. checkpoint() is D4 and A4. Two corrections: putting the torch OUT plays 330 and 220 Hz, a dull tone, not the bright 660/990 (that is lighting it). And the microphone point is false: the bar is raised to outLevel - 22, about -55 dB, while the normal bar is floor + 17, about -43, so the chime does not move it.",
+  "severity": "low",
+  "fixNote": "Cheap and works; noise only fits the maze better. click() is also used for the skiff switches: leave it. A checkpoint sound should still be recognisable as something good. Taste for the rest, so low."
+ },
+ {
+  "id": "sounddesign-11",
+  "verdict": "confirmed",
+  "how": "build-www.mjs line 6 and package.json build.files both leave out assets/; audio.js has no loader; raw is 11 MB. sound.md says MP3, README says OGG. Correction: the publish step in handover.md already says 'any finished asset folder'. The iPhone part could not be tested here (older Safari lacks Ogg Vorbis as far as known).",
+  "severity": "medium",
+  "fixNote": "Works: MP3 and one folder. Not a fault today (nothing ships from assets/ yet): it must be done in the same step as the first wired clip. Change assets/audio/README.md too, it still says OGG. Loading must fail softly; test it once in the Electron build, which opens the page from file://. The two or three long loops can stay computed at first to keep the size down."
+ },
+ {
+  "id": "sounddesign-12",
+  "verdict": "confirmed",
+  "how": "Own run: a ghost throw gave no stoneHit, my own throw gave one (stones.js 83). remotePlayers.js has no audio and main.js has no 'caught' message. Correction: a friend's scan, sonic pulse and picked-up beacons are handled for the others; it is steps, stones, throws and being caught that are silent.",
+  "severity": "medium",
+  "fixNote": "The fix works without a protocol change for stones and steps, but being caught stays silent. Add up movement only when the jump is small, since a respawn moves the friend far at once; use speed to skip or soften sneaking (2.3 m/s) and fade both by distance. The creatures do not react to a friend's stone, so it may look as if the lure failed: play it clearly quieter than your own."
+ },
+ {
+  "id": "sounddesign-13",
+  "verdict": "confirmed",
+  "how": "Remeasured all named clips with ffmpeg. Match: Tongue Click (0, 0.5, 1.0, 1.45), bones_down, nose, metal_falling_01, breath.wav, snore_02, heartbeat, Scrape 02; eerie_ambience's ends meet, ominous does not. WRONG for water_drops: the clear drops start near 0.64, 1.46, 2.95, 4.76, 7.67 and about 9.8 s; the listed 3.62, 5.12 and 8.39 are only tails, and three loud drops are missing. 'ominous ends 2 dB louder' was not reproduced (first and last second -13.6 and -13.5).",
+  "severity": "low",
+  "fixNote": "Use the list except water_drops, where the starts above should be used. Several OGG files decode above 0 dBFS (nose, metal_falling_01, scream_02, monster_17 at +2 to +3): normalise from float, or they clip. One gain table and a pick() helper are worth it. Tell the owner nobody has listened."
+ },
+ {
+  "id": "sounddesign-14",
+  "verdict": "confirmed",
+  "how": "setMuted() is the only level control (audio.js 79); shriek against walking step is 17 dB (50 ms) to 22 dB (400 ms).",
+  "severity": "low",
+  "fixNote": "Worth it, small. The pause screen has a trap: a click anywhere on #pause, and any key except Escape, resumes the game (main.js 274-275), so the slider must stop both events. Co-op has no pause screen, so put it where it can also be reached there, for example beside the sound button. setMuted() and start() both set 0.8 directly: use one shared value. A volume slider does not change the gap between loud and quiet sounds."
+ }
+]

@@ -1,0 +1,100 @@
+[
+ {
+  "id": "camera-1",
+  "verdict": "confirmed",
+  "how": "Own probe: rotation.x is exactly 0 in every scare frame (main.js:411 adds it, shots.js:63 overwrites it), and the shake is a fresh Math.random() per frame. Two overstatements. Only the pitch part is lost: camera x/y still jumps up to 0.08 m and roll up to 2.6 degrees, so it is not 'almost still' by the numbers. The 'over 200 fps' figure comes from tests/perf.mjs, which switches vsync and the frame limit off; real play is capped at the screen's refresh rate, so 'averages out to the eye' is unproven. Nobody here can judge the feel on a real screen.",
+  "severity": "medium",
+  "fixNote": "Moving shot.camera() before the shake block is right and safe (k already reads shot.shake; it will just be current instead of one frame late). Smooth noise at 8-14 Hz is right. Do NOT square k as written: shot.shake is 1.8, so k squared is 3.2 and nearly doubles the hold. Clamp or normalise first, then tune. Keep the reduced-motion skip."
+ },
+ {
+  "id": "camera-2",
+  "verdict": "confirmed",
+  "how": "Own probe at (8,8) with W, S and no key: only 'catch' holds the player. With S (backing away, the natural reaction) he went from x 1200.3 to 1198.5 and the drawn body slid from 1203.8 to 1201.4 while the bars are at 1204 and the real one was at 1206-1208; scare-KeyS.png shows the grab over with the cage metres away. Walking forward it hides itself: he stops at 1201.46 and the body sits at 1204.3, inside the bars. Even with no key the body stands at 1203.3-1204.0, on or just outside the bars. The finding's 4.4 m was with A held; I measured about 1.7 m with S.",
+  "severity": "high",
+  "fixNote": "Ignoring walk input until t about 0.8 works; ignore only x/y/jump, keep look and pause alive. Clamping the body behind the bars works mechanically, because the close-up places the head 'however far the neck must stretch' (creatures.js apply), but the neck then spans about 2-3 m, so the yank should first bring him close to the bars (about x 1201.4). Check with a picture for a stretched, thin neck. With reduced motion the shot uses the player's own yaw, so the clamp must also turn the shot to the cage there (see camera-5)."
+ },
+ {
+  "id": "camera-3",
+  "verdict": "confirmed",
+  "how": "Own probe, three runs: at t 1.05 the body jumps in one frame from 1205.07 to 1206.35 (no key, 1.3 m), 1205.41 to 1206.29 (W, 0.9 m), 1202.49 to 1206.25 (S, 3.8 m), and the camera offset goes from -0.25 m to 0 in the same frame. Nothing covers it (no fade in the scare).",
+  "severity": "medium",
+  "fixNote": "Good and cheap. The jump is about 1 m if he stays or presses forward and only gets large when he walks away, so holding him (camera-2) removes most of it: build the two together. Ease rip back to 0 over the last 0.2 s and blend s.pos/s.yaw to e.pos/e.yaw. The face is snapped only while e.shot is set and then eases by itself, so the body and yaw are what need blending."
+ },
+ {
+  "id": "camera-4",
+  "verdict": "confirmed",
+  "how": "Code: the camera only gets the torch, its light, the dim light, the rope line's origin and the scare hand; pickUp hides the mesh and plays a sound, throwStone spawns a flying mesh. two-stones.png shows nothing in hand with 2 stones; style.css:173 hides #stats on touch. There is a bit more feedback than claimed: the dotted arc while holding, the 'Press E' prompt, a pick-up and a throw sound.",
+  "severity": "high",
+  "fixNote": "Worth it: the owner asked twice. The throw starts at the lower RIGHT (throwOrigin x +0.22), so a stone in the left hand would leave from the wrong side: move throwOrigin to the left with it, which also keeps it clear of the torch. The stone will sink into walls exactly as the torch does (camera-9), so give both the same treatment. Do the dip after the throw has read yaw/pitch, or the aim shifts. The touch label is rewritten every frame in setPhase, so put the count there."
+ },
+ {
+  "id": "camera-5",
+  "verdict": "confirmed",
+  "how": "Own probe with reduced motion: pitch -0.2 (11 degrees down) puts the face centre at y 0.81 with only the lower jaw in view, pitch -0.6 at 1.97 (off screen). 'Or away' is wrong at the start of the shot: it is placed along the player's current yaw, so only looking down or up fails, or turning afterwards (yaw is fixed at start and the view is free). Related and not in the finding: the reduced-motion SCARE also uses his own yaw, so walking on down the corridor the beast appears standing in the open corridor ahead (drawn at 1200,-199.9; real one in its cage at 1209,-198; calm-scare.png), and then 'It cannot get out' is false for every such player.",
+  "severity": "medium",
+  "fixNote": "For the catch: rebuild the direction every frame from current yaw and pitch, but clamp pitch (about -0.35 to 0.35) or cut the view to level; at -1.1 the head would be placed near the floor with an absurd neck. For the scare do not follow the view: one instant cut to face the bars, or leave him looking where he looks and keep the beast in its cage."
+ },
+ {
+  "id": "camera-6",
+  "verdict": "confirmed",
+  "how": "Own probe of foot.update at a real ledge: eye 24.21 to 25.74 and 0.5 to 1.0 m forward in one frame, camera copied straight from p.",
+  "severity": "medium",
+  "fixNote": "Works. Physics is untouched. Let height lead clearly: at the largest catch (1.7 m) the eye starts exactly level with the ledge top, so going forward first would put it in the stone. Clear the offset in place() and on a fall. With reduced motion keep it (it is less motion than a jump) or skip it, either is fine."
+ },
+ {
+  "id": "camera-7",
+  "verdict": "confirmed",
+  "how": "Code: line 254 makes bob 0 the moment moving is false; line 252 does not advance stride while crouching, so a sneaking eye is frozen. The finder's log agrees (1.747 to 1.700 in one frame; 1.047 constant). 5 cm is the worst case, only when the stop falls on the peak.",
+  "severity": "medium",
+  "fixNote": "Right and tiny. Damp the amplitude, not the phase. Leave onStep and stride alone while sneaking (step sound and noise hang on them). Consider no bob at all with reduced motion; today it bobs regardless."
+ },
+ {
+  "id": "camera-8",
+  "verdict": "confirmed",
+  "how": "Own run: held G, paused, released, pressed a key: 2 stones became 1. Also found: in co-op setPaused returns at once, so losing the window while aiming clears the key and throws the stone on the spot (simulated with a blur event: 1 became 0).",
+  "severity": "medium",
+  "fixNote": "The proposed fix is not enough. If the button is still held at resume, held is true again and releasing throws, so an explicit 'needs a fresh press' flag is needed; and it does nothing for co-op, where there is no pause. Better: treat blur as a cancel (input sets a throwCancelled flag that main.js reads), and use the same cancel in setPaused(true)."
+ },
+ {
+  "id": "camera-9",
+  "verdict": "confirmed",
+  "how": "Numbers: torch 0.78 m ahead of the eye, body stops 0.5 m from the wall. torch-wall.png shows a brightly lit wall and no torch.",
+  "severity": "low",
+  "fixNote": "The proposed numbers would lose the torch another way: at z -0.42 with x 0.36 it sits at the very right edge at 16:9 and its base drops out of the picture. Instead scale the whole torch toward the eye (position times k and scale k, k down to about 0.5): it looks identical on screen and no longer reaches the wall (camera near is 0.1). 'near' is quantised in 0.3 m steps and measures to where the body cannot go (wall is about 0.5 m further), so damp k. Medium was too high: it is a cosmetic flaw while hugging a wall."
+ },
+ {
+  "id": "camera-10",
+  "verdict": "confirmed",
+  "how": "Own run beside a stone: carrying 1 gives 'Press E to pick up', carrying 2 gives an empty prompt and pickUp() false. throwStone returns null with no stones and main.js:320 ignores it; no other feedback in the code.",
+  "severity": "medium",
+  "fixNote": "Good and cheap, and it serves the owner's 'must be obvious'. Mind the first click: without a captured mouse a click only captures the pointer, so it must not count as an empty throw (throwHeld already handles that). On touch the Throw button is hidden at 0 stones, so only the hands-full text matters there; word it for touch too."
+ },
+ {
+  "id": "camera-11",
+  "verdict": "confirmed",
+  "how": "input.js:53 and touchControls.js use fixed factors; the only stored setting besides language and mute is the microphone sensitivity.",
+  "severity": "medium",
+  "fixNote": "Works, with two traps. A click anywhere on the pause screen, or any key, resumes, so the slider needs stopPropagation for click and keys (as the microphone button does). Co-op has no pause screen, so a slider only there cannot be reached with a friend: put it in the start menu as well. Comfort setting, not a defect; do it after the fear and stone work."
+ },
+ {
+  "id": "camera-12",
+  "verdict": "confirmed",
+  "how": "Read in code, not run: doSonic sets shake 0.5; it is applied and reduced only in the chase branch (377-379) and the foot block never reads it, so it waits for the next boarding. Reach is small: the cannon is off in the maze, and the leftover is about 0.2 s of at most 9 cm.",
+  "severity": "low",
+  "fixNote": "The fix is fine. Note the foot shake block runs only in chapter 2, so it must be widened to chapters 1 and 3. If time is short, just set shake = 0 in boardSkiff and skip the rest."
+ },
+ {
+  "id": "camera-13",
+  "verdict": "confirmed",
+  "how": "Idea. The premise holds: respawn calls foot.place (pitch 0) and never touches the eye height. The idea works and costs little.",
+  "severity": "low",
+  "fixNote": "As written it would hardly be seen. foot.eye is damped to standing at rate 12 every frame (about 0.25 s), and the respawn runs under full black that only starts to lift 0.3 s later and is gone at 1.1 s. It needs its own offset or slower rate, started when the black begins to lift, about 1.2-1.5 s. That still fits the 3 s of grace. Clear it on idle and on a new place()."
+ },
+ {
+  "id": "camera-14",
+  "verdict": "confirmed",
+  "how": "Idea. The code moves only torch.position.y (bob and a 6 mm sine); nothing reacts to turning, landing or fear. The bob cadence does already follow running speed, so 'nothing reacts to running' is slightly off. Whether it feels better is taste.",
+  "severity": "low",
+  "fixNote": "Workable and cheap; build it in the same change as camera-9 and the hand stone so one piece of code owns the hands. The light is a separate object at the camera and should stay still, or every shadow swims."
+ }
+]

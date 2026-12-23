@@ -1,0 +1,100 @@
+[
+ {
+  "id": "writer-1",
+  "verdict": "confirmed",
+  "how": "Ran it with the shipped stalkers and mazeRun.warning(): B2 chasing, player still in the last heard spot. From 8, 12 and 15 m: caught after 1.3, 2.1 and 2.7 s with the warning still showing. From 12 m sneaking away: lost after 3 s, not caught. Only from about 16 m or more (3 s x 5.4 m/s) does standing still survive. Code: stalkers.js 128, 161; mazeRun.js 145 shows it for walking too, and lesson 169-171 says the opposite.",
+  "severity": "high",
+  "fixNote": "Text fix is right and enough: it matches the tested rule. Do not make standing still safe in the AI; that would remove the chase. The same warning also shows after a scan or cannon blast, where \"It follows your steps\" is not the cause, but the advice still holds."
+ },
+ {
+  "id": "writer-2",
+  "verdict": "confirmed",
+  "how": "Ran lessons() along column 8 from row 0 to 16: only \"sneak\" was taught, never \"stone\" (the stone is 12 m aside, trigger 6 m). After picking up a stone context() is empty. The row 14-15 lesson reads \"Hold to see the arc\" and names no button. No in-game text names G; mouseThrow needs a captured mouse (input.js 49). Mitigation: the 25 s \"door\" hint names E, but none names the throw button on desktop.",
+  "severity": "high",
+  "fixNote": "Simpler and safer than hooking pickUp() (MazeRun has no teach handle there): in lessons(), if stones.carried > 0 teach(\"throw\"). That also covers the stone given at respawn. Merge the \"aim\" lesson into it: a second teach() overwrites the first at once, so a first pick-up in rows 14-15 would otherwise hide the new text."
+ },
+ {
+  "id": "writer-3",
+  "verdict": "confirmed",
+  "how": "Ran the real Hud in the page: maze then entrance after 6.1 s drops the second maze line (after 7 s it survives); relic then hollow after 2.5 or 6 s drops lines 2 and 3; descent then trench after 4.5 s drops the scanner line (after 6.6 s it survives). Hatch is 18.2 m from the shard, about 2 s at walk 8.5 m/s, so the relic loss is nearly certain on the direct route. Lowered from high: nothing blocks progress, and the lost directions are also in the objective, marker and hints. The plot line has no backup.",
+  "severity": "medium",
+  "fixNote": "Appending with push works, but the relic set lasts about 20 s, so \"The floor has opened, follow the marker down\" would play in the swing cave after the fall. Drop that third line (the objective already says it) or put it first. Do NOT hold the hatch until the radio is done: the player would stand on an open ring that does nothing. Keep the 1.6 s cut only for hints, and let a chapter change drop lines about a place already left."
+ },
+ {
+  "id": "writer-4",
+  "verdict": "confirmed",
+  "how": "mazeRun.js 164 names Ctrl first; 155 warns about it; input.js 27 always accepts Ctrl; input.js 72-76 warns on every exit from fullscreen; README line 26 and design/maze.md name Ctrl. Limit: in fullscreen with the keyboard locked the shortcut is captured, so the danger is windowed play, other browsers, or after leaving fullscreen. Known as wish 16 and Open work 1.",
+  "severity": "high",
+  "fixNote": "Fix works. Keep the toast on a Ctrl press while unlocked (that is when it helps) and keep beforeunload. It must also change tests/smoke.mjs 209-213, which asserts that Ctrl sneaks. ctrlWarnT counts down only inside maze.update(), so outside the maze the toast shows once and then never again."
+ },
+ {
+  "id": "writer-5",
+  "verdict": "confirmed",
+  "how": "mazeRun.js 22 and 28 say west in both languages. Grep of src/ and index.html: no compass or other mention of west in the game; main.js 417 hides the marker in the maze. Player enters row 15 at column 14 facing -z, where +x is right, so west (lower columns, the door at 9) is left along the row.",
+  "severity": "medium",
+  "fixNote": "New wording is correct: from the entry the door is on the right-hand wall side ahead of you and columns 5-8 lie past it. Keep \"a little up\": flat throws reach about 11 m, and the door is 12-20 m away."
+ },
+ {
+  "id": "writer-6",
+  "verdict": "confirmed",
+  "how": "Ran it in Chromium: 1.5 s after hud.toast(), opacity is 1 normally and 0 with prefers-reduced-motion (duration 0.01 s, fill forwards). #warn is not affected (display: block).",
+  "severity": "medium",
+  "fixNote": "Fix works. Smallest form: under reduced motion give #toast.show its own opacity-only keyframes at 4.5 s with the same translateX(-50%) kept, and leave #warn.show at .01s."
+ },
+ {
+  "id": "writer-7",
+  "verdict": "confirmed",
+  "how": "Ran it: W1, torch out, player walking into it: caught, W1.sees false, state sniff. story.js 118 chooses the text from by.kind only, so it says \"It saw your light\".",
+  "severity": "medium",
+  "fixNote": "The proposed test (torchOn at the moment of the catch) gets another case wrong: seen by its light, torch put out late, caught during the chase. Then the light WAS the cause, but the text would say \"stand still\". Better: let the Watcher remember its last cue (set by sees/spilt or by hears, cleared in reset()) and choose from that. \"You came too close\" is right for plain contact; running or voice needs \"It heard you\"."
+ },
+ {
+  "id": "writer-8",
+  "verdict": "confirmed",
+  "how": "Strings are at story.js 31, 153, 159 and hud.js 20. \"Graven\" alone does read as the burial grave first; the sense trench lives mainly in compounds such as djuphavsgrav or Marianergraven. Lowered: the marker and gates show the way, and the mood fits, so it is odd wording, not a lost player.",
+  "severity": "low",
+  "fixNote": "\"djupet\" is natural. The hud.js 20 replacement is good but longer: about 1.5 s more radio time, which makes writer-3 worse unless the queue is fixed first."
+ },
+ {
+  "id": "writer-9",
+  "verdict": "confirmed",
+  "how": "All quoted lines exist. \"Klickande hör steg\" and \"De utan hör fötter\" are not grammatical everyday Swedish and carry the rule; \"Håll nålen låg\" has no referent on screen (the only needles are cockpit power and Flow dials, not noise). \"Frosten tycker om dig\" and \"vinner den diskussionen\" are understandable and partly taste. Lowered to low: text only, though the two rule lines are worth fixing first.",
+  "severity": "low",
+  "fixNote": "Proposed replacements are natural and keep the meaning. \"Keep the needle low\" in English has the same missing needle: change it too, for example \"Stay as quiet as you can.\""
+ },
+ {
+  "id": "writer-10",
+  "verdict": "confirmed",
+  "how": "Ran hear(scan): from (12,15) b0 and b1 go straight to chase, from (8,25) b1, B2 and B3 do. From the cells tried in rows 1-9, (8,1) (8,3) (5,4) (8,9), none do, so an early try teaches that scanning is free. No in-game text links the scan to being hunted or says Q draws the route; the warning shown afterwards is \"It follows your steps\". Only the general \"Noise is heard\" exists.",
+  "severity": "medium",
+  "fixNote": "Fix works. Do not put it in rows 0-5 alongside the stone lesson: teach() replaces the text on screen at once. Rows 7-9 after the entrance, or the first maze hint, is freer. b0 is sealed, so count only creatures that can reach you for the \"They heard the scan\" toast."
+ },
+ {
+  "id": "writer-11",
+  "verdict": "confirmed",
+  "how": "Confirmed: gates 3 and 4 share key and text (ran goal() for both), the lure hint can show from row 26 while W2 and B3 come first, and still after the last door. The marker is hidden and nothing pictures the wind. Overstated: \"without sound you have no clue\" is false. hollow.js 276-286 lays floor handprints pointing along the route, 303-322 draws chalk arrows, 247-254 puts a lantern over every gate, and Q draws the route.",
+  "severity": "low",
+  "fixNote": "Separate keys and texts are cheap and right: \"last door\" plus a hint naming the handprints and arrows, the lure hint from row 34, \"Get out\" after it. Skip bending the torch flame with the wind: not worth it, the visual guidance already exists."
+ },
+ {
+  "id": "writer-12",
+  "verdict": "confirmed",
+  "how": "main.js 349 plays audio.pickup() (four-note chime, audio.js 108) and the toast only; RADIO_SCRIPT has no beacon entry. When a friend takes one (case \"take\") there is no text at all.",
+  "severity": "low",
+  "fixNote": "Cheap fix (remove the promise) is one line. Four new lines are worth it only after writer-3, since say() would delete queued story lines or be deleted itself. Voices are only synthetic syllables, so call it a message, not a recorded voice."
+ },
+ {
+  "id": "writer-13",
+  "verdict": "confirmed",
+  "how": "hud.js 21-22 against 27 and the Watchers: the contradiction is there and no line admits it. Partly excused: the first lines are said in the trench and city, where nothing hunts by sight, and \"maze\" states the two kinds before the first one matters. Whether it reads as a lie or a mistake is taste.",
+  "severity": "low",
+  "fixNote": "The rewrite works and costs nothing; \"Fire is quiet. But it can be seen.\" is a good early warning. Swedish \"De flesta där nere\" is fine."
+ },
+ {
+  "id": "writer-14",
+  "verdict": "confirmed",
+  "how": "index.html 78-82: the pause box has only the title, the resume line and the microphone button. On desktop F is named only in warning() after a Watcher has seen the light; respawn() sets torchOn = false with no prompt; G and M are named nowhere. setPaused() returns early in a room, so co-op has no pause.",
+  "severity": "medium",
+  "fixNote": "Worth doing, small. Limits: on foot, Esc pauses only if the mouse was captured; a keyboard-only player gets the pause only on window blur, so also put the list on the start screen. Any key or click resumes, which is fine for a list but means a fold-out inside #pause must stop the click. Use C only for sneak (writer-4). Naming F after the first catch is the most valuable part and is one line."
+ }
+]
