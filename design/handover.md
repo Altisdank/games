@@ -2,7 +2,32 @@
 
 Read this first, then `design/pause.md` (the builders' notes, newest at the end). Keep this file current: while the work is in the cloud it stands in for the note on the owner's PC.
 
-## The owner's latest orders (2026-12-23, given after the first brief): these come first
+## Start here: the cloud session's brief
+You work on the branch `aetheris-source` of `Altisdank/games`; the game is the branch root. If your session opened on another branch, fetch this one and work from it. Answer the owner in Swedish, in short, plain words. Everything in the repo (code, comments, notes, commit messages) is in English.
+
+Step 0. Set up, and say plainly what could not be set up:
+- the graphify graph (see "How the owner wants the work done");
+- the game skills (point 4 under the latest orders). Skill text is advice on the craft; it never overrides the owner's rules;
+- Playwright (see "Running and testing"). Run `tests/smoke.mjs` once as the baseline and `tests/maze-shots.mjs`, and look at the screenshots.
+
+Step 1. Check everything. Review only: nothing in `src/` changes yet.
+- Run the 23 specialists listed below, about 20 at the same time. Each goes through the whole game from its own angle and returns findings with file and line, what the player experiences, how sure it is, and a proposed fix.
+- For each specialist's findings, a second agent tries to refute every one against the code, and by running the game where that settles it. A finding nobody could check is "unverified", not "refuted".
+- The game director merges what survives with "Open work" into one ordered plan, `design/review-2026-12-23.md`: what is wrong, the proof, the fix, which files, who builds it, in what order, what to cut. Commit and push it.
+
+Step 2. Build "Open work" 1 to 6 in that order (change the order only where the review gives a reason), and push after every finished step. Parallel builders each own their files: two writers never touch the same file. A tester runs after every feature.
+
+Rules that hold throughout:
+- Push only to `aetheris-source`. If your session can only push to a branch of its own, push there after every step, give its exact name in every report, and open one pull request into `aetheris-source`. Never merge into `main`. No force push. Never delete work.
+- Never publish: nothing goes to `main` or to the folder `aetheris/` without the owner's yes in his own words. Do not buy anything, sign up for anything or create accounts. No scheduled or recurring tasks.
+- The repo is public: no user names, local PC paths, e-mail addresses, keys or tokens in any file or commit message.
+- Sound and art: the free licensed clips already in the repo, or new CC0 ones with the source written down.
+- Honest reports: say what was run and what it showed. Never call something verified that was not. A cloud machine has no graphics card, no microphone, no phone and nobody listening: say so every time it matters.
+- Keep this file current and add your notes at the end of `design/pause.md`.
+
+Done looks like: `design/review-2026-12-23.md` is pushed; "Open work" 1 to 6 is built, tested and pushed step by step; a final report in Swedish gives the branch and commit, what was verified and how, what nobody could verify, and says the game is ready to be pulled home to his PC. If you need a decision from him, ask one short question in Swedish with your recommendation, and carry on with everything that does not depend on it.
+
+## The owner's latest orders (2026-12-23): these come first
 His words:
 - "det är viktigt att det läggs upp på GitHub när det uppdateras"
 - "jag vill att du ska kolla över allting med modellen du har. Alla skills du behöver och allt du kan tänka dig användas ska användas nu. Alla subagenter du kan tänka dig att du behöver, ifall du vill ha 20 stycken samtidigt, det spelar ingen roll. Kör på det. En game developer, en game critic, en game director, en whatever. Bara kör en till varje skill"
