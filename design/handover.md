@@ -2,6 +2,45 @@
 
 Read this first, then `design/pause.md` (the builders' notes, newest at the end). Keep this file current: while the work is in the cloud it stands in for the note on the owner's PC.
 
+## The owner's latest orders (2026-12-23, given after the first brief): these come first
+His words:
+- "det är viktigt att det läggs upp på GitHub när det uppdateras"
+- "jag vill att du ska kolla över allting med modellen du har. Alla skills du behöver och allt du kan tänka dig användas ska användas nu. Alla subagenter du kan tänka dig att du behöver, ifall du vill ha 20 stycken samtidigt, det spelar ingen roll. Kör på det. En game developer, en game critic, en game director, en whatever. Bara kör en till varje skill"
+- "Starta alla subagenter via molnet givetvis, så att du inte använder dig av subagenter eller ens använder min dator i det här projektet, alltså Atheris. Utan använd nu molndelen."
+
+What that means:
+1. Everything for Aetheris runs in the cloud: every subagent and every test. His PC is not used; the chat there only passes on his orders and pulls the finished game home.
+2. Push to GitHub after every finished step, not only at the end.
+3. Start by checking everything. Run about 20 specialists at the same time, one per specialty (list below), each going through the whole game from its own angle: code, design notes, tests and screenshots. He set no limit: 20 at once is fine. Run them on the strongest model you have; he asked for the check to be done "med modellen du har", not handed down to cheaper models.
+4. One skill per specialist. His game skills are the public plugin `gamedev` from the marketplace `gamedev-skills/awesome-gamedev-agent-skills` on GitHub. Install it if your session can; otherwise clone that repo outside the project and have each specialist read the matching `SKILL.md` before it starts (begin with its `router` skill). His other skills and his custom agents are only on the PC: where there is no skill, give the subagent the specialty as its role.
+5. Before a finding counts, a second agent tries to refute it. The game director then merges what survives with "Open work" below into one ordered plan in `design/review-2026-12-23.md`. Push it.
+6. Then build with parallel builders that each own their files, then tester, critic and sound check, pushing after each step.
+
+The specialists, one subagent each (matching `gamedev` skill in brackets):
+1. Game director: is it one whole, what matters most, what to cut.
+2. Gameplay programmer: correctness, edge cases, softlocks across `src/` [`game-loop`].
+3. Performance engineer: the freezes and the lag [`performance-optimization`].
+4. Co-op and network engineer: PeerJS rooms, state sync, join and leave, what a second player costs.
+5. Input engineer: keys, Ctrl+W, pointer and keyboard lock, touch [`input-systems`].
+6. Creature AI designer: sight, hearing, sniffing, chase, fairness, the fury after a death [`game-ai`, `ai-behavior-trees-utility-ai`].
+7. Level designer: the maze, checkpoints, the new bridge rooms [`level-design`].
+8. Horror pacing director: dread, the first scare, the near misses, the rhythm of tension and rest.
+9. Art director: the whole look against "much prettier" [`game-visuals`].
+10. Creature artist: silhouettes, jaws, drool, the grabbing hand.
+11. Lighting, materials and shaders: torch, darkness, the plastic close-ups, the pulse [`threejs-materials-lighting`, `shader-programming`].
+12. Camera and game feel: first-person camera, shake, the scare and catch shots [`camera-systems`, `game-feel`].
+13. Movement and physics: rope, ledges, collisions, getting stuck [`physics-tuning`].
+14. UI and UX designer: menu, HUD, hints, obvious pick-up and throw, the microphone panel [`game-ui-ux`].
+15. Accessibility: reduced motion, flashing and shake, contrast, play without sound.
+16. Phone and touch: layout, controls and speed on a phone.
+17. Sound designer: the sound plan from `design/sound-final.md` [`audio-design`].
+18. Sound engineer: levels, clipping, loops, the limiter, measured.
+19. Privacy and security: the microphone, PeerJS data, anything a stranger in a room could abuse.
+20. QA tester: run the tests, extend them, hunt softlocks and broken saves [`web-game-playtest`, `save-systems`].
+21. Harsh first-time player: clear, fair, frightening, fun to move?
+22. Writer: every text in English and Swedish, the radio lines, the tone.
+23. Release checker: licences, credits, what ships to the public page.
+
 ## How the owner wants the work done
 - He writes Swedish and is answered in Swedish: short, plain words. The game starts in English; Swedish is a choice inside the game (`src/i18n.js`, `data-sv` / `data-en`).
 - Nothing is published without his yes. Tell him when a build is ready and wait for his answer.
