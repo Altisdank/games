@@ -16,7 +16,7 @@ import { clean, cleanId, Limiter } from './netGuard.js';
 // Raise the number when the maze or the messages change: old and new versions must not meet in one room.
 const PREFIX = 'aetheris-cd-v2-';
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
-const MAX_GUESTS = 3, HELLO_MS = 5000, PING_MS = 2000, SILENT_MS = 10000, RETRIES = 10, RETRY_MS = 3000;
+const MAX_GUESTS = 3, HELLO_MS = 5000, PING_MS = 2000, SILENT_MS = 10000, RETRY_FOR = 30000, RETRY_MS = 3000, TRY_MS = 6000;
 export const makeRoomCode = () => Array.from(crypto.getRandomValues(new Uint32Array(4)), (v) => ALPHABET[v % ALPHABET.length]).join('');
 export const cleanCode = (s) => (s || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -144,10 +144,14 @@ export class Net {
     if (!this.connected || this.peer !== peer) return;
     const code = this.room, turn = this._turn;
     this._drop(); this.room = code; this.retrying = true; this.onLost();
-    for (let i = 0; i < RETRIES && turn === this._turn; i++) {
+    // By time, not by count: a try that fails takes a moment or six seconds (the broker waits five before it says
+    // that nobody is there). A page that slept through a try has not used that time up.
+    for (let i = 0, left = RETRY_FOR; left > 0 && turn === this._turn; i++) {
+      const t0 = now();
       await wait(i ? RETRY_MS : 1000);
       if (turn !== this._turn) return;
-      try { await this._open(code, false, 6000); this.retrying = false; this.onBack(); return; } catch { this.room = code; }
+      try { await this._open(code, false, TRY_MS); this.retrying = false; this.onBack(); return; } catch { this.room = code; }
+      left -= Math.min(now() - t0, RETRY_MS + TRY_MS + 500);
     }
     if (turn === this._turn) this._closed('lost');
   }

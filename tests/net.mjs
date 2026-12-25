@@ -1,5 +1,5 @@
 // Two and three players over real WebRTC, with a PeerJS broker on this machine instead of the public one:
-// joining, a wrong code, a late joiner, a third player, a reload, and a host whose tab is closed.
+// joining, a wrong code, a late joiner, a third player, a reload, a host who closes his tab, and a host that vanishes.
 // Needs the npm package 'peer' installed outside this repo and on NODE_PATH; without it the test is skipped.
 // It cannot show what two real networks do (routers, firewalls): that takes two people.
 import { createRequire } from 'node:module';
@@ -46,10 +46,18 @@ try {
   check(await others(host, 2) && await others(guest, 2) && await others(late, 2), 'and can come back');
   await late.context().close();
   check(await others(guest, 1), 'a guest whose tab closes is gone too');
-  // the host's tab closes, with no goodbye
-  const t0 = Date.now(); await host.context().close();
-  check(await until(guest, () => !__aetheris.net.connected && !__aetheris.net.room && __aetheris.remotes.count === 0, null, 45000), `the host's tab closes: the guest is told and plays on alone (${((Date.now() - t0) / 1000).toFixed(0)} s)`);
-  check(await ev(guest, () => /host left/i.test(document.getElementById('toast').textContent)), 'with a message that says so');
+  // The host closes his tab: his goodbye gets through, and the guest knows at once.
+  const alone = (p, ms) => until(p, () => { const a = __aetheris; return !a.net.connected && !a.net.room && !a.net.retrying && a.remotes.count === 0; }, null, ms);
+  const toast = (p) => ev(p, () => document.getElementById('toast').textContent);
+  let t0 = Date.now(); await host.close({ runBeforeUnload: true });
+  check(await alone(guest, 15000) && /host left/i.test(await toast(guest)), `the host closes his tab: the guest is told and plays on alone (${((Date.now() - t0) / 1000).toFixed(0)} s, "${await toast(guest)}")`);
+  // A host that is gone without a goodbye (a crash, a dead network): the guest notices, tries for half a minute, then plays on alone.
+  await enter(guest, 'Bo'); await click(guest, 'create'); await until(guest, () => __aetheris.net.connected);
+  const last = await player('Di'); await join(last, await ev(guest, () => __aetheris.net.room));
+  check(await others(last, 1) && await others(guest, 1), 'a guest of before opens a room of his own and a friend joins');
+  t0 = Date.now(); await guest.context().close();
+  const tried = await until(last, () => __aetheris.net.retrying, null, 30000), noticed = ((Date.now() - t0) / 1000).toFixed(0);
+  check(tried && await alone(last, 60000) && /Could not get back/i.test(await toast(last)), `a host that vanishes: the guest tries to get back in (after ${noticed} s), then plays on alone (${((Date.now() - t0) / 1000).toFixed(0)} s, "${await toast(last)}")`);
 } catch (e) { bad++; console.log('  FAIL stopped:', String(e.message).split('\n')[0]); }
 const real = [...new Set(errors)].filter((e) => !/Could not connect to peer|ERR_CONNECTION|WebSocket/.test(e));
 check(!real.length, `no page errors ${real.join(' | ')}`);

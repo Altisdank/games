@@ -412,8 +412,19 @@ section('sky', async () => {
     };
     tick();
   }));
-  await page.keyboard.up('w'); await W(page, 1200);
-  check(await ev(page, () => __aetheris.G.won && document.getElementById('endcard').classList.contains('show')), 'reached the Core Anchor: ending card');
+  await page.keyboard.up('w');
+  // The last voices come first; the card covers the view when they are done (32 s of game time at most).
+  const end = await ev(page, () => new Promise((done) => {
+    const a = __aetheris, card = document.getElementById('endcard'), line = document.getElementById('radio-text'), lines = new Set(), t0 = a.G.time, early = card.classList.contains('show');
+    const tick = () => {
+      if (line.textContent) lines.add(line.textContent);
+      if (card.classList.contains('show') || a.G.time - t0 > 45) return done({ won: a.G.won, card: card.classList.contains('show'), early, secs: +(a.G.time - t0).toFixed(1), lines: [...lines] });
+      requestAnimationFrame(tick);
+    };
+    tick();
+  }));
+  const last = ['stars through the sea', 'what year it is', 'the winter you fell asleep', 'now they run again'].filter((t) => end.lines.some((l) => l.includes(t)));
+  check(end.won && end.card && !end.early && end.secs <= 33 && last.length === 4, `reached the Core Anchor: the four last lines, then the ending card (${last.length} of 4 lines heard, card after ${end.secs} s)`);
   await shot(page, '24-ending');
   console.log('  ending:', await text(page, 'end-stats'));
 });
@@ -572,8 +583,16 @@ section('coopmaze', async () => {
   // each goes his own way: being caught is yours alone
   await ev(guest, () => { const a = __aetheris; a.story.caught(a.story.maze.stalkers.list.find((e) => e.id === 'W1')); }); await W(guest, 2500);
   check(await caughtN(guest) === 1 && await caughtN(host) === 0 && await count(host) === 1, 'when one is caught the other plays on');
-  await ev(guest, () => { window.__allowPause = true; __pause(true); });
-  check(!(await isPaused(guest)), 'no pause while a friend is in the room');
+  // A pause in a room: only one you ask for (P, Esc, the microphone panel), never a window that lost focus. Your own
+  // beasts stand still, the friend plays on and is told.
+  await ev(guest, () => { window.__allowPause = true; dispatchEvent(new Event('blur')); });
+  const blurred = await isPaused(guest);
+  await ev(guest, () => __pause(true)); await W(host, 800);
+  const told = await ev(host, () => { const r = [...__aetheris.remotes.map.values()][0]; return { paused: !!r.paused, line: document.getElementById('room').textContent }; });
+  const stood = await ev(guest, () => __aetheris.G.time); await W(host, 500);
+  check(!blurred && await isPaused(guest) && told.paused && /paused/.test(told.line) && await ev(guest, () => __aetheris.G.time) === stood, `in a room only a pause you ask for holds, and the friend is told (${JSON.stringify(told)})`);
+  await ev(guest, () => __pause(false)); await W(host, 800);
+  check(!(await isPaused(guest)) && !(await ev(host, () => [...__aetheris.remotes.map.values()][0].paused)), 'he goes on, and the friend sees that too');
   // leaving for real (closing the page asks first; the answer is yes), coming back, and the host leaving
   for (const p of [host, guest]) p.on('dialog', (d) => d.accept().catch(() => {}));
   await guest.goto('about:blank'); await W(host, 600);
@@ -585,27 +604,48 @@ section('coopmaze', async () => {
 });
 
 section('hostleft', async () => {
-  // The local transport never closes, so PeerJS is played by a small stand-in: a join that fails, then a host who leaves.
-  const page = await open();
-  await ev(page, () => {
-    window.__allowPause = true;
+  // The local transport never closes, so PeerJS is played by a small stand-in: a join that fails, a link that drops
+  // and comes back, a host who says goodbye, and a link that never comes back.
+  const standIn = () => {
+    window.__allowPause = true; window.__peers = 0;
     const events = () => ({ h: {}, on(k, f) { (this.h[k] ||= []).push(f); return this; }, once(k, f) { return this.on(k, f); }, off() { return this; }, emit(k, d) { for (const f of this.h[k] || []) f(d); } });
-    window.Peer = function () { return window.__peer = Object.assign(events(), { open: false, destroyed: false, destroy() { this.destroyed = true; }, disconnect() {}, reconnect() {}, connect(peer) { return window.__conn = Object.assign(events(), { peer, open: false, sent: [], send(d) { this.sent.push(d); }, close() { this.open = false; } }); } }); };
-  });
+    window.Peer = function () { window.__peers++; return window.__peer = Object.assign(events(), { open: false, destroyed: false, destroy() { this.destroyed = true; }, disconnect() {}, reconnect() {}, connect(peer) { return window.__conn = Object.assign(events(), { peer, open: false, sent: [], send(d) { this.sent.push(d); }, close() { this.open = false; } }); } }); };
+  };
+  // The host answers: the broker, the link, his hello and his welcome.
+  const answer = (page) => ev(page, () => { __peer.emit('open', 'me'); __conn.open = true; __conn.emit('open'); __conn.emit('data', { k: 'hello', id: 'host', c: 1, n: 'Ada' }); __conn.emit('data', { k: 'welcome', id: 'host', mode: 'coop', shattered: [], revealed: [], taken: [], relic: false }); });
+  const link = (page) => ev(page, () => { const a = __aetheris; return { toast: document.getElementById('toast').textContent, line: document.getElementById('room').textContent, room: a.net.room, retrying: a.net.retrying, others: a.remotes.count, connected: a.net.connected, chapter: a.G.chapter }; });
+  const drop = (page) => ev(page, () => { __conn.open = false; __conn.emit('close'); });
+  const blur = async (page) => { await ev(page, () => dispatchEvent(new Event('blur'))); return isPaused(page); };
+  const page = await open(); await ev(page, standIn);
   await page.fill('#code', 'ABCD'); await page.click('#join'); await page.waitForTimeout(100);
   await ev(page, () => __peer.emit('error', { type: 'peer-unavailable' })); await page.waitForTimeout(200);
   const f = await ev(page, () => ({ msg: document.getElementById('lobby-msg').textContent, room: __aetheris.net.room, phase: __aetheris.G.phase, stuck: ['solo', 'create', 'join'].filter((id) => document.getElementById(id).disabled) }));
   check(/No room ABCD/.test(f.msg) && !f.room && f.phase === 'lobby' && !f.stuck.length, `a join that fails says why and gives the buttons back (${JSON.stringify(f)})`);
-  await page.click('#join'); await page.waitForTimeout(100);
-  await ev(page, () => { __peer.emit('open', 'me'); __conn.open = true; __conn.emit('open'); }); await W(page, 200);
-  await ev(page, () => { __conn.emit('data', { k: 'hello', id: 'host', c: 1, n: 'Ada' }); __conn.emit('data', { k: 'welcome', id: 'host', mode: 'coop', shattered: [], revealed: [], taken: [], relic: false }); }); await W(page, 300);
-  check(await count(page) === 1 && await ev(page, () => __aetheris.G.phase === 'cockpit' && __conn.sent.some((d) => d.k === 'hello')), 'joined: the host is there');
-  await onFoot(page); await ev(page, () => __aetheris.story.enterHollow()); await W(page, 300);
-  await ev(page, () => { __conn.open = false; __conn.emit('close'); }); await W(page, 300);
-  const g = await ev(page, () => ({ toast: document.getElementById('toast').textContent, room: __aetheris.net.room, others: __aetheris.remotes.count, connected: __aetheris.net.connected, chapter: __aetheris.G.chapter }));
-  check(/host left/i.test(g.toast) && !g.room && !g.others && !g.connected && g.chapter === 2, `the host leaves: you are told and play on where you were (${JSON.stringify(g)})`);
-  await ev(page, () => dispatchEvent(new Event('blur')));
-  check(await isPaused(page), 'and the game can pause again');
+  const joinIn = async (page) => { await page.click('#join'); await page.waitForTimeout(100); await answer(page); await W(page, 300); await onFoot(page); await ev(page, () => __aetheris.story.enterHollow()); await W(page, 300); };
+  await joinIn(page);
+  check(await count(page) === 1 && await ev(page, () => __aetheris.G.chapter === 2 && __conn.sent.some((d) => d.k === 'hello')), 'joined: the host is there');
+  // The link drops without a goodbye (his network, a sleeping laptop): the game goes on and tries to get back in.
+  const tries = await ev(page, () => __peers);
+  await drop(page); await W(page, 300);
+  let g = await link(page);
+  check(/Lost contact/i.test(g.toast) && /trying again/i.test(g.line) && g.retrying && !g.others && !g.connected && g.chapter === 2 && !(await blur(page)), `the link drops: you are told, play on, and it tries again (${JSON.stringify(g)})`);
+  await page.waitForFunction((n) => __peers > n, tries, { timeout: 15000, polling: 50 });   // the first try comes after a second
+  await answer(page); await W(page, 300);
+  g = await link(page);
+  check(/Back in contact/i.test(g.toast) && !g.retrying && g.connected && g.others === 1 && await ev(page, () => __conn.sent.some((d) => d.k === 'hello')), `the host answers again: back in the room (${JSON.stringify(g)})`);
+  // A host who says goodbye is gone at once, with no tries.
+  await ev(page, () => __conn.emit('data', { k: 'bye', id: 'host' })); await W(page, 300);
+  g = await link(page);
+  check(/host left/i.test(g.toast) && !g.room && !g.retrying && !g.others && !g.connected && g.chapter === 2, `the host leaves: you are told and play on where you were (${JSON.stringify(g)})`);
+  check(await blur(page), 'and the game can pause again');
+  // A link that never comes back: every try fails (about half a minute), then you are on your own and can pause.
+  const lone = await open(); await ev(lone, standIn);
+  await lone.fill('#code', 'ABCD'); await joinIn(lone);
+  await ev(lone, () => { const real = window.Peer; window.Peer = function () { const p = real(); setTimeout(() => p.emit('error', { type: 'peer-unavailable' }), 20); return p; }; });
+  await drop(lone);
+  await lone.waitForFunction(() => !__aetheris.net.retrying && !__aetheris.net.room, null, { timeout: 90000, polling: 200 }).catch(() => {});
+  g = await link(lone);
+  check(/Could not get back/i.test(g.toast) && !g.room && !g.retrying && !g.connected && g.chapter === 2 && await blur(lone), `a link that never comes back: after the tries you are on your own, and can pause (${JSON.stringify(g)})`);
 });
 
 // ================================================================== phone
@@ -627,9 +667,9 @@ section('phonemaze', async () => {
   const finger = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
   const mid = async (id) => { const b = await m.locator('#' + id).boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2]; };
   await cell(m, 8, 4, 0, 1, 0); await W(m, 400);
-  const label = await text(m, 'tb-exit'), hint = await text(m, 'prompt'); await shot(m, '27c-mobile-stone');
-  await m.tap('#tb-exit'); await W(m, 300);
-  check(/pick up/i.test(label) && /tap/i.test(hint) && await ev(m, () => __aetheris.story.maze.stones.carried) === 1, `at a stone the button says "${label}" and one tap takes it ("${hint}")`);
+  const label = await text(m, 'tb-pick'), hint = await text(m, 'prompt'), board = await m.isVisible('#tb-exit'); await shot(m, '27c-mobile-stone');
+  await m.tap('#tb-pick'); await W(m, 300);
+  check(/pick up/i.test(label) && !board && /tap/i.test(hint) && await ev(m, () => __aetheris.story.maze.stones.carried) === 1, `at a stone there is a "${label}" button (and no Board), and one tap takes it ("${hint}")`);
   // hold Throw, drag to aim, let go to throw
   const [tx, ty] = await mid('tb-throw'), yaw = () => ev(m, () => __aetheris.foot.yaw), y0 = await yaw();
   await finger('touchStart', tx, ty); await W(m, 250);

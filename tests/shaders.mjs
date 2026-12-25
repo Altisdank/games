@@ -87,6 +87,11 @@ await ev(() => { __aetheris.story.enterSky(); }); await W(0.5); await stage('day
 await ev(() => { const a = __aetheris; a.foot.torchOn = false; a.story.callSkiff(); a.skiff.summon = null; a.skiff.pos.copy(a.foot.pos); a.boardSkiff(); }); await W(0.4);
 await ev(() => { const a = __aetheris, g = a.story.finale.goal; a.skiff.pos.copy(g).x -= 60; }); await W(0.4); await stage('the last flight');
 await ev(() => { __aetheris.story.finish(); }); await W(0.4); const base = await stage('the end');
+// The shadow shader depends on the kind of model the light happens to meet first (src/warmup.js). The route above
+// only meets some of them, so compare the lists too: nothing casts a shadow now that was not known behind the start screen.
+const kinds = await ev(async () => { const a = __aetheris, { casterKinds } = await import('/src/warmup.js'); let s = a.camera; while (s.parent) s = s.parent; return { now: [...casterKinds([s]).keys()], warm: a.warm.casters }; });
+const strange = kinds.now.filter((k) => !kinds.warm.includes(k));
+if (!process.env.COUNT_ONLY) check(kinds.warm.length > 0 && !strange.length, `every kind of shadow caster had its shader built before play (${kinds.warm.length} kinds${strange.length ? ', new in play: ' + strange.join(' | ') : ''})`);
 await friend('p-Ada', null); await W(0.4); const one = await stage('the friend leaves');
 for (let i = 0; i < 5; i++) { await friend('p-Bo' + i, { foot: true }); await W(0.25); await friend('p-Bo' + i, null); await W(0.15); }
 const five = await stage('five friends came and went');

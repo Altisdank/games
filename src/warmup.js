@@ -6,15 +6,38 @@
 // It only holds while the number and kind of lights never change (see tests/shaders.mjs).
 import * as THREE from 'three';
 
-// All shadow casters share one depth material, and its shader depends on which one is drawn first after a switch
-// between single and instanced models: so on where the light looks. Draw every such switch once, for every side.
-function shadowSwitches() {
-  const g = new THREE.Group(), geo = new THREE.BoxGeometry(0.01, 0.01, 0.01), mats = [THREE.FrontSide, THREE.BackSide, THREE.DoubleSide].map((side) => new THREE.MeshBasicMaterial({ side }));
-  const kinds = [(m) => new THREE.Mesh(geo, m), (m) => new THREE.InstancedMesh(geo, m, 1), (m) => { const i = new THREE.InstancedMesh(geo, m, 1); i.setColorAt(0, new THREE.Color(1, 1, 1)); return i; }];
-  g.add(kinds[2](mats[2]));
-  for (const m of mats) for (const k of kinds) g.add(k(m));
-  g.children.forEach((o) => { o.castShadow = true; });
-  g.userData.free = () => { geo.dispose(); mats.forEach((m) => m.dispose()); g.children.forEach((o) => o.dispose?.()); };
+// All shadow casters share one depth material. three.js picks its shader again only when the model drawn changes
+// between single, instanced and instanced with its own colours, and then fits it to the model drawn at that moment:
+// its side, and whether its geometry has normals (the terrain has none). So which of these shaders play needs
+// depends on where the light looks. casterKinds lists every kind of caster there is under the given roots;
+// shadowSwitches draws each kind once, right after one that makes three.js pick again.
+export function casterKinds(roots) {
+  const kinds = new Map();
+  for (const root of roots) root.traverse((o) => {
+    if (!o.castShadow || !(o.isMesh || o.isLine || o.isPoints)) return;
+    for (const m of [].concat(o.material)) {
+      const k = { model: o.isInstancedMesh ? (o.instanceColor ? 2 : 1) : 0, side: m.side, shadowSide: m.shadowSide, normals: !!o.geometry.attributes.normal };
+      kinds.set(`${k.model} ${k.side} ${k.shadowSide} ${k.normals}`, k);
+    }
+  });
+  return kinds;
+}
+function shadowSwitches(kinds) {
+  const g = new THREE.Group(), box = new THREE.BoxGeometry(0.01, 0.01, 0.01), bare = box.clone(), mats = [];
+  bare.deleteAttribute('normal');
+  const make = ({ model, side, shadowSide, normals }) => {
+    const m = new THREE.MeshBasicMaterial({ side, shadowSide }); mats.push(m);
+    const o = model ? new THREE.InstancedMesh(normals ? box : bare, m, 1) : new THREE.Mesh(normals ? box : bare, m);
+    if (model === 2) o.setColorAt(0, new THREE.Color(1, 1, 1));
+    o.castShadow = true; return o;
+  };
+  const all = [...kinds.values()];
+  for (const k of all) {
+    const other = all.find((x) => x.model !== k.model);   // none: then the shader is never picked again in play either
+    if (other) g.add(make(other));
+    g.add(make(k));
+  }
+  g.userData.free = () => { box.dispose(); bare.dispose(); mats.forEach((m) => m.dispose()); g.children.forEach((o) => o.dispose?.()); };
   return g;
 }
 
@@ -30,7 +53,8 @@ export function warmup({ renderer, scene, camera, extras = [], variants = [], pa
     return Promise.all(all);
   };
   const drawAll = () => {
-    const lit = new Set(), was = [], old = renderer.getRenderTarget(), sides = shadowSwitches();
+    const kinds = casterKinds([scene, ...extras]); w.casters = [...kinds.keys()];
+    const lit = new Set(), was = [], old = renderer.getRenderTarget(), sides = shadowSwitches(kinds);
     scene.traverseVisible((o) => { if (o.isLight) lit.add(o); });
     scene.add(...extras, sides);
     scene.traverse((o) => {
@@ -48,6 +72,7 @@ export function warmup({ renderer, scene, camera, extras = [], variants = [], pa
     scene.remove(...extras, sides); sides.userData.free();
   };
   const w = {
+    casters: [],   // the kinds of shadow caster whose shaders were built (tests/shaders.mjs compares it with play)
     get done() { return state === 'done'; },
     start() {
       if (state !== 'idle') return;
