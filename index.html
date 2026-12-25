@@ -7,8 +7,8 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#14100e">
-<meta name="description" content="Hover-drift across a fractured Earth beneath floating oceans. Co-op with friends in your browser.">
-<meta name="claude:search" content="A 3D hover-racing exploration game in the browser. You wake in a frozen cockpit, flip ignition switches, drift a hovercraft through a sunlit desert canyon under floating oceans, explore a pitch-black drowned city on foot, rope-swing through the caves below, sneak past blind creatures that hunt by sound, and fly out.">
+<meta name="description" content="A first-person horror game in the browser. Fly a hovercraft under floating oceans, then go down on foot into a dark maze where some creatures see your torch and others hear your steps. Alone or with friends.">
+<meta name="claude:search" content="A 3D hover-racing exploration game in the browser. You wake in a frozen cockpit, flip ignition switches, drift a hovercraft through a sunlit desert canyon under floating oceans, explore a pitch-black drowned city on foot, rope-swing through the caves below, sneak through a dark maze past creatures that hunt by light and by sound, and fly out.">
 <link rel="stylesheet" href="./style.css">
 <script type="importmap">
 { "imports": { "three": "./vendor/three.module.js", "three/addons/": "./vendor/addons/" } }
@@ -23,19 +23,21 @@
   <div id="marker" class="mk"><i></i><span></span></div>
   <div id="marker2" class="mk minor"><i></i><span></span></div>
   <div id="reticle"></div>
-  <div id="warn" role="alert"></div>
-  <div id="threat"><label data-sv="Fara" data-en="Danger">Danger</label><div class="track"><div class="fill" id="threat-fill"></div></div></div>
+  <div id="threat"><label></label></div>
   <div id="top">
     <div id="objective"></div>
     <div id="room" title="Copy invite link"></div>
   </div>
-  <div id="radio"><div id="radio-who"></div><div id="radio-text"></div></div>
-  <div id="toast"></div>
-  <div id="prompt"></div>
+  <div id="msgs">
+    <div id="warn" role="alert"></div>
+    <div id="caps"><span id="cap-left"></span><span id="cap-mid"></span><span id="cap-right"></span></div>
+    <div id="radio"><div id="radio-who"></div><div id="radio-text"></div></div>
+    <div id="toast" role="status"></div>
+    <div id="prompt"></div>
+  </div>
   <div id="vitals">
     <div id="speedbox"><span id="speed">0</span><small>km/h</small></div>
     <div class="bar" id="flow"><label data-sv="Flöde" data-en="Flow">Flow</label><div class="track"><div class="fill" id="flow-fill"></div></div></div>
-    <div class="bar" id="noise"><label data-sv="Oljud" data-en="Noise">Noise</label><div class="track"><div class="fill" id="noise-fill"></div></div></div>
     <div id="cds">
       <div class="cd"><label data-sv="Skanner" data-en="Scanner">Scanner</label><i id="cd-scan"></i></div>
       <div class="cd"><label data-sv="Ljudstöt" data-en="Sonic">Sonic</label><i id="cd-sonic"></i></div>
@@ -44,6 +46,7 @@
   </div>
   <button id="mute" data-sv="Ljud på" data-en="Sound on">Sound on</button>
   <button id="mic" class="micbtn" aria-pressed="false">Mic off</button>
+  <button id="pausebtn"><i aria-hidden="true"></i><span data-sv="Meny (P)" data-en="Menu (P)">Menu (P)</span></button>
 </div>
 
 <div id="fade"></div>
@@ -56,35 +59,76 @@
     <h1>Aetheris</h1>
     <h2 data-sv="Tidsdriften" data-en="The Chrono-Drift">The Chrono-Drift</h2>
     <p class="lede" data-sv="År 2480. Haven svävar i skyn och städerna har sjunkit ner i mörkret. Du vaknar i en frusen cockpit." data-en="The year 2480. The oceans float in the sky and the cities have sunk into the dark. You wake in a frozen cockpit.">The year 2480. The oceans float in the sky and the cities have sunk into the dark. You wake in a frozen cockpit.</p>
+    <p id="horror" data-sv="Skräckspel: plötsliga skrämselmoment, skakig bild, blinkande ljus." data-en="A horror game: sudden scares, shaking and flashing.">A horror game: sudden scares, shaking and flashing.</p>
     <input id="name" maxlength="14" data-sv-ph="Ditt namn" data-en-ph="Your name" placeholder="Your name" autocomplete="off" spellcheck="false">
     <button id="solo" class="primary" data-sv="Vakna och spela ensam" data-en="Wake up and play solo">Wake up and play solo</button>
-    <button id="micbtn-lobby" class="minor">Microphone: off (optional)</button>
+    <div class="pair">
+      <button id="comfort-lobby" class="minor" data-sv="Inställningar" data-en="Comfort and settings">Comfort and settings</button>
+      <button id="micbtn-lobby" class="minor">Microphone: off (optional)</button>
+    </div>
+    <div id="lobby-msg" role="status"></div>
     <div class="sep"><span data-sv="Flyg med vänner" data-en="Fly with friends">Fly with friends</span></div>
     <div id="modes">
       <button class="mode sel" data-mode="coop" data-sv="Samarbete<br><small>Utforska ihop</small>" data-en="Co-op<br><small>Explore together</small>">Co-op<br><small>Explore together</small></button>
-      <button class="mode" data-mode="clash" data-sv="Duell<br><small>Drifta och stör</small>" data-en="Clash<br><small>Drift and disrupt</small>">Clash<br><small>Drift and disrupt</small></button>
-      <button class="mode" data-mode="hunted" disabled data-sv="Jagad<br><small>Kommer snart</small>" data-en="Hunted<br><small>Coming soon</small>">Hunted<br><small>Coming soon</small></button>
+      <button class="mode" data-mode="clash" data-sv="Duell<br><small>Drifta och knuffas</small>" data-en="Clash<br><small>Drift and disrupt</small>">Clash<br><small>Drift and disrupt</small></button>
     </div>
     <button id="create" data-sv="Skapa ett rum" data-en="Create a room">Create a room</button>
     <div id="joinrow">
       <input id="code" maxlength="4" data-sv-ph="Kod" data-en-ph="Code" placeholder="Code" autocomplete="off" autocapitalize="characters" spellcheck="false">
       <button id="join" data-sv="Gå med" data-en="Join">Join</button>
     </div>
-    <div id="lobby-msg"></div>
-    <a id="back" href="../" data-sv="Tillbaka till alla spel" data-en="Back to all games">Back to all games</a>
+    <p id="roomnote" data-sv="Den som skapar rummet och de som går med kan se varandras internetadress. Spela med folk du litar på. Alla möter sina egna varelser." data-en="The host and each guest can see each other's internet address. Play with people you trust. Each player meets their own creatures.">The host and each guest can see each other's internet address. Play with people you trust. Each player meets their own creatures.</p>
+    <div id="links"><a id="back" href="../" data-sv="Alla spel" data-en="All games">All games</a><button id="credits-open" data-sv="Tack till" data-en="Credits">Credits</button></div>
   </div>
 </div>
 
 <div id="pause"><div>
   <h2 data-sv="Pausat" data-en="Paused">Paused</h2>
-  <small data-sv="Klicka eller tryck Enter för att fortsätta" data-en="Click or press Enter to go on">Click or press Enter to go on</small>
-  <p><button class="micbtn" aria-pressed="false">Mic off</button></p>
+  <button id="resume" class="go" data-sv="Fortsätt" data-en="Go on">Go on</button>
+  <p class="inroom" data-sv="Dina vänner spelar vidare och ser att du har pausat." data-en="Your friends play on, and can see that you have paused.">Your friends play on, and can see that you have paused.</p>
+  <div id="cf">
+    <label class="ck"><input id="cf-calm" type="checkbox"><span data-sv="Mindre skakningar och blinkningar" data-en="Less shake and flashing">Less shake and flashing</span></label>
+    <label class="ck"><input id="cf-captions" type="checkbox"><span data-sv="Skriv ut varelsernas ljud som text" data-en="Captions for the creatures' sounds">Captions for the creatures' sounds</span></label>
+    <label class="ck" id="cf-sneakrow"><input id="cf-sneak" type="checkbox"><span data-sv="Tryck på C för att börja och sluta smyga" data-en="Tap C to start and stop sneaking">Tap C to start and stop sneaking</span></label>
+    <label class="sl"><span data-sv="Volym" data-en="Volume">Volume</span><input id="cf-volume" type="range" min="0" max="1" step="0.05"></label>
+    <label class="sl"><span data-sv="Hur fort du vrider dig" data-en="Look speed">Look speed</span><input id="cf-look" type="range" min="0.3" max="3" step="0.1"></label>
+    <div class="row">
+      <button id="cf-sound" aria-pressed="true">Sound on</button>
+      <button class="micbtn" aria-pressed="false">Mic off</button>
+      <button id="cf-lang" data-sv="English" data-en="Svenska">Svenska</button>
+    </div>
+    <details id="keys"><summary data-sv="Tangenter" data-en="Keys">Keys</summary><dl>
+      <dt>WASD</dt><dd data-sv="gå, flyg" data-en="walk, fly">walk, fly</dd>
+      <dt data-sv="Skift" data-en="Shift">Shift</dt><dd data-sv="spring, flöde" data-en="run, Flow">run, Flow</dd>
+      <dt>C</dt><dd data-sv="smyg" data-en="sneak">sneak</dd>
+      <dt>F</dt><dd data-sv="tänd eller släck facklan" data-en="torch on or off">torch on or off</dd>
+      <dt>E</dt><dd data-sv="plocka upp, kliv i och ur" data-en="pick up, step in or out">pick up, step in or out</dd>
+      <dt data-sv="G eller vänster musknapp" data-en="G or left mouse button">G or left mouse button</dt><dd data-sv="håll in för att sikta, släpp för att kasta" data-en="hold to aim, let go to throw">hold to aim, let go to throw</dd>
+      <dt data-sv="R eller höger musknapp" data-en="R or right mouse button">R or right mouse button</dt><dd data-sv="håll in: repet" data-en="hold: the rope">hold: the rope</dd>
+      <dt data-sv="Mellanslag" data-en="Space">Space</dt><dd data-sv="hoppa, drifta" data-en="jump, drift">jump, drift</dd>
+      <dt>Q</dt><dd data-sv="skanna" data-en="scan">scan</dd>
+      <dt>X</dt><dd data-sv="ljudkanon" data-en="sonic cannon">sonic cannon</dd>
+      <dt>V, M, P</dt><dd data-sv="kalla på svävaren, ljud, paus" data-en="call the skiff, sound, pause">call the skiff, sound, pause</dd>
+    </dl></details>
+  </div>
 </div></div>
 
-<div id="micpanel" role="dialog" aria-modal="true" aria-labelledby="mic-title"><div class="mp">
+<div id="comfort" class="dlg" role="dialog" aria-modal="true" aria-labelledby="comfort-title"><div class="mp">
+  <h2 id="comfort-title" data-sv="Inställningar" data-en="Comfort and settings">Comfort and settings</h2>
+  <div id="comfort-slot"></div>
+  <div class="row"><button id="comfort-done" class="primary" data-sv="Klar" data-en="Done">Done</button></div>
+</div></div>
+
+<div id="credits" class="dlg" role="dialog" aria-modal="true" aria-labelledby="credits-title"><div class="mp">
+  <h2 id="credits-title" data-sv="Tack till" data-en="Credits">Credits</h2>
+  <ul id="credits-list"></ul>
+  <div class="row"><button id="credits-done" class="primary" data-sv="Klar" data-en="Done">Done</button></div>
+</div></div>
+
+<div id="micpanel" class="dlg" role="dialog" aria-modal="true" aria-labelledby="mic-title"><div class="mp">
   <h2 id="mic-title" data-sv="Mikrofon (valfritt)" data-en="Microphone (optional)">Microphone (optional)</h2>
   <p data-sv="Pratar du högt i labyrinten hör varelserna dig, och ju högre du låter, desto längre bort hörs det." data-en="Talk out loud in the maze and the creatures hear you. The louder you are, the farther it carries.">Talk out loud in the maze and the creatures hear you. The louder you are, the farther it carries.</p>
-  <p class="priv" data-sv="Bara ljudstyrkan just nu används. Inget spelas in, sparas eller skickas någonstans, inte ens till andra spelare." data-en="Only the live loudness is used. Nothing is recorded, stored or sent anywhere, not even to other players.">Only the live loudness is used. Nothing is recorded, stored or sent anywhere, not even to other players.</p>
+  <p class="priv" data-sv="Spelet använder bara hur högt det låter just nu. Inget spelas in, sparas eller skickas någonstans, inte ens till andra spelare." data-en="Only the live loudness is used. Nothing is recorded, stored or sent anywhere, not even to other players.">Only the live loudness is used. Nothing is recorded, stored or sent anywhere, not even to other players.</p>
   <p class="hint" data-sv="Använd hörlurar, annars hör mikrofonen spelet. Spelet är lika rättvist utan mikrofon." data-en="Use headphones, or the microphone hears the game. The game is just as fair without it.">Use headphones, or the microphone hears the game. The game is just as fair without it.</p>
   <div id="mic-meter" aria-hidden="true"><i id="mic-level"></i><b id="mic-thr"></b></div>
   <label class="sens"><span data-sv="Känslighet" data-en="Sensitivity">Sensitivity</span><input id="mic-sens" type="range" min="1" max="25" step="1"></label>
@@ -101,7 +145,9 @@
   <div>
     <h1 data-sv="Kärnankaret är helt" data-en="The Core Anchor is whole">The Core Anchor is whole</h1>
     <p id="end-stats"></p>
-    <small data-sv="Tryck för att fortsätta utforska" data-en="Tap to keep exploring">Tap to keep exploring</small>
+    <button id="again" class="go" data-sv="Spela igen från början" data-en="Play again from the start">Play again from the start</button>
+    <small class="inroom" data-sv="Då lämnar du rummet. Är det ditt rum stängs det." data-en="That leaves the room. If it is yours, it closes.">That leaves the room. If it is yours, it closes.</small>
+    <small data-sv="Klicka eller tryck Enter för att fortsätta utforska" data-en="Tap or press Enter to keep exploring">Tap or press Enter to keep exploring</small>
   </div>
 </div>
 

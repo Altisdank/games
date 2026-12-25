@@ -2,6 +2,24 @@
 // A canyon under a floating sea, the mouth of the Hollow at its foot, one torch, and two shapes
 // barely visible inside. Drawn once on a canvas (and again on resize); no image files.
 import { mulberry } from './util.js';
+import { getLang } from './i18n.js';
+const $ = (id) => document.getElementById(id);
+
+// Once, before applyLang(). code: the room from an invite link, already cleaned; then joining is the main thing.
+export function setupLobby(code) {
+  $('code').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('join').click(); });
+  // The desktop and phone builds have no page of games to go back to.
+  if (location.protocol === 'file:' || window.Capacitor) $('back')?.remove();
+  if (!code) return;
+  $('code').value = code;
+  const plain = { ...$('join').dataset }, named = { sv: `Gå med i rum ${code}`, en: `Join room ${code}` };
+  Object.assign($('join').dataset, named);
+  $('code').addEventListener('input', () => {   // another code: the button must not name the old room
+    Object.assign($('join').dataset, $('code').value.trim().toUpperCase() === code ? named : plain); $('join').textContent = $('join').dataset[getLang()];
+  });
+  $('join').classList.add('primary'); $('solo').classList.remove('primary');
+  $('solo').before($('joinrow')); $('joinrow').classList.add('invited');
+}
 
 export function paintTitlePlate(canvas) {
   if (!canvas) return;
