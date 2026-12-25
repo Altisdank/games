@@ -2,11 +2,14 @@
 // The torch is a real shadow-casting PointLight with layered flicker, so ruins
 // throw moving shadows as you walk.
 import * as THREE from 'three';
-import { clamp, damp } from './util.js';
+import { clamp, damp, sstep } from './util.js';
 import { TUNE } from './tuning.js';
+import { settings } from './settings.js';
+import { Hands } from './hands.js';
 
 // The light sits beside the head, a little behind the eye, so the nearest wall is never a hand's width from it
 // (look.js also clamps point-light falloff under a metre). No shadows: beside the eye they barely show and cost six renders.
+const STRIKE = 0.6;   // seconds: two sparks that fail, then it catches and flares
 const EYE_LIGHT = new THREE.Vector3(0.28, 0.02, 0.12);
 
 // A tallow torch: wooden shaft, a sooty cloth head, a flame of three crossed noise-scrolled quads and rising embers.
@@ -50,25 +53,39 @@ export function createTorch({ mobile = false } = {}) {
   g.add(handle, head, band, fl, embers);
   const light = new THREE.PointLight(0xffa257, 0, 70, 1.5);
   g.userData.light = light;
-  let level = 0, gutter = 0;
+  let level = 0, gutter = 0, strike = 0, was = false;
+  g.userData.settle = (on) => { was = on; strike = 0; level = on ? 1 : 0; };   // lit (or out) from the first frame, no strike
   g.userData.update = (dt, time, on, power = 90) => {
-    level += ((on ? 1 : 0) - level) * Math.min(1, dt * 8);
+    const calm = settings.calm;
+    if (on && !was && !calm) strike = STRIKE;
+    was = on; strike = on ? Math.max(0, strike - dt) : 0;
+    const s = STRIKE - strike;
+    if (strike > 0) level = s < 0.09 ? 0.25 : s < 0.2 ? 0.04 : s < 0.29 ? 0.28 : s < 0.36 ? 0.08 : 0.08 + 1.1 * sstep(0.36, 0.52, s);
+    else level += ((on ? 1 : 0) - level) * Math.min(1, dt * 8);
     // 15% flicker from a sine stack, and now and then an 80 ms gutter
-    if (gutter > 0) gutter -= dt; else if (Math.random() < dt * 0.25) gutter = 0.08;
+    if (gutter > 0) gutter -= dt; else if (!calm && Math.random() < dt * 0.25) gutter = 0.08;
     const f = (0.85 + 0.07 * Math.sin(time * 17.3) + 0.05 * Math.sin(time * 41.7 + 1.3) + 0.03 * Math.sin(time * 7.1)) * (gutter > 0 ? 0.72 : 1);
     light.intensity = power * f * level;
     light.position.set(EYE_LIGHT.x + Math.sin(time * 9) * 0.015, EYE_LIGHT.y, EYE_LIGHT.z + Math.cos(time * 7.3) * 0.015);
     flameMat.uniforms.uT.value = time; flameMat.uniforms.uOn.value = level * (gutter > 0 ? 0.7 : 1);
-    fl.scale.set(1, 0.85 + 0.3 * f, 1); fl.visible = embers.visible = level > 0.03;
+    fl.scale.set(1, 0.85 + 0.3 * f, 1); fl.visible = level > 0.03; embers.visible = level > 0.03 || strike > 0;
+    const burst = strike > 0 ? 1 + 1.4 * (strike / STRIKE) : 1;
     for (let i = 0; i < EN; i++) {
       const t = (time * (0.5 + eSeed[i] * 0.6) + eSeed[i]) % 1;
-      ePos[i * 3] = Math.sin(eSeed[i] * 40 + t * 6) * 0.05 * t; ePos[i * 3 + 1] = t * 0.5; ePos[i * 3 + 2] = Math.cos(eSeed[i] * 30 + t * 5) * 0.05 * t;
+      ePos[i * 3] = Math.sin(eSeed[i] * 40 + t * 6) * 0.05 * t * burst; ePos[i * 3 + 1] = t * 0.5; ePos[i * 3 + 2] = Math.cos(eSeed[i] * 30 + t * 5) * 0.05 * t * burst;
     }
-    eg.attributes.position.needsUpdate = true; embers.material.opacity = 0.9 * level;
+    eg.attributes.position.needsUpdate = true; embers.material.opacity = strike > 0 ? 0.9 : 0.9 * Math.min(1, level); embers.material.size = 0.012 * burst;
   };
   return g;
 }
 
+// Dark twisted hemp, drawn once: seen against lit rock it must stay a line, not a beam.
+function ropeTexture() {
+  const c = document.createElement('canvas'); c.width = 32; c.height = 32;
+  const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, 32, 32); g.strokeStyle = '#777'; g.lineWidth = 5;
+  for (let i = -1; i < 3; i++) { g.beginPath(); g.moveTo(0, i * 16); g.lineTo(32, i * 16 + 16); g.stroke(); }
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; return t;
+}
 
 export class OnFoot {
   constructor(world, camera, mobile) {
@@ -80,24 +97,28 @@ export class OnFoot {
     this.safe = new THREE.Vector3();
     this.rope = null; this.aim = null; this.aimFar = null; this.coyote = 0; this.buffer = 0; this.eye = TUNE.foot.eye;
     this.torch = createTorch({ mobile });
-    this.torch.position.set(0.36, -0.62, -0.78); this.torch.rotation.set(-0.3, 0, -0.2);
-    this.torch.visible = false;
-    camera.add(this.torch);
+    this.hands = new Hands(camera, this.torch); this.hands.rig.visible = false;
     this.light = this.torch.userData.light; camera.add(this.light);
     // With the torch out in the maze: just enough to make out the floor at your feet.
-    this.dim = new THREE.PointLight(0xb8b0a0, 0, TUNE.maze.dimRange, 1); this.dim.position.set(0, 0.2, -1.6); camera.add(this.dim);   // a little ahead, so the floor in front catches it
-    this.line = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.012, 1, 5, 1, true).translate(0, 0.5, 0), new THREE.MeshStandardMaterial({ color: 0xb9823f, roughness: 0.9, emissive: 0x2a1a0c }));
+    this.dim = new THREE.PointLight(0xb8b0a0, 0, TUNE.maze.dimRange, 1); this.dim.position.set(0, 0.2, -1.6); this.dimZ = -1.6; camera.add(this.dim);   // a little ahead, so the floor in front catches it
+    this.line = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.008, 1, 5, 1, true).translate(0, 0.5, 0), new THREE.MeshStandardMaterial({ map: ropeTexture(), color: 0x1a1008, roughness: 1 }));
     this.line.visible = false; this.line.frustumCulled = false;
+    this.held = false;     // something has hold of you: you can look, not move (set by the maze)
+    this.spent = false;    // the rope let go at the hook: no new grab until you have stood on something
+    this.fear = 0;         // 0..1, how much the hands shake (set by the maze)
+    this.slip = new THREE.Vector3(); this.slipT = 0; this.bobAmp = 0; this.creepAmp = 0; this.creep = 0;
   }
   enter(x, z, yaw) {
     this.place(x, this.zone.groundAt(x, z, this.zone.groundAt(x, z) + 1), z, yaw);
-    this.active = true; this.torch.visible = this.light.visible = true;
+    this.active = true; this.hands.rig.visible = true; this.hands.reset(); this.torch.userData.settle(this.torchOn);
   }
   place(x, y, z, yaw = this.yaw) {
     this.pos.set(x, y, z); this.safe.copy(this.pos); this.vel.set(0, 0, 0);
     this.yaw = yaw; this.pitch = 0; this.rope = this.aim = this.aimFar = null; this.line.visible = false; this.grounded = true;
+    this.held = this.spent = this.jumping = false; this.mantleT = this.slipT = this.buffer = 0;
   }
-  leave() { this.active = false; this.torch.visible = this.light.visible = false; this.dim.intensity = 0; this.rope = this.aim = this.aimFar = null; this.line.visible = false; }
+  // Lights are only turned down, never hidden: a change in their number rebuilds every shader.
+  leave() { this.active = this.hands.rig.visible = false; this.light.intensity = this.dim.intensity = 0; this.rope = this.aim = this.aimFar = null; this.line.visible = false; }
   get inMaze() { return !!this.zone.inMaze?.(this.pos); }
 
   // The hook that would be grabbed: ahead of where you look (pitch counts), above you, at a comfortable
@@ -110,6 +131,7 @@ export class OnFoot {
     const fx = -Math.sin(this.yaw) * cp, fy = Math.sin(this.pitch), fz = -Math.cos(this.yaw) * cp;
     let best = null, score = 1e9, keep = 1e9, far = null, farScore = 1e9;
     for (const a of this.zone.anchors) {
+      if (this.zone.anchorOk && !this.zone.anchorOk(a, this.pos)) continue;
       const dx = a.x - this.pos.x, dy = a.y - this.pos.y - 1.5, dz = a.z - this.pos.z;
       const hd = Math.hypot(dx, dz), d = Math.hypot(hd, dy);
       if (dy < R.minUp || d > R.farRange) continue;
@@ -150,18 +172,20 @@ export class OnFoot {
 
   update(dt, time, input) {
     const z = this.zone, T = TUNE.foot, R = TUNE.rope, v = this.vel, maze = this.inMaze ? TUNE.maze : null;
+    const calm = settings.calm, held = this.held, ix = held ? 0 : input.x, iy = held ? 0 : input.y;
     this.yaw -= input.lookX + input.turn * 2.2 * dt; this.pitch = clamp(this.pitch - input.lookY, -1.45, 1.45);
     const fx = -Math.sin(this.yaw), fz = -Math.cos(this.yaw), rx = Math.cos(this.yaw), rz = -Math.sin(this.yaw);
-    let mx = fx * input.y + rx * input.x, mz = fz * input.y + rz * input.x;
+    let mx = fx * iy + rx * ix, mz = fz * iy + rz * ix;
     const len = Math.hypot(mx, mz);
     if (len > 1) { mx /= len; mz /= len; }
     this.crouching = input.crouch && this.grounded;
     const walk = maze ? maze.walk : T.walk;
-    const speed = this.crouching ? (maze ? maze.sneak : T.crouch) : input.boost ? (maze ? maze.run : T.run) : walk;
+    const speed = this.crouching ? (maze ? maze.sneak : T.crouch) : input.boost && !held ? (maze ? maze.run : T.run) : walk;
 
-    this.aim = this.rope ? this.rope.anchor : this.findAnchor();
+    this.aim = this.rope ? this.rope.anchor : this.spent ? null : this.findAnchor();
+    if (this.spent) this.aimFar = null;
     if (this.rope && (!input.rope || (z.ropeOk && !z.ropeOk(this.pos)))) this.release();
-    else if (input.rope && !this.rope && this.aim) this.attach(this.aim);
+    else if (input.rope && !held && !this.rope && this.aim) this.attach(this.aim);
 
     const hs = Math.hypot(v.x, v.z), p = this.pos;
     if (this.rope) {
@@ -180,7 +204,7 @@ export class OnFoot {
       } else { v.x -= v.x * T.airDrag * dt; v.z -= v.z * T.airDrag * dt; }
     }
 
-    if (input.consume('jump')) this.buffer = T.buffer; else this.buffer -= dt;
+    if (input.consume('jump') && !held) this.buffer = T.buffer; else this.buffer -= dt;
     this.coyote = this.grounded ? T.coyote : this.coyote - dt;
     if (this.buffer > 0 && this.coyote > 0 && !this.rope) { v.y = maze ? maze.jump : T.jump; this.grounded = false; this.jumping = true; this.buffer = this.coyote = 0; }
     const g = this.rope ? R.gravity : v.y > 0 ? (this.jumping && !input.jumpHeld ? T.gravityCut : T.gravityRise) : T.gravityFall;
@@ -213,7 +237,7 @@ export class OnFoot {
         if (out > want) { v.x -= nx * (out - want); v.y -= ny * (out - want); v.z -= nz * (out - want); }
       }
       const s = v.length(); if (s > R.maxSpeed) v.multiplyScalar(R.maxSpeed / s);
-      if (p.y > r.anchor.y - 1) this.release();   // never left hanging above the hook
+      if (p.y > r.anchor.y - 1) { this.release(); this.spent = true; v.y = Math.min(v.y, 4); }   // never left hanging above the hook, nor thrown up from it
     }
     const hit = z.collide(p);
     if (hit) { const vn = v.x * hit.x + v.z * hit.z; if (vn < 0) { v.x -= vn * hit.x; v.z -= vn * hit.z; } }
@@ -229,6 +253,7 @@ export class OnFoot {
           for (const reach of [0.45, 0.9]) {
             const qx = p.x + dx * reach, qz = p.z + dz * reach, top = z.groundAt(qx, qz, p.y + 1.7);
             if (top > p.y + 0.05 && top - p.y <= 1.7 && z.groundAt(qx, qz, top + 2.2) <= top + 0.01) {
+              this.slip.set(p.x - qx, p.y - top, p.z - qz); this.slipT = 1;   // the body is up at once, the eyes follow
               p.set(qx, top, qz); v.set(v.x * 0.3, 0, v.z * 0.3); this.mantleT = 0; caught = true; break;
             }
           }
@@ -238,24 +263,35 @@ export class OnFoot {
     }
     const ground = z.groundAt(p.x, p.z, p.y), wasAir = !this.grounded, impact = v.y;
     if (p.y <= ground && v.y <= 0.5) {
-      p.y = ground; v.y = 0; this.grounded = true;
+      p.y = ground; v.y = 0; this.grounded = true; this.spent = false;
+      if (wasAir && impact < -2.5) this.hands.land = Math.min(1, -impact / 12);
       if (wasAir && impact < -3 && this.onLand) this.onLand(impact);
     } else if (p.y > ground + 0.35) this.grounded = false;
     if (this.grounded && !this.rope) z.safeSpot(p, this.safe);
     this.fell = z.fallen(p, v.y, !!this.rope);
-    if (this.fell) { p.copy(this.safe); v.set(0, 0, 0); this.release(); this.grounded = true; }
+    if (this.fell) { p.copy(this.safe); v.set(0, 0, 0); this.release(); this.grounded = true; this.slipT = this.mantleT = 0; this.spent = false; }
 
-    const hsp = Math.hypot(v.x, v.z), moving = this.grounded && hsp > 0.8 && len > 0.05;
+    // A creep with the stick is a sneak, and hopping at a run is as loud as running.
+    const hsp = Math.hypot(v.x, v.z), moving = this.grounded && hsp > 0.35 && len > 0.05;
+    const slow = this.crouching || (maze && hsp < maze.sneak + 0.1);
     // What can be heard of you: 'still' | 'sneak' | 'walk' | 'run' | 'rope' | 'air'
-    this.sound = this.rope ? 'rope' : !this.grounded ? 'air' : !moving ? 'still' : this.crouching ? 'sneak' : hsp > walk + 1 ? 'run' : 'walk';
+    this.sound = this.rope ? 'rope' : !this.grounded ? (maze && hsp > walk + 1 ? 'run' : 'air') : !moving ? 'still' : slow ? 'sneak' : hsp > walk + 1 ? 'run' : 'walk';
     this.noise = { still: 0, sneak: 0.04, walk: 0.4, run: 0.85, rope: 0.6, air: 0.3 }[this.sound];
-    if (moving && !this.crouching) { this.stride += hsp * dt; if (this.stride > 2.6) { this.stride = 0; this.onStep && this.onStep(this.sound === 'run'); } }
+    if (moving && !slow) { this.stride += hsp * dt; if (this.stride > 2.6) { this.stride = 0; this.onStep && this.onStep(this.sound === 'run', this.sound); } }
+    else if (moving) { this.creep += hsp * dt; if (this.creep > 1.7) { this.creep = 0; maze && this.onStep && this.onStep(false, 'sneak'); } }
 
-    const bob = moving ? Math.sin(this.stride / 2.6 * Math.PI) * 0.05 : 0;
+    this.bobAmp = damp(this.bobAmp, moving && !slow && !calm ? 0.05 : 0, 10, dt);
+    this.creepAmp = damp(this.creepAmp, moving && slow && !calm ? 0.02 : 0, 10, dt);
+    const bob = Math.sin(this.stride / 2.6 * Math.PI) * this.bobAmp + Math.sin(this.creep / 1.7 * Math.PI) * this.creepAmp;
     this.eye = damp(this.eye, this.crouching ? T.eyeCrouch : T.eye, 12, dt);
     this.camera.position.set(p.x, p.y + this.eye + bob, p.z);
-    this.camera.rotation.set(this.pitch, this.yaw, 0, 'YXZ');
-    this.torch.position.y = -0.62 + bob * 0.6 + Math.sin(time * 1.7) * 0.006;
+    if (this.slipT > 0) {
+      // Pulled up onto a ledge: up first, then in over the edge.
+      this.slipT = Math.max(0, this.slipT - dt / 0.25);
+      const t = 1 - this.slipT, up = 1 - sstep(0, 0.75, t), along = 1 - sstep(0.2, 1, t);
+      this.camera.position.x += this.slip.x * along; this.camera.position.y += this.slip.y * up; this.camera.position.z += this.slip.z * along;
+    }
+    this.camera.rotation.set(this.pitch - (calm ? 0 : this.hands.nod), this.yaw, 0, 'YXZ');
     const L = maze || T;
     // Close to a wall the flame is held back: probe straight ahead along the floor.
     let near = 3;
@@ -263,18 +299,21 @@ export class OnFoot {
     this.glare = damp(this.glare ?? 1, 0.45 + 0.55 * Math.min(1, Math.max(0, (near - 0.3) / 2)), 6, dt);
     this.torch.userData.update(dt, time, this.torchOn, L.torchPower * this.glare * (1 - 0.55 * (this.gutter || 0)));   // gutter: set by the maze (a draught)
     this.light.distance = L.torchRange; this.light.decay = L.torchDecay;
+    this.hands.update(dt, time, { near, bob, run: this.sound === 'run', lookX: input.lookX + input.turn * 2.2 * dt, lookY: input.lookY, fear: this.fear, level: this.torchOn ? this.glare : 0, busy: !!this.rope, calm });
     // Torch out: a cold, shapeless light that grows as the eye adapts, so floor, wall edges and openings
     // read for several metres. Still far darker than the flame, and it never counts as being lit.
     this.darkT = maze && !this.torchOn ? (this.darkT || 0) + dt : 0;
-    this.adapt = maze ? clamp((this.darkT - maze.adaptDelay) / maze.adaptTime, 0, 1) : 0;
+    this.adapt = !maze ? 0 : this.torchOn ? Math.max(0, (this.adapt || 0) - dt / STRIKE) : clamp((this.darkT - maze.adaptDelay) / maze.adaptTime, 0, 1);
+    // It hangs in front of you: up against a wall it is drawn back and lowered, or it would sit inside the stone.
+    this.dimZ = damp(this.dimZ, -Math.min(1.6, near), 10, dt); this.dim.position.set(0, 0.2, this.dimZ);
     this.dim.distance = maze ? maze.dimRange : 4;
-    this.dim.intensity = damp(this.dim.intensity, maze && !this.torchOn ? maze.dimLight * (0.25 + 0.75 * this.adapt) : 0, 6, dt);
+    this.dim.intensity = damp(this.dim.intensity, maze && !this.torchOn ? maze.dimLight * (0.25 + 0.75 * this.adapt) * clamp(0.4 + 0.6 * (near - 0.35) / 1.25, 0.4, 1) : 0, 6, dt);
 
     this.line.visible = !!this.rope;
     if (this.rope) {
-      const from = hand.set(-0.35, -0.35, -0.6).applyQuaternion(this.camera.quaternion).add(this.camera.position);
+      const from = hand.set(-0.3, -0.36, -0.55).applyQuaternion(this.camera.quaternion).add(this.camera.position);
       const to = tip.copy(this.rope.anchor).sub(from), L = to.length();
-      this.line.position.copy(from); this.line.scale.y = L; this.line.quaternion.setFromUnitVectors(up, to.divideScalar(L));
+      this.line.position.copy(from); this.line.scale.y = L; this.line.material.map.repeat.set(1, L * 6); this.line.quaternion.setFromUnitVectors(up, to.divideScalar(L));
     }
   }
 }

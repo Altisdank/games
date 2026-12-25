@@ -60,6 +60,8 @@ function noise3(x, y, z) {
 }
 const rockPush = (x, y, z) => (noise3(x * 0.55, y * 0.55, z * 0.55) - 0.5) * 0.34 + (noise3(x * 1.9 + 7, y * 1.9, z * 1.9) - 0.5) * 0.16;
 
+const inset = (v, lo, hi, m) => { m = Math.min(m, (hi - lo) / 2); return Math.max(lo + m, Math.min(hi - m, v)); };
+
 export function buildHollow(scene) {
   const group = new THREE.Group(); group.visible = false; scene.add(group);
   const MAT = makeMaterials();
@@ -70,10 +72,9 @@ export function buildHollow(scene) {
     const m = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0), mat);
     m.position.set(HX + (x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2); group.add(m); return m;
   };
-  const solid = (x0, x1, z0, z1, y0 = -40, y1 = 70) => {
-    box(x0, x1, y0, y1, z0, z1, MAT.rock);
-    colliders.push({ minX: HX + x0, maxX: HX + x1, minY: y0, maxY: y1, minZ: z0, maxZ: z1, on: true });
-  };
+  const block = (x0, x1, y0, y1, z0, z1) => colliders.push({ minX: HX + x0, maxX: HX + x1, minY: y0, maxY: y1, minZ: z0, maxZ: z1, on: true });
+  // What stops you goes on far above what you see: no swing carries anyone over a wall.
+  const solid = (x0, x1, z0, z1, y0 = -40, y1 = 70) => { box(x0, x1, y0, y1, z0, z1, MAT.rock); block(x0, x1, y0, 200, z0, z1); };
   const ledge = (x0, x1, z0, z1, top, thick = 2, mat = MAT.stone) => {
     box(x0, x1, top - thick, top, z0, z1, mat);
     // A timber edge and a row of oil lamps, so the next landing reads across the dark.
@@ -89,24 +90,26 @@ export function buildHollow(scene) {
   ledge(-12, 12, -76, -52, 24);
   ledge(-12, 12, -130, -106, 16);
   for (const [y, z] of [[47, -34], [41, -91], [33, -146]]) anchors.push(new THREE.Vector3(HX, y, z));
-  solid(-27, -23, HALL_Z, 6); solid(23, 27, HALL_Z, 6); solid(-27, 27, 6, 10);
+  solid(-34, -23, HALL_Z, 6); solid(23, 34, HALL_Z, 6); solid(-27, 27, 6, 10);
 
   // The maze floor, and the climb shaft beyond it.
-  ledge(-35, 35, -396, HALL_Z, 0, 4, MAT.floor);
+  const Z = CLIMB_Z;
+  ledge(-35, 35, Z - 66, HALL_Z, 0, 4, MAT.floor);
   const mazeParts = buildMaze(group, MAT, rnd, lamps);
+  block(-2, 2, 5, 200, cellZ(6) - 2, cellZ(6) + 2);   // over the door in the tall wall
 
   // The climb shaft: each ledge is reached from the one before, turning round each time.
-  solid(-31, -14, -392, CLIMB_Z, 0, 70); solid(14, 31, -392, CLIMB_Z, 0, 70); solid(-14, 14, -396, -392, 0, 70);
-  box(-14, 14, 5, 70, CLIMB_Z - 1, CLIMB_Z, MAT.rock);   // the face above the maze exit
-  ledge(-12, 12, -392, -374, 12);
-  ledge(-12, 12, -348, -330, 24);
-  ledge(-12, 12, -392, -374, EXIT_Y);
-  for (const [y, z] of [[27, -378], [39, -343], [51, -378]]) anchors.push(new THREE.Vector3(HX, y, z));
-  box(-5, 5, EXIT_Y, EXIT_Y + 8, -392, -391.8, MAT.daylight);
+  solid(-31, -14, Z - 62, Z, 0, 70); solid(14, 31, Z - 62, Z, 0, 70); solid(-14, 14, Z - 66, Z - 62, 0, 70);
+  box(-14, 14, 5, 70, Z - 1, Z, MAT.rock); block(-14, 14, 5, 200, Z, Z + 8);   // the face above the maze exit
+  ledge(-12, 12, Z - 62, Z - 44, 12);
+  ledge(-12, 12, Z - 18, Z, 24);
+  ledge(-12, 12, Z - 62, Z - 44, EXIT_Y);
+  const climbHooks = [[27, Z - 48, -Infinity], [39, Z - 13, 11], [51, Z - 48, 23]].map(([y, z, from]) => { const a = new THREE.Vector3(HX, y, z); a.from = from; anchors.push(a); return a; });
+  box(-5, 5, EXIT_Y, EXIT_Y + 8, Z - 62, Z - 61.8, MAT.daylight);
   // daylight falling down the shaft from the way out
   const shaft = new THREE.Mesh(new THREE.CylinderGeometry(3, 9, 40, 12, 1, true),
     beamMaterial(0xdcd3bc, 0.16));
-  shaft.position.set(HX, EXIT_Y - 12, -386); shaft.rotation.x = 0.12; group.add(shaft);
+  shaft.position.set(HX, EXIT_Y - 12, Z - 56); shaft.rotation.x = 0.12; group.add(shaft);
   buildAnchors(group, anchors);
 
   // Rubble to break up the flat faces of the cave and the shaft, and a roof to close the dark.
@@ -121,7 +124,7 @@ export function buildHollow(scene) {
     rubble.setMatrixAt(i, M.compose(P, Q, S.set(r, r * (roof ? 2.4 : 1), r)));
   }
   rubble.frustumCulled = false; group.add(rubble);
-  box(-35, 35, 66, 67, -396, 10, MAT.rock);
+  box(-35, 35, 66, 67, Z - 66, 10, MAT.rock);
   // Long roots hanging into the swing cave.
   const roots = new THREE.InstancedMesh(new THREE.ConeGeometry(0.25, 1, 5, 1, true).translate(0, -0.5, 0), MAT.wood, 60);
   for (let i = 0; i < 60; i++) {
@@ -139,12 +142,14 @@ export function buildHollow(scene) {
       return g === -Infinity ? -1000 : g;
     },
     // In the maze: no wall or bars within half a metre (the full-move / one-axis slide does the rest).
-    walkable: (x, z) => Math.abs(x - HX) < 34 && z < 9 && z > -395 && clearAt(x, z, 0.5),
+    walkable: (x, z) => Math.abs(x - HX) < 34 && z < 9 && z > Z - 65 && clearAt(x, z, 0.5),
     collide: (p) => resolveBoxes(colliders, p, 0.5, p.y + 0.4, p.y + 1.8),
-    // Come back a couple of steps in from the edge of the ledge you last stood on.
+    // A hook in the climb shaft counts once you stand on the ledge before it: from below, the rope would drag you through that ledge.
+    anchorOk: (a, p) => !climbHooks.includes(a) || p.y >= a.from,
+    // Come back a couple of steps in from the edge of the ledge you last stood on (the middle of a narrow one).
     safeSpot(p, out) {
       const f = platforms.find((f) => Math.abs(f.top - p.y) < 0.1 && p.x >= f.minX && p.x <= f.maxX && p.z >= f.minZ && p.z <= f.maxZ);
-      if (f) out.set(Math.max(f.minX + 2, Math.min(f.maxX - 2, p.x)), f.top, Math.max(f.minZ + 2.5, Math.min(f.maxZ - 2.5, p.z)));
+      if (f) out.set(inset(p.x, f.minX, f.maxX, 2), f.top, inset(p.z, f.minZ, f.maxZ, 2.5));
     },
     inMaze: (p) => inMaze(p.z),
     // No rope under the low roof: no reticle, no grabbing the swing-cave hook through the walls.
@@ -230,6 +235,7 @@ function buildMaze(group, MAT, rnd, lamps) {
   group.add(drips);
 
   // Bars: rusted rods across the cell, at right angles to the way through, on the edge that faces a sealed cage.
+  const fallen = [], heap = mulberry(91);
   const bars = [], reach = distanceField(START[0], START[1], (t) => !blocksBody(t), false);
   const sealed = (c, r) => open(c, r) && reach[idx(c, r)] === Infinity;
   for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
@@ -242,7 +248,15 @@ function buildMaze(group, MAT, rnd, lamps) {
     g.add(rods);
     for (const y of [0.6, 4.4]) { const rail = new THREE.Mesh(new THREE.BoxGeometry(across === 'x' ? 4 : 0.14, 0.14, across === 'x' ? 0.14 : 4), MAT.bars); rail.position.y = y; g.add(rail); }
     bars.push({ c, r, group: g, shake: 0 });
+    // The bars stand at the far edge of their cell but you stop at the near one: fallen stone lies there, so you see why.
+    for (const s of dc || dr ? [-1] : [-1, 1]) for (let i = 0; i < 7; i++) {
+      const o = -1.65 + i * 0.55 + (heap() - 0.5) * 0.2, k = 1.7 + (heap() - 0.5) * 0.25, q = 0.17 + heap() * 0.17;
+      const ex = across === 'x' ? o : (dc || 1) * s * k, ez = across === 'x' ? -(dr || 1) * s * k : o;
+      fallen.push(M.compose(P.set(cellX(c) + ex, q * 0.45, cellZ(r) + ez), Q.setFromEuler(E.set(heap() * 6, heap() * 6, 0)), S.set(q * 1.5, q, q * 1.2)).clone());
+    }
   }
+  const rubble = new THREE.InstancedMesh(grime(new THREE.DodecahedronGeometry(1, 0), 0xffffff, { dark: 0.4, seed: 4 }), MAT.stone, fallen.length);
+  fallen.forEach((m, i) => rubble.setMatrixAt(i, m)); group.add(rubble);
 
   // Gate frames: timber doorways the objective names, a lantern burning over each so they read from afar.
   const frames = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), MAT.wood, (GATES.length + 1) * 3);
