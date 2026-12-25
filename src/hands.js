@@ -52,9 +52,9 @@ export class Hands {
     torch.position.copy(TORCH); torch.rotation.set(-0.3, 0, -0.2);
     this.mat = new THREE.MeshBasicMaterial({ vertexColors: true, fog: false });
     this.left = new THREE.Group(); this.left.visible = false; this.rig.add(this.left);
-    const rock = painted([[new THREE.DodecahedronGeometry(0.07, 0).scale(1.05, 0.85, 1.15), ROCK, 0, 0, 0, 0.4, 0.3, 0.2]]);
+    const rock = painted([[new THREE.DodecahedronGeometry(0.062, 0).scale(1.05, 0.85, 1.15), ROCK, 0, 0, 0, 0.4, 0.3, 0.2]]);
     this.stone = new THREE.Mesh(rock, this.mat); this.stone.position.y = 0.012;
-    this.second = new THREE.Mesh(rock, this.mat); this.second.scale.setScalar(0.72); this.second.position.set(0.055, 0.062, -0.03); this.second.rotation.set(1, 0.6, 0);
+    this.second = new THREE.Mesh(rock, this.mat); this.second.scale.setScalar(0.72); this.second.position.set(0.045, 0.05, -0.035); this.second.rotation.set(1, 0.6, 0);
     this.left.add(new THREE.Mesh(handGeometry(), this.mat), this.stone, this.second);
     this.left.traverse((o) => { o.frustumCulled = false; });
     this.left.position.copy(STONE); this.reset();
@@ -69,7 +69,7 @@ export class Hands {
   // s: { near (metres of free floor ahead), bob, run, lookX, lookY (radians this frame), fear 0..1, level (torch 0..1), busy (rope), calm }
   update(dt, time, s) {
     const calm = s.calm, L = this.left;
-    this.near = damp(this.near, clamp(0.5 + (s.near - 0.35) * 1.2, 0.5, 1), 12, dt); this.rig.scale.setScalar(this.near);
+    this.near = damp(this.near, clamp(0.4 + (s.near - 0.35) * 1.3, 0.4, 1), 12, dt); this.rig.scale.setScalar(this.near);
     // The hands lag a little behind the view, dip on a landing and shake with fear.
     const rate = (v) => (calm ? 0 : clamp(v / Math.max(dt, 1e-3) * 0.012, -0.03, 0.03));
     this.sx = damp(this.sx, rate(s.lookX), 9, dt); this.sy = damp(this.sy, rate(s.lookY), 9, dt);
@@ -92,8 +92,8 @@ export class Hands {
     const e = this.lift < 1 ? 1 - (1 - this.lift) ** 3 : 1, a = this.aim * (1 - out);
     // A narrow (upright) screen: pull the hand in so it stays in the picture.
     const half = Math.tan(this.camera.fov * Math.PI / 360) * -STONE.z * this.camera.aspect, x = Math.max(STONE.x, -half * 0.62);
-    L.position.set(x - 0.03 * a + 0.05 * out + this.sx + jx, STONE.y - 0.3 * (1 - e) - 0.32 * away + 0.055 * a + 0.09 * out * (1 - away) - 0.03 * Math.sin(this.nudge * Math.PI) + bob * 0.6 + dip + this.sy + jy, STONE.z + 0.13 * a - 0.2 * out * (1 - away));
-    L.rotation.set(0.5 * a - 0.8 * out, 0.15, 0.1 * a);
+    L.position.set(x - 0.03 * a + 0.05 * out + this.sx + jx, STONE.y - 0.3 * (1 - e) - 0.32 * away + 0.055 * a + 0.09 * out * (1 - away) - 0.03 * Math.sin(this.nudge * Math.PI) + bob * 0.6 + dip + this.sy + jy, STONE.z + 0.06 * a - 0.2 * out * (1 - away));
+    L.rotation.set(0.25 * a - 0.8 * out, 0.15, 0.1 * a);
     this.stone.visible = this.flick <= 0; this.second.visible = this.flick <= 0 && this.shown > 1;
     // Firelight on it, or the grey of the adapted eye.
     this.lit = damp(this.lit, s.level, 8, dt); const k = this.lit;

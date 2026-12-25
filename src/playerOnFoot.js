@@ -79,7 +79,7 @@ export function createTorch({ mobile = false } = {}) {
   return g;
 }
 
-// Dark twisted hemp, drawn once: seen against lit rock it must stay a line, not a beam.
+// Dark twisted hemp, drawn once. Unlit: the torch beside the hand would turn it into a glowing beam.
 function ropeTexture() {
   const c = document.createElement('canvas'); c.width = 32; c.height = 32;
   const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, 32, 32); g.strokeStyle = '#777'; g.lineWidth = 5;
@@ -101,7 +101,7 @@ export class OnFoot {
     this.light = this.torch.userData.light; camera.add(this.light);
     // With the torch out in the maze: just enough to make out the floor at your feet.
     this.dim = new THREE.PointLight(0xb8b0a0, 0, TUNE.maze.dimRange, 1); this.dim.position.set(0, 0.2, -1.6); this.dimZ = -1.6; camera.add(this.dim);   // a little ahead, so the floor in front catches it
-    this.line = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.008, 1, 5, 1, true).translate(0, 0.5, 0), new THREE.MeshStandardMaterial({ map: ropeTexture(), color: 0x1a1008, roughness: 1 }));
+    this.line = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.008, 1, 5, 1, true).translate(0, 0.5, 0), new THREE.MeshBasicMaterial({ map: ropeTexture(), color: 0x4a3420 }));
     this.line.visible = false; this.line.frustumCulled = false;
     this.held = false;     // something has hold of you: you can look, not move (set by the maze)
     this.spent = false;    // the rope let go at the hook: no new grab until you have stood on something

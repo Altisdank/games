@@ -252,6 +252,7 @@ export class MazeRun {
       tr('Håll <b>Kasta</b>. Sikta förbi dörren, lite uppåt, och släpp.', 'Hold <b>Throw</b>. Aim past the door, a little up, and let go.'), 9);
   }
   get reach() { return this.foot.pos.y < 4 && !this.shot.e && this.stones.canPick(this.foot.pos); }   // a stone he could pick up right now
+  get learning() { return this.aiming && this.stones.carried > 0 && this.throws < 2; }   // aiming one of his first throws
   // The line for this very moment. Until he has thrown twice, a stone in the hand says what to do with it.
   context() {
     const S = this.stones, m = this.mobile;

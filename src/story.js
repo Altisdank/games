@@ -312,8 +312,8 @@ export class Story {
     if (playing) this.lessons(g);
     this.teachT -= dt;
     // A stone within reach goes before any lesson, and is said loud.
-    const reach = this.inMaze && !maze.chasing && maze.reach;
-    hud.prompt(!playing ? '' : !reach && this.teachT > 0 && G.phase === 'foot' ? this.teachText : this.context(g), reach);
+    const reach = this.inMaze && !maze.chasing && maze.reach, now = reach || (this.inMaze && maze.learning);
+    hud.prompt(!playing ? '' : !now && this.teachT > 0 && G.phase === 'foot' ? this.teachText : this.context(g), reach);
     hud.warn(warn);
     hud.threat(maze.threat, this.inMaze, maze.stalkers.list.some((e) => e.sees));   // only a Watcher with your light in its eyes means Seen
     return { target: this.fade || G.won ? null : target };

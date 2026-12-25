@@ -35,7 +35,7 @@ export class Stones {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(ARC_POINTS * 3), 3));
     this.arc = new THREE.Points(g, new THREE.PointsMaterial({ color: 0xe2d9c4, size: 0.09, transparent: true, opacity: 0.8, depthWrite: false, fog: false }));
     this.arc.visible = false; this.arc.frustumCulled = false; group.add(this.arc);
-    this.ring = new THREE.Mesh(new THREE.RingGeometry(0.4, 0.5, 28), new THREE.MeshBasicMaterial({ color: 0xe2d9c4, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false, depthTest: false, fog: false }));
+    this.ring = new THREE.Mesh(new THREE.RingGeometry(0.36, 0.5, 28), new THREE.MeshBasicMaterial({ color: 0xe2d9c4, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false, depthTest: false, fog: false }));
     this.ring.add(new THREE.Mesh(new THREE.CircleGeometry(0.09, 10), this.ring.material));
     this.ring.visible = false; this.ring.renderOrder = 5; group.add(this.ring);
     this.markMaps = [markTexture(true), markTexture(false)];
@@ -150,7 +150,9 @@ export class Stones {
     if (hit === 'wall') {
       if (blocksBody(tileAtPos(pos.x + was.x * 0.012, pos.z))) normal.set(-Math.sign(was.x), 0, 0); else normal.set(0, 0, -Math.sign(was.z));
     } else normal.set(0, hit === 'roof' ? -1 : 1, 0);
-    this.ring.position.copy(pos).addScaledVector(normal, hit === 'floor' ? -0.05 : 0.02); this.ring.quaternion.setFromUnitVectors(FLAT, normal);
+    this.ring.position.copy(pos).addScaledVector(normal, hit === 'floor' ? -0.05 : 0.02);
+    // Leaning a little toward the eye: flat on a far floor it would be a hair-thin line.
+    this.ring.quaternion.setFromUnitVectors(FLAT, normal.multiplyScalar(1.6).add(was.copy(aim.origin).sub(pos).normalize()).normalize());
     this.ring.scale.setScalar(clamp(pos.distanceTo(aim.origin) / 9, 0.7, 2));
   }
 }
