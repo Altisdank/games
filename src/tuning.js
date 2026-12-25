@@ -51,8 +51,10 @@ export const TUNE = {
     // Fury, when one of them has died: within `range` metres along the floor they howl for `howl` seconds, run to
     // the edge where it went, and for `time` seconds chase `speed` times faster (still slower than your run), hear
     // walking and running `hear` times further, keep a lost trail `lose` times longer and search `search` seconds.
-    // Sneaking, stillness and darkness work exactly as before.
-    fury: { range: 60, howl: 1.5, time: 45, speed: 1.12, hear: 1.3, lose: 2, search: 7, sniffCooldown: 7 },
+    // And they smell you: `scent` metres along the floor, round corners and in the dark, once they have been at the edge.
+    // They come right up to you at `nose` times their chase speed, again and again. Still and silent you are not taken:
+    // that rule never breaks.
+    fury: { range: 60, howl: 1.5, time: 45, speed: 1.12, hear: 1.3, lose: 2, search: 7, sniffCooldown: 7, scent: 24, nose: 0.7 },
   },
   hintAfter: 25,
   flight: { climb: 24, ceiling: 170 },

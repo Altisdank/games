@@ -467,7 +467,7 @@ section('bridge', async () => {
   // they answer one after another, from about a second after the body lands
   await until(page, () => __aetheris.story.maze.stalkers.list.some((e) => !e.dead && e.fury > 0), null, 20);
   f = await foes(); const warn = await text(page, 'warn');
-  check(f.some((e) => !e.dead && e.fury > 0) && /They know/.test(warn), `the others are furious, and the screen says so (${f.filter((e) => e.fury > 0).map((e) => e.id).join(',') || 'none'}; "${warn}")`);
+  check(f.some((e) => !e.dead && e.fury > 0) && /smell you/.test(warn), `the others are furious, and the screen says so (${f.filter((e) => e.fury > 0).map((e) => e.id).join(',') || 'none'}; "${warn}")`);
   await shot(page, '31-bridge-fury');
   // caught: the dead stay dead, the fury is over, the warning is gone
   const st = await ev(page, () => { const a = __aetheris; a.story.maze.respawn(); return a.story.maze.stalkers.list.map((e) => ({ dead: !!e.dead, fury: e.fury || 0 })); });

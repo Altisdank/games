@@ -62,9 +62,12 @@ When one dies, every living beast within 60 m along the floor:
 - stands still and howls for 1.5 s (this is your time to hide),
 - runs to the edge where it died, not to you,
 - is furious for 45 s: chase speed x1.12 (still slower than your run of 7.4), hears walking and running x1.3, gives up half as fast, searches 7 s.
-Sneaking and standing still and dark work exactly as before: the rules you learned never break. Caged ones only throw themselves at the bars. Being caught ends the fury, so a death never leads to a harder retry.
 
-The player must understand it without a manual: the howl, a line on the screen ("They know. Go dark. Stand still."), the heart beating harder, eyes and jaws redder and faster while it lasts.
+- smells you (the owner's wish): 24 m along the floor, round corners and in the dark, once it has been at the edge. It comes right up to your face, and again after 7 s. Not at a checkpoint.
+
+Standing still and silent still saves you, also with one at your face: the rules you learned never break. Caged ones only throw themselves at the bars. Being caught ends the fury, so a death never leads to a harder retry.
+
+The player must understand it without a manual: the howl, a line on the screen ("They are furious. Now they can even smell you. Go dark. Stand still.", then "It has your scent. Stand dead still." while one follows its nose to you), the heart beating harder, eyes and jaws redder and faster while it lasts.
 
 ## Picking up and throwing must be obvious
 - Stones near you glint in a slow pulse and carry a small floating mark when within 6 m, also with the torch out.
@@ -85,7 +88,7 @@ What differs from the text above, or was not decided there:
 - **The Listener of room 1 paces the edge row itself**, so it is at the lip within a second or two: lean 1.2 s, cry, and the body lands 2.5 s after it stepped out. The whole thing takes 4 to 5 s. Running or walking near it while it leans turns it on you instead.
 - **A fall ends 6 m down**, not at the bottom: a scream, black, and you stand on the bank (or the island) you last stood on. Below the floor only the pit is open, so nobody drifts in under a bank. The scream is heard at 30 m by Listeners and 18 m by Stares; they come to look at where you fell, they do not chase.
 - **A beast is `dead`, never `off`.** A retry keeps the dead dead and ends the fury; a new run brings everyone back. A continued run (Continue on the start screen) does not remember the dead yet.
-- **Fury**: 60 m along the floor from the edge, howls from 1 s after the body lands and 0.4 to 1.2 s apart (four voices at most), 1.5 s standing, then a run to the edge (each its own cell along the bank), 45 s from the howl. Chase 1.12 times faster, a walk or a run heard 1.3 times further, a lost trail kept twice as long, 7 s of searching. A sleeper leaves its door for it and goes back afterwards. The screen says "They know. Go dark. Stand still." for the first six seconds.
+- **Fury**: 60 m along the floor from the edge, howls from 1 s after the body lands and 0.4 to 1.2 s apart (four voices at most), 1.5 s standing, then a run to the edge (each its own cell along the bank), 45 s from the howl. Chase 1.12 times faster, a walk or a run heard 1.3 times further, a lost trail kept twice as long, 7 s of searching. A sleeper leaves its door for it and goes back afterwards. The screen says "They are furious. Now they can even smell you. Go dark. Stand still.", then "It has your scent. Stand dead still." while one follows its nose to you for the first six seconds.
 - **Planks**: 1.6 m wide, boards across with a gap here and there, a beam under each side, a rope up into the dark at each cell, two posts and a small oil lamp where they meet a bank. A walk or a run on them is heard twice as far and creaks; a sneak does not.
 - **With a friend**: his stone down a pit is heard by your beasts too. When one of his falls, yours hear the cry and are furious; your own copy lives on.
 - **Not built**: the cold light is only a faint haze standing in the pit (nobody has judged it on a real screen); the "dying lamp" gives no light of its own (no light may be added: only its flame is seen); the Stare of room 2 paces, it does not stand and look out.
@@ -94,4 +97,4 @@ Not verified by anybody: whether the rooms frighten, whether 45 s of fury is too
 
 ## After the review (2026-12-25)
 Nine agents that had not built the rooms went through them: 34 findings, 32 of them attacked by a second agent and confirmed. Mended: a crash that froze the picture (a step on the planks in the last moment of the groping), a beast that stood in front of you on the bridge for ever, a second fall while the key was still held, being taken in mid-fall, beasts standing on air, two in one spot, a lured one that rose again after a retry, stones lost against the pit wall, a room emptied by a friend's kill, and the texts. Changed numbers: B5 paces columns 5 to 11, W3 columns 2 to 5, the stones of the first room lie beside the bridge head, a furious Stare also hears a walk. A continued run wakes with the torch out from row 7 on.
-Decided by the owner afterwards: a fall while one chases you counts as taken. Still his to decide: letting yourself be taken after a kill ends the fury while the dead stay dead.
+Decided by the owner afterwards: a fall while one chases you counts as taken. Being taken after a kill ends the fury while the dead stay dead: he decided to keep it so.

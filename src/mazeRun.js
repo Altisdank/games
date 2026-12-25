@@ -271,9 +271,10 @@ export class MazeRun {
     this.alarm = '';   // what kind of warning it is, for the lessons that may stand beside it
     if (st.closest && !ch) return this.voiceOn ? tr('Rör dig inte. Inte ett ljud. Den hör din röst.', 'Do not move. Not a sound. It can hear your voice.') : tr('Rör dig inte. Inte ett ljud.', 'Do not move. Not a sound.');
     if (list.some((e) => e.state === 'sniff' && e.visit && !e.close && e.pathDist < 16)) return tr('Något kommer. Stå helt still.', 'Something is coming. Stand completely still.');
+    if (!ch && list.some((e) => e.state === 'sniff' && e.furyT > 0 && !e.close && e.pathDist < TUNE.maze.fury.scent)) return tr('Den har fått upp din lukt. Stå blickstilla.', 'It has your scent. Stand dead still.');
     const light = list.some((e) => e.kind === 'watcher' && (e.sees || (e.spilt && !e.sealed)) && (this.scared || e.id !== 'w0'));   // it must not give the first scare away
     // One went over the edge: the first seconds belong to the howling, unless one of them has you already.
-    if (this.furyT > 0 && !ch && !light && !list.some((e) => e.hears)) return tr('De vet. Släck och stå still.', 'They know. Go dark. Stand still.');
+    if (this.furyT > 0 && !ch && !light && !list.some((e) => e.hears)) return tr('De är rasande. Nu kan de till och med lukta dig. Släck och stå still.', 'They are furious. Now they can even smell you. Go dark. Stand still.');
     // `chasing` only counts one that can reach you: a caged one is beaten by the dark or by stillness.
     if (ch) this.alarm = ch.kind === 'watcher' ? 'eye' : this.foot.voice > 0 ? 'voice' : 'ear';
     if (ch && ch.kind === 'blind' && this.foot.voice > 0) return tr('Den följer din röst. Ta dig undan, sedan inte ett ljud.', 'It follows your voice. Get clear, then not a sound.');

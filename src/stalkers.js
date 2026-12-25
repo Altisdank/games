@@ -123,7 +123,7 @@ export class Stalkers {
     if (e.state !== state) {
       e.t = e.closeT = e.moveT = e.stuckT = e.rush = 0; e.lured = false; e.edge = null; e.reach = 0;
       if (state === 'chase' && !quiet) { this.cry(e); this.sound(e, (pan, vol, m) => this.audio.jaw(pan, Math.max(vol, 0.3), 'snap', m)); }
-      if (e.state === 'sniff') { e.close = false; e.visit = false; e.sniffCd = TUNE.maze.sniffCooldown; }
+      if (e.state === 'sniff') { e.close = false; e.visit = false; e.sniffCd = e.furyT > 0 ? TUNE.maze.fury.sniffCooldown : TUNE.maze.sniffCooldown; }
     }
     e.state = state;
     if (at) e.target.set(at.x, 0, at.z);
@@ -246,6 +246,10 @@ export class Stalkers {
     if (perceive && e.sus >= 1) { this.go(e, 'chase'); return; }
     if (spill && !perceive && e.sus > M.investigateAt) { this.go(e, 'investigate', spill); e.lured = false; }
     else if (perceive && e.sus > M.investigateAt && e.state !== 'investigate') this.go(e, 'investigate');
+    // Furious, it has your scent from far off: no wall and no dark hides that.
+    else if (e.furyT > 0 && awake && !this.safe && !perceive && !spill && e.sniffCd <= 0 && !(e.state === 'investigate' && e.lured) && e.state !== 'reach' && !e.sealed && !e.blocked && e.pathDist < M.fury.scent) {
+      this.go(e, 'sniff', p.pos); e.linger = 0; this.sound(e, (pan, vol, m) => this.audio.sniff(pan, vol, m));
+    }
     // Close, it cannot see or hear you, but it smells something: it comes to find out.
     else if (awake && !this.safe && !perceive && !spill && e.sniffCd <= 0 && !(e.state === 'investigate' && e.lured) && e.state !== 'reach' && e.los && e.pathDist < e.S.scent && !e.blocked) { this.go(e, 'sniff'); e.linger = 0; e.target.set(p.pos.x, 0, p.pos.z); }
     if (e.state === 'search' && e.t > (e.furyT > 0 ? M.fury.search : M.search)) this.go(e, 'return');
@@ -266,7 +270,7 @@ export class Stalkers {
       // Walk up to an arm's length from you, then stand there, facing you, as long as it takes.
       const d = Math.hypot(e.target.x - e.pos.x, e.target.z - e.pos.z);
       if (d > S.sniffStop + 0.05 && e.linger <= 0) {
-        if (this.walk(e, e.target, d > 6 ? S.investigate : S.patrol * 0.8, dt, S.sniffStop) || e.stuckT > 1.5) e.linger = 0.001;
+        if (this.walk(e, e.target, d > 6 ? (e.furyT > 0 ? S.chase * M.fury.nose : S.investigate) : S.patrol * 0.8, dt, S.sniffStop) || e.stuckT > 1.5) e.linger = 0.001;
       } else {
         e.linger += dt;
         if (e.d < M.faceMin) this.keepOff(e, M.faceMin, 2 * dt);   // it ran right up to you: the head needs room

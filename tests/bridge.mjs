@@ -301,6 +301,21 @@ const down = (c, r) => new THREE.Vector3(cellX(c), -1.1, cellZ(r));   // where a
   check(taken === 0, `furious beasts all around and you still, silent and dark: taken ${taken} of ${tries}`);
 }
 {
+  // The nose: furious, it finds you still, silent, dark and out of sight, comes right up to you, and does not take you.
+  const F = TUNE.maze.fury, find = (mad, c, r, place = {}) => {
+    const st = stage(L1), e = st.by(L1), you = V(c, r); run(st, you, 0.1, () => place);
+    if (mad) st.enrage(new THREE.Vector3(cellX(8), 0, cellZ(far1)));
+    let from = 0, face = false, blind = false, visits = 0, was = '';
+    const res = run(st, you, 40, () => { if (e.state === 'sniff' && was !== 'sniff') { visits++; from = Math.max(from, e.pathDist); if (!e.los) blind = true; } was = e.state; face ||= !!e.close; return place; });
+    return { from, face, blind, visits, by: res.by };
+  };
+  const spots = []; for (let r = far1; r < far1 + 8; r++) for (let c = 1; c < M.COLS - 1; c++) if (tileAt(c, r) === '.' && M.distanceField(8, far1)[M.idx(c, r)] < F.scent - 4 && M.distanceField(8, far1)[M.idx(c, r)] > 8) spots.push([c, r]);
+  const mad = spots.map((s) => find(true, ...s)), calm = spots.map((s) => find(false, ...s));
+  check(spots.length > 3 && mad.every((m) => m.visits && m.face && !m.by) && Math.max(...mad.map((m) => m.from)) > 9 && mad.some((m) => m.blind), `furious, it smells you from up to ${Math.max(...mad.map((m) => m.from)).toFixed(0)} m, also with no sight of you: ${mad.filter((m) => m.face).length} of ${spots.length} times at your face, taken ${mad.filter((m) => m.by).length}`);
+  check(calm.every((m) => m.from <= TUNE.maze.blind.scent), `calm, it smells you no further than ${TUNE.maze.blind.scent} m, as before`);
+  check(find(true, ...spots[0], { safe: true }).visits === 0, 'at a checkpoint nothing comes to smell you, furious or not');
+}
+{
   // Sneaking under fury is heard no further than before; walking is.
   const F = TUNE.maze.fury, H = TUNE.maze.blind.hear;
   // along the far bank of the first room, so many cells from it
@@ -342,7 +357,7 @@ const down = (c, r) => new THREE.Vector3(cellX(c), -1.1, cellZ(r));   // where a
   check(new Set(goals).size === goals.length && /bridge/i.test(goals[3]) && /chasm/i.test(goals[5]) && /Get out/.test(goals[6]), `the objective names each stretch in turn, the two rooms too (${goals.slice(3).join(' | ')})`);
 
   // a kill hundreds of metres away is no business of yours
-  { maze.reset(); st.reset(0); walker.place(cellX(8), 0, cellZ(3), 0); tick(0.2); maze.furyT = 0; maze.friendFell(L2, new THREE.Vector3(cellX(8), 0, cellZ(pit2.r1 + 1))); check(!/They know/.test(maze.warning()), 'a friend\'s kill far below says nothing to you by the entrance'); Object.assign(maze, { entered: true, scared: true, visited: true, sinceEnter: 99 }); }
+  { maze.reset(); st.reset(0); walker.place(cellX(8), 0, cellZ(3), 0); tick(0.2); maze.furyT = 0; maze.friendFell(L2, new THREE.Vector3(cellX(8), 0, cellZ(pit2.r1 + 1))); check(!/smell you/.test(maze.warning()), 'a friend\'s kill far below says nothing to you by the entrance'); Object.assign(maze, { entered: true, scared: true, visited: true, sinceEnter: 99 }); }
   // the first bank teaches the planks, and with a stone in the hand, the drop
   at(8, near1); story.taught.clear(); story.teachT = 0; maze.stones.carried = 0; tick(0.2);
   const first = story.teachText; story.teachT = 0; maze.stones.carried = 1; tick(0.2);
@@ -386,10 +401,10 @@ const down = (c, r) => new THREE.Vector3(cellX(c), -1.1, cellZ(r));   // where a
   tick(9);
   check(!!stone && heardN('stoneDrop') === 1 && heardN('stoneHit') === 0 && told.length === 1 && told[0][0] === L1 && told[0][1] === far1 && L.dead, `a thrown stone goes down the drop (one long rattle), and ${L1} follows it: told once, at the far edge (${JSON.stringify(told)})`);
   tick(0.5); const warn = maze.warning();
-  check(/They know/.test(warn) && heardN('fallCry') === 1 && heardN('bodyFall') === 1, `the screen says "${warn}"`);
+  check(/smell you/.test(warn) && heardN('fallCry') === 1 && heardN('bodyFall') === 1, `the screen says "${warn}"`);
   // a retry: the dead stay dead, the warning is gone
   maze.respawn(); tick(0.2);
-  check(L.dead && !/They know/.test(maze.warning()) && st.fury === 0, 'after a retry it is still dead, and nothing says "They know"');
+  check(L.dead && !/smell you/.test(maze.warning()) && st.fury === 0, 'after a retry it is still dead, and nothing says they can smell you');
 
   // a friend's beast fell in his game: yours hear it and are furious; your own copy goes only if it is nowhere near
   maze.reset(); Object.assign(maze, { entered: true, scared: true, visited: true, sinceEnter: 99 }); st.reset(0);
