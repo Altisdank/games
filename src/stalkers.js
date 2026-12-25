@@ -95,7 +95,7 @@ export class Stalkers {
   lunge(id, at) {
     const e = this.list.find((e) => e.id === id); if (!e || e.off || e.dead) return null;
     e.sus = 1; e.lunge = 1.6; this.go(e, 'chase', at, true); e.lost = 0;   // quiet: this one shriek is the scare
-    this.sound(e, (pan) => this.audio.watcherShriek(pan, 1, false), 60);
+    this.soundAt(e.pos, 60, (pan) => this.audio.watcherShriek(pan, 1, false));   // always at full strength, whatever the last distance was
     return e;
   }
   go(e, state, at = null, quiet = false) {

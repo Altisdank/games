@@ -224,7 +224,7 @@ for (const [name, ways] of [['first gallery', [[[9, 17], [9, 18], [6, 18], [6, 2
 
 // ---- sound: one shriek at the first scare, breaths never overlap
 {
-  const st = stage('w0'), pos = V(8, 8); run(st, pos, 0.1); st.calls.length = 0; st.lunge('w0', pos);
+  const st = stage('w0'), pos = V(8, 8); run(st, V(8, 30), 0.1); st.calls.length = 0; st.lunge('w0', pos);   // set down there in one step: the distance it knows is stale
   const n = (k) => st.calls.filter((c) => c[0] === k).length;
   assert(n('watcherShriek') === 1 && n('jaw') === 0, `the first scare: ${n('watcherShriek')} shriek`);
 }
