@@ -28,7 +28,7 @@
   "build": {
     "appId": "com.aetheris.chronodrift",
     "productName": "AetherisChronoDrift",
-    "files": ["index.html", "style.css", "src/**", "vendor/**", "electron/**"],
+    "files": ["index.html", "style.css", "src/**", "vendor/**", "assets/audio/game/**", "electron/**"],
     "directories": { "output": "dist" },
     "win": { "target": "portable" },
     "portable": { "artifactName": "AetherisChronoDrift.exe" }
