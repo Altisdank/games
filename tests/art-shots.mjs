@@ -48,12 +48,12 @@ const VIEWS = [
   ['deep-south', 14, 43, W_],
   // the last door
   ['last-row', 4, 45, E],
-  ['last-door', 8, 45, 0, 0, 0, 1],
-  ['concept', 8, 45, 0, 0, 0, 1.7],   // a straight corridor toward a bulkhead door, as in the owner's concept picture
+  ['last-door', 8, 45, 0, 0, 0, 0.6],
+  ['concept', 8, 47, N, 0, 0, -1.2],   // a straight corridor toward a bulkhead door, as in the owner's concept picture
   ['fan', 12, 13, E, 0.05],
   ['switchboard', 8, 18, 0, 0, 0, 1.2],
   ['tanks', 11, 36, N, 0.1, 0, -0.8],
-  ['vault', 8, 47, W_, 0, 0.6, -0.5],
+  ['vault', 8, 46, W_, 0, 0.6, -0.5],
   ['hook', 8, 27, -0.77, 0.05, 0, -1.2],
   ['lift', 9, 53, N, 0, 0.3, 0],
   ['clock', 8, 3, 0, 0.75],

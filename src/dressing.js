@@ -85,7 +85,8 @@ const tiled = (g, size, draw) => { for (const ox of [-size, 0, size]) for (const
 // Cast walls of the old city: panels two metres wide and one high, a joint between them, tie holes near their
 // corners with rust under some, fine grain, pores and hairline cracks. One canvas is four metres (sampled at 0.25),
 // so the joints fall on the cells. The two wall directions are sampled half a panel out of step (look.js), which
-// reads as the bond of the panels. What is large on a wall, the damp and the water mark, is in the vertices.
+// reads as the bond of the panels. Nothing in it marks one panel out, or it would come back on every panel: what
+// is large on a wall, the damp and the water mark, is in the vertices, and its cracks and stains are painted on.
 // Mid-grey: the material sets the colour.
 export const castTexture = (size = 512) => once('cast' + size, () => {
   const c = document.createElement('canvas'); c.width = c.height = size;
@@ -103,60 +104,68 @@ export const castTexture = (size = 512) => once('cast' + size, () => {
   for (let j = 0; j < 4; j++) { const y = j * size / 4 + 1; g.fillStyle = 'rgba(20,16,14,0.6)'; g.fillRect(0, y - k, size, 2 * k); g.fillStyle = 'rgba(236,228,210,0.18)'; g.fillRect(0, y + k, size, 1.2 * k); }
   for (let j = 0; j < 4; j++) for (let i = 0; i < 2; i++) for (const [du, dv] of [[0.06, 0.07], [0.44, 0.07], [0.06, 0.18], [0.44, 0.18]]) {   // tie holes near the corners of each panel
     const x = ((i * 0.5 + 0.25 + du) % 1) * size, y = (j * 0.25 + dv) * size;
-    if (r() < 0.3) { const len = (10 + r() * 34) * k, run = g.createLinearGradient(0, y, 0, y + len); run.addColorStop(0, 'rgba(70,38,24,0.4)'); run.addColorStop(1, 'rgba(70,38,24,0)'); g.fillStyle = run; g.fillRect(x - 2 * k, y, 4 * k, len); }
+    if (r() < 0.12) { const len = (6 + r() * 12) * k, run = g.createLinearGradient(0, y, 0, y + len); run.addColorStop(0, 'rgba(70,38,24,0.22)'); run.addColorStop(1, 'rgba(70,38,24,0)'); g.fillStyle = run; g.fillRect(x - 2 * k, y, 4 * k, len); }
     dot(x, y, 3.1 * k, 0.88);
-  }
-  for (let i = 0; i < 11; i++) {   // the skin has broken off along the joints: darker stone shows, with a pale broken edge
-    const onV = r() < 0.5, x = onV ? (r() < 0.5 ? 0.25 : 0.75) * size + (r() - 0.5) * 8 * k : r() * size, y = onV ? r() * size : Math.floor(r() * 4) * size / 4 + (r() - 0.5) * 8 * k, pts = [], n = 9 + Math.floor(r() * 4), s = (7 + r() * 13) * k;
-    for (let j = 0; j < n; j++) { const an = j / n * 6.28, rad = s * (0.45 + r() * 0.7); pts.push([x + Math.cos(an) * rad * (onV ? 0.8 : 1.15), y + Math.sin(an) * rad * (onV ? 1.15 : 0.8)]); }
-    tiled(g, size, () => { g.beginPath(); pts.forEach(([px, py], j) => (j ? g.lineTo(px, py) : g.moveTo(px, py))); g.closePath(); g.fillStyle = 'rgba(38,30,26,0.4)'; g.fill(); g.strokeStyle = 'rgba(236,228,210,0.28)'; g.lineWidth = 1.2 * k; g.stroke(); });
-  }
-  g.lineCap = 'round';
-  for (let i = 0; i < 6; i++) {   // hairline cracks
-    let x = r() * size, y = r() * size, a = r() * 6.28;
-    const pts = [[x, y]]; for (let s = 0; s < 12; s++) { a += (r() - 0.5) * 1.2; x += Math.cos(a) * 9 * k; y += Math.sin(a) * 9 * k; pts.push([x, y]); }
-    g.strokeStyle = `rgba(20,16,14,${0.35 + r() * 0.3})`; g.lineWidth = 0.8 + r() * 0.7;
-    tiled(g, size, () => { g.beginPath(); pts.forEach(([px, py], j) => (j ? g.lineTo(px, py) : g.moveTo(px, py))); g.stroke(); });
   }
   return canvasTexture(c);
 });
 
-// The floor of the cellars: poured slabs two metres square with a joint between, chipped along it, stained and
-// scuffed. The joints fall a metre either side of the middle of a cell, so a corridor has a lane down its middle.
-// Alpha marks the dips where water stands (low = wet and shiny), as in the floor texture of look.js.
-export const slabTexture = (size = 512) => once('slab' + size, () => {
+// The floor of the cellars: poured slabs two metres square, broken: cracks run across them, corners are chipped
+// off, each has its own tone. Dark still water lies between them, along the joints and the cracks and in a low
+// place here and there. The joints fall a metre either side of the middle of a cell.
+// Alpha marks the water (low = wet and mirror-like), as in the floor texture of look.js. wet: how much of the
+// floor is under water (0.2: a fifth).
+export const slabTexture = (size = 512, wet = 0.2) => once('slab' + size + wet, () => {
   const c = document.createElement('canvas'); c.width = c.height = size;
-  const g = c.getContext('2d'), img = g.createImageData(size, size), r = mulberry(57);
-  const n1 = tileNoise(21, 6), n2 = tileNoise(22, 24), n3 = tileNoise(23, 96), nw = tileNoise(24, 5), k = size / 512;
+  const g = c.getContext('2d'), r = mulberry(57), k = size / 512;
+  const n1 = tileNoise(21, 6), n2 = tileNoise(22, 24), n3 = tileNoise(23, 96), nw = tileNoise(24, 3), nj = tileNoise(25, 10);
+  // cracks first, as lines of points: the water follows them
+  const cracks = [];
+  for (let i = 0; i < 11; i++) {
+    let x = r() * size, y = r() * size, a = r() * 6.28; const pts = [[x, y]];
+    for (let j = 0, n = 8 + Math.floor(r() * 14); j < n; j++) { a += (r() - 0.5) * 0.9; x += Math.cos(a) * 11 * k; y += Math.sin(a) * 11 * k; pts.push([x, y]); }
+    cracks.push({ pts, wide: 0.8 + r() * 1.6, wet: r() < 0.55 });
+  }
+  const near = new Float32Array(size * size).fill(99);   // how far each point is from a wet crack, in pixels
+  for (const { pts, wet: w } of cracks) if (w) for (let j = 0; j < pts.length - 1; j++) for (let t = 0; t <= 1; t += 0.12) {
+    const px = pts[j][0] + (pts[j + 1][0] - pts[j][0]) * t, py = pts[j][1] + (pts[j + 1][1] - pts[j][1]) * t, R = Math.ceil(12 * k);
+    for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++) { const xx = ((Math.round(px) + dx) % size + size) % size, yy = ((Math.round(py) + dy) % size + size) % size, d = Math.hypot(dx, dy), q = yy * size + xx; if (d < near[q]) near[q] = d; }
+  }
+  const img = g.createImageData(size, size), water = new Uint8Array(size * size), level = 0.42 + wet * 0.9;
   for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
-    const u = x / size, v = y / size, wet = nw(u * 5, v * 5) * 0.7 + n1(u * 6 + 3, v * 6) * 0.3;
+    const u = x / size, v = y / size, i = (y * size + x) * 4;
+    const du = Math.min(Math.abs(u - 0.25), Math.abs(u - 0.75)) * size, dv = Math.min(Math.abs(v - 0.25), Math.abs(v - 0.75)) * size, joint = Math.min(du, dv);
+    const low = nw(u * 3, v * 3), ragged = nj(u * 10, v * 10) * 0.6 + n2(u * 24, v * 24) * 0.4;
+    // water: where the ground is low it spreads out from the joints and the cracks; a little stands in the lowest places
+    const reach = Math.max(0, (level - low) * 60 * k) * (0.35 + ragged), depth = Math.max(reach - Math.min(joint, near[y * size + x] * 1.2), (level - 0.36 - low) * 90 * k * ragged);
+    const wetness = Math.max(0, Math.min(1, depth / (2.5 * k)));
     const slab = (Math.floor(u * 2 + 0.5) % 2) * 2 + (Math.floor(v * 2 + 0.5) % 2);
-    const m = (1 + (n1(u * 6, v * 6) - 0.5) * 0.2 + (n2(u * 24, v * 24) - 0.5) * 0.14 + (n3(u * 96, v * 96) - 0.5) * 0.12 + (slab - 1.5) * 0.02) * (wet < 0.47 ? 0.62 : 1), i = (y * size + x) * 4;
-    img.data[i] = Math.min(255, 186 * m); img.data[i + 1] = Math.min(255, 178 * m); img.data[i + 2] = Math.min(255, 166 * m); img.data[i + 3] = Math.max(0, Math.min(255, wet * 330 - 70));
+    const m = (1 + (n1(u * 6, v * 6) - 0.5) * 0.2 + (n2(u * 24, v * 24) - 0.5) * 0.14 + (n3(u * 96, v * 96) - 0.5) * 0.12 + [0.05, -0.06, -0.01, 0.07][slab]) * (1 - 0.86 * wetness) * (depth > -3 * k && wetness === 0 ? 0.82 : 1);   // a damp rim round the water
+    img.data[i] = Math.min(255, 186 * m); img.data[i + 1] = Math.min(255, 180 * m); img.data[i + 2] = Math.min(255, 170 * m); img.data[i + 3] = 255 - Math.round(wetness * 235);
+    water[y * size + x] = wetness > 0.5 ? 1 : 0;
   }
   g.putImageData(img, 0, 0);
-  g.globalCompositeOperation = 'source-atop';   // paint only where the canvas is, and keep the wet marks
+  g.globalCompositeOperation = 'source-atop';   // paint only where the canvas is, and keep the water's alpha
   for (const at of [0.25, 0.75]) for (const across of [false, true]) {
     const p = at * size;
     g.fillStyle = 'rgba(20,16,14,0.8)'; if (across) g.fillRect(0, p - 1.5 * k, size, 3 * k); else g.fillRect(p - 1.5 * k, 0, 3 * k, size);
-    g.fillStyle = 'rgba(232,224,206,0.16)'; if (across) g.fillRect(0, p + 1.5 * k, size, 1.5); else g.fillRect(p + 1.5 * k, 0, 1.5, size);
-    for (let i = 0; i < 26; i++) {   // chips along the joint
-      const q = r() * size, s = (2 + r() * 5) * k, off = (r() - 0.5) * 3 * k; g.fillStyle = `rgba(20,16,14,${0.35 + r() * 0.4})`;
+    g.fillStyle = 'rgba(232,224,206,0.14)'; if (across) g.fillRect(0, p + 1.5 * k, size, 1.5); else g.fillRect(p + 1.5 * k, 0, 1.5, size);
+    for (let i = 0; i < 30; i++) {   // chips along the joint
+      const q = r() * size, s = (2 + r() * 6) * k, off = (r() - 0.5) * 3 * k; g.fillStyle = `rgba(20,16,14,${0.4 + r() * 0.4})`;
       g.beginPath(); if (across) { g.moveTo(q - s, p + off); g.lineTo(q + s, p + off); g.lineTo(q + (r() - 0.5) * s, p + off + (r() < 0.5 ? -1 : 1) * s * 1.2); } else { g.moveTo(p + off, q - s); g.lineTo(p + off, q + s); g.lineTo(p + off + (r() < 0.5 ? -1 : 1) * s * 1.2, q + (r() - 0.5) * s); } g.fill();
     }
   }
-  for (let i = 0; i < 9; i++) {   // old stains
-    const x = r() * size, y = r() * size, s = (18 + r() * 40) * k, grad = g.createRadialGradient(x, y, s * 0.2, x, y, s);
-    grad.addColorStop(0, `rgba(20,16,14,${0.16 + r() * 0.14})`); grad.addColorStop(1, 'rgba(20,16,14,0)'); g.fillStyle = grad; g.fillRect(x - s, y - s, s * 2, s * 2);
+  for (const cu of [0.25, 0.75]) for (const cv of [0.25, 0.75]) for (const [sx, sy] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {   // corners broken off the slabs
+    if (r() < 0.45) continue;
+    const x = cu * size, y = cv * size, a = (10 + r() * 30) * k, b = (10 + r() * 30) * k;
+    g.fillStyle = `rgba(24,19,16,${0.55 + r() * 0.3})`; g.beginPath(); g.moveTo(x, y); g.lineTo(x + sx * a, y); g.lineTo(x + sx * a * 0.5, y + sy * b * 0.45); g.lineTo(x, y + sy * b); g.fill();
+    g.strokeStyle = 'rgba(232,224,206,0.2)'; g.lineWidth = 1; g.beginPath(); g.moveTo(x + sx * a, y); g.lineTo(x + sx * a * 0.5, y + sy * b * 0.45); g.lineTo(x, y + sy * b); g.stroke();
   }
-  for (let i = 0; i < 1800; i++) { g.fillStyle = r() < 0.6 ? `rgba(20,16,14,${r() * 0.4})` : `rgba(232,224,206,${r() * 0.16})`; const s = 1 + r() * 1.6 * k; g.fillRect(r() * size, r() * size, s, s); }
   g.lineCap = 'round';
-  for (let i = 0; i < 5; i++) {
-    let x = r() * size, y = r() * size, a = r() * 6.28; const pts = [[x, y]];
-    for (let s = 0; s < 10; s++) { a += (r() - 0.5) * 1; x += Math.cos(a) * 9 * k; y += Math.sin(a) * 9 * k; pts.push([x, y]); }
-    g.strokeStyle = `rgba(20,16,14,${0.4 + r() * 0.3})`; g.lineWidth = 0.8 + r();
-    tiled(g, size, () => { g.beginPath(); pts.forEach(([px, py], j) => (j ? g.lineTo(px, py) : g.moveTo(px, py))); g.stroke(); });
+  for (const { pts, wide } of cracks) {
+    tiled(g, size, () => { g.beginPath(); pts.forEach(([px, py], j) => (j ? g.lineTo(px, py) : g.moveTo(px, py))); g.strokeStyle = 'rgba(20,16,14,0.8)'; g.lineWidth = wide * k; g.stroke(); g.save(); g.translate(1.2, 1.2); g.strokeStyle = 'rgba(232,224,206,0.12)'; g.lineWidth = 1; g.stroke(); g.restore(); });
   }
+  for (let i = 0; i < 1800; i++) { const x = Math.floor(r() * size), y = Math.floor(r() * size); if (water[y * size + x]) continue; g.fillStyle = r() < 0.6 ? `rgba(20,16,14,${r() * 0.4})` : `rgba(232,224,206,${r() * 0.16})`; const sz = 1 + r() * 1.6 * k; g.fillRect(x, y, sz, sz); }
   g.globalCompositeOperation = 'source-over';
   return canvasTexture(c);
 });
@@ -265,12 +274,13 @@ const flat = (hex, k = 1) => { const A = lin(hex).map((v) => v * k); return () =
 const VERDIGRIS = 0x488f8c;
 const INK = {
   iron: skin(0x4a4640, 0x6b4a34, { at: 0.42 }), steel: skin(0x56524c, 0x5e4534, { at: 0.3, f: 0.9 }), dark: skin(0x2a2826, 0x3a2e26, { at: 0.3 }),
-  copper: skin(0x6e4a32, VERDIGRIS, { at: 0.5, f: 1.5 }), green: skin(0x5c4632, VERDIGRIS, { at: 0.55, f: 0.8 }),
+  copper: skin(0x5e3a26, VERDIGRIS, { at: 0.36, f: 2.3, dark: 0.5 }), green: skin(0x4a3424, VERDIGRIS, { at: 0.4, f: 1.3, dark: 0.5 }), collar: skin(0x3a2a20, 0x6a4028, { at: 0.5, f: 4 }),
+  yellow: skin(0xcdc468, 0x3a3428, { at: 0.34, f: 3.4 }),
   rubber: skin(0x1b1a19, 0x3b372f, { at: 0.3, f: 2.2, dark: 0.2 }), enamel: skin(0x74786c, 0x3c3832, { at: 0.34, f: 2.6 }), pale: skin(0xa39f92, 0x5a5348, { at: 0.3, f: 1.9 }),
-  ochre: skin(0xb9823f, 0x4a3a28, { at: 0.38, f: 3.2 }), soot: flat(0x14100e), glass: flat(0x06080a), wood: skin(0x5c4028, 0x35261a, { at: 0.45, f: 2.4 }), oldwood: skin(0x4a3524, 0x2a1f17, { at: 0.5, f: 2.4 }),
+  soot: flat(0x14100e), glass: flat(0x06080a), wood: skin(0x5c4028, 0x35261a, { at: 0.45, f: 2.4 }), oldwood: skin(0x4a3524, 0x2a1f17, { at: 0.5, f: 2.4 }),
   bone: skin(0xcfc4a8, 0x8a7d62, { at: 0.35, f: 5 }), concrete: skin(0x8a8880, 0x55514a, { at: 0.4, f: 1.6 }), rope: skin(0x3d3226, 0x241d17, { at: 0.5, f: 4 }), tin: skin(0x6a665c, 0x4a3a2c, { at: 0.4, f: 4 }),
 };
-const TINTS = { green: lin(0x2f8f8a), bone: lin(0xd8cfb6), ochre: lin(0xc08a3e), soot: lin(0x0e0c0b), rust: lin(0x4a2a1c), damp: lin(0x1a1c1a), pale: lin(0x9c988a) };
+const TINTS = { yellow: lin(0xcfc86c), green: lin(0x2f8f8a), bone: lin(0xd8cfb6), ochre: lin(0xc08a3e), soot: lin(0x0e0c0b), rust: lin(0x4a2a1c), damp: lin(0x1a1c1a), pale: lin(0x9c988a) };
 
 // ------------------------------------------------------------------ gathering triangles
 class Bin { constructor(uv) { this.pos = []; this.nor = []; this.col = []; this.uv = uv ? [] : null; this.idx = []; this.free = 0; this.checks = []; } }
@@ -285,7 +295,7 @@ class Kit {
   // One vertex: x,y,z and its normal in the frame; ink(wx, wy, wz, k) gives the colour. Returns its number.
   v(x, y, z, nx, ny, nz, ink, u, w) {
     const e = this.e, b = this.b, wx = e[0] * x + e[4] * y + e[8] * z + e[12], wy = e[1] * x + e[5] * y + e[9] * z + e[13], wz = e[2] * x + e[6] * y + e[10] * z + e[14];
-    const c = ink(wx, wy, wz, this.shade ? 0.7 + 0.3 * clamp(nz + 1, 0, 1) : 1);
+    const c = ink(wx, wy, wz, this.shade ? (0.7 + 0.3 * clamp(nz + 1, 0, 1)) * (0.62 + 0.38 * clamp(ny + 1, 0, 1)) : 1);
     b.pos.push(wx, wy, wz); b.nor.push(e[0] * nx + e[4] * ny + e[8] * nz, e[1] * nx + e[5] * ny + e[9] * nz, e[2] * nx + e[6] * ny + e[10] * nz); b.col.push(c[0], c[1], c[2]);
     if (b.uv) b.uv.push(u, w);
     if (this.free) b.free++; else if (this.audit && wy > 0.06 && wy < 2.2) b.checks.push(wx, wy, wz);
@@ -535,9 +545,9 @@ export function dressMaze({ group, MAT, lamps, wallDepth, marks = [], audit = fa
         const strip = (k) => { const f = k / N * 2 - 1; return [x + f * half, -0.25 + bulge * (1 - f * f) + 0.02]; };
         for (let k = 0; k < N; k++) {
           const [xa, za] = strip(k), [xb, zb] = strip(k + 1);
-          for (const [y0, y1] of [[0, 1.4], [1.4, 2.9], [2.9, top]]) kit.quad([xa, y0, za], [xb, y0, zb], [xb, y1, zb], [xa, y1, za], INK.green);
+          for (const [y0, y1] of [[0, 0.5], [0.59, 1.3], [1.3, 2.15], [2.24, 3.0], [3.0, 3.7], [3.79, top]]) kit.quad([xa, y0, za], [xb, y0, zb], [xb, y1, zb], [xa, y1, za], INK.green);
           kit.quad([xa, top, za], [xb, top, zb], [xb, top + 0.25, zb - 0.2], [xa, top + 0.25, za - 0.2], INK.green);   // the shoulder
-          for (const y of [0.5, 2.15, 3.7]) kit.quad([xa, y, za + 0.02], [xb, y, zb + 0.02], [xb, y + 0.09, zb + 0.02], [xa, y + 0.09, za + 0.02], INK.iron);   // the bands
+          for (const y of [0.5, 2.15, 3.7]) { kit.quad([xa, y, za + 0.03], [xb, y, zb + 0.03], [xb, y + 0.09, zb + 0.03], [xa, y + 0.09, za + 0.03], INK.collar); kit.stud((xa + xb) / 2, y + 0.045, (za + zb) / 2 + 0.03, 0.02, INK.collar); }   // the bands, riveted
         }
         const zc = -0.25 + bulge + 0.02;
         kit.drum([x, 1.35, zc - 0.02], [x, 1.35, zc + 0.05], 0.3, 10, INK.iron);                         // the manhole
@@ -585,7 +595,7 @@ export function dressMaze({ group, MAT, lamps, wallDepth, marks = [], audit = fa
       kit.into(part.i, 'metal').at(world); kit.shade = false;
       const striped = style.guards === 2, bands = striped ? Math.round(top / 0.2) : 1;
       for (let k = 0; k < bands; k++) {
-        const y0 = k * top / bands, y1 = (k + 1) * top / bands, ink = !striped ? INK.steel : k % 2 ? INK.dark : INK.ochre;
+        const y0 = k * top / bands, y1 = (k + 1) * top / bands, ink = !striped ? INK.steel : k % 2 ? INK.dark : INK.yellow;
         if (striped && chance(0.14)) continue;   // a band of paint gone
         kit.box(X, X + ax * t, y0, y1, Z + ay * t, Z - ay * w, ink, only(ax > 0 ? 'X' : 'x'));
         kit.box(X + ax * t, X - ax * w, y0, y1, Z, Z + ay * t, ink, only(ay > 0 ? 'z' : 'Z'));
@@ -632,7 +642,7 @@ export function dressMaze({ group, MAT, lamps, wallDepth, marks = [], audit = fa
         return [[x, y, z]];
       };
       const head = turn(x0, -1, kinds[0]).reverse(), tail = turn(x1, 1, kinds[1]), pts = [...head], a = head[head.length - 1][0], b = tail[0][0];
-      for (let x = Math.floor(a / 2) * 2 + 2; x < b - 0.5; x += 2) pts.push([x, y, z]);
+      for (let x = Math.floor(a) + 1, gap = rad > 0.1 ? 1 : 2; x < b - 0.5; x += gap) pts.push([x, y, z]);
       pts.push(...tail);
       kit.tube(pts, rad, sides, ink, (kinds[0] === 'cap' ? 1 : 0) | (kinds[1] === 'cap' ? 2 : 0));
       kinds.forEach((kind, e) => {
@@ -644,7 +654,7 @@ export function dressMaze({ group, MAT, lamps, wallDepth, marks = [], audit = fa
       });
       // a flange and a bracket in turn, two metres apart
       for (let x = Math.ceil((a + 0.3) / 2) * 2, i = 0; x < b - 0.3; x += 2, i++) {
-        if (i % 2) kit.drum([x - 0.035 + 0.5, y, z], [x + 0.035 + 0.5, y, z], rad + 0.04, sides, ink);
+        if (i % 2) { const cw = rad > 0.1 ? 0.07 : 0.04; kit.drum([x + 0.5 - cw, y, z], [x + 0.5 + cw, y, z], rad * 1.28 + 0.02, sides, INK.collar); for (const e of [-1, 1]) kit.drum([x + 0.5 + e * cw * 1.6 - 0.012, y, z], [x + 0.5 + e * cw * 1.6 + 0.012, y, z], rad * 1.42 + 0.025, sides, INK.collar); }
         else { kit.box(x - 0.03, x + 0.03, y - rad - 0.05, y - rad - 0.01, -0.2, z + rad * 0.7, INK.iron, 'z'); kit.box(x - 0.03, x + 0.03, y - rad - 0.01, y + rad * 0.2, z + rad * 0.9, z + rad * 0.9 + 0.012, INK.iron, 'y'); }
       }
       if (valve && b - a > 3) {   // a hand wheel on a stem
@@ -678,10 +688,10 @@ export function dressMaze({ group, MAT, lamps, wallDepth, marks = [], audit = fa
   // Two thick pipes under the roof, running away along the corridor, hung on straps.
   const overhead = (run, x0, x1) => {
     for (const [z, rad, ink] of [[0.72, 0.17, INK.copper], [1.16, 0.13, INK.iron]]) {
-      P(run, 'metal'); const y = 4.98 - rad - 0.06, pts = []; for (let x = x0; x < x1 + 0.01; x += Math.min(2, x1 - x0)) pts.push([Math.min(x, x1), y, z]);
+      P(run, 'metal'); const y = 4.98 - rad - 0.06, pts = []; for (let x = x0; x < x1 + 0.01; x += Math.min(1, x1 - x0)) pts.push([Math.min(x, x1), y, z]);
       if (pts.length < 2) continue;
       kit.tube(pts, rad, 6, ink, 3);
-      for (let x = x0 + 1; x < x1; x += 4) { kit.drum([x - 0.05, y, z], [x + 0.05, y, z], rad + 0.05, 6, ink); kit.box(x + 1.95, x + 2.05, y - rad - 0.02, 5.01, z - rad - 0.02, z + rad + 0.02, INK.iron, 'Y'); }
+      for (let x = x0 + 1; x < x1; x += 4) { kit.drum([x - 0.08, y, z], [x + 0.08, y, z], rad * 1.28 + 0.02, 6, INK.collar); for (const e of [-1, 1]) kit.drum([x + e * 0.12 - 0.012, y, z], [x + e * 0.12 + 0.012, y, z], rad * 1.42 + 0.025, 6, INK.collar); kit.box(x + 1.95, x + 2.05, y - rad - 0.02, 5.01, z - rad - 0.02, z + rad + 0.02, INK.iron, 'Y'); }
     }
     run.take(x0, x1, 4.4, 5);
   };
@@ -763,6 +773,16 @@ export function dressMaze({ group, MAT, lamps, wallDepth, marks = [], audit = fa
       else if (kind === 'box') wallBox(run, x, y); else if (kind === 'terminal') terminal(run, x, y); else if (kind === 'hatch') hatch(run, x, y - 0.2); else louvre(run, x, y + 1.0);
     }
   }
+  // Cracks and stains on the walls, each in its own place (the canvas of the wall has none: it would repeat them).
+  for (const run of runs) {
+    kit.into(run.part.i, 'sign').at(run.m);
+    for (let i = 0; i < run.n; i++) for (let k = 0; k < 2; k++) {
+      if (chance(0.45)) continue;
+      const kind = rnd(), x = i * CELL + R(0.5, 3.5), top = Math.min(run.roof, 5), w = R(0.5, 1.5), h = kind < 0.4 ? R(1.2, 2.6) : R(0.6, 1.6), y = kind < 0.4 ? top - h / 2 - R(0, 0.5) : R(0.6, top - 0.8);
+      const z = run.most(x - w / 2, x + w / 2, y - h / 2, y + h / 2) + 0.025;
+      if (kind < 0.4) paint('run', x, y, w * 0.6, h, z, chance(0.3) ? TINTS.rust : TINTS.damp); else if (kind < 0.75) paint('stain', x, y, w, h, z, TINTS.damp, Math.floor(rnd() * 4)); else paint('cracks', x, y, w * 1.4, w * 1.4, z, TINTS.soot, Math.floor(rnd() * 4));
+    }
+  }
   // the warning beside the door in the tall wall: water
   { const [c, r] = GATES[0], run = runAt(c - 1, r - 1, 0, 1); if (run) { const x = run.at(c - 1, r - 1) * CELL + 1.4; if (run.free(x - 0.8, x + 0.8, 1.5, 2.6)) plate(run, x, 2.05, 1.3, 0.8, '!~'); } }
 
@@ -795,7 +815,7 @@ export function dressMaze({ group, MAT, lamps, wallDepth, marks = [], audit = fa
       kit.into(part, 'glass'); for (const s of [-1, 1]) kit.drum([s * 1.12, 3.72, t + 0.05], [s * 1.12, 3.72, t + 0.085], 0.068, 8, INK.glass);
       kit.into(part, 'sign');
       kit.into(part, 'dull');   // what is left of the stripes on both posts: leaning bars of yellow, the steel between them
-      for (const s of [-1, 1]) for (let y = 0.25; y < 2.7; y += 0.52) { if (chance(0.22)) continue; const x0 = s > 0 ? a + w + 0.015 : -1.99, x1 = s > 0 ? 1.99 : -a - w - 0.015, z = t + 0.005; kit.quad([x0, y, z], [x1, y + 0.3, z], [x1, y + 0.56, z], [x0, y + 0.26, z], INK.ochre); }
+      for (const s of [-1, 1]) for (let y = 0.25; y < 2.7; y += 0.52) { if (chance(0.22)) continue; const x0 = s > 0 ? a + w + 0.015 : -1.99, x1 = s > 0 ? 1.99 : -a - w - 0.015, z = t + 0.005; kit.quad([x0, y, z], [x1, y + 0.3, z], [x1, y + 0.56, z], [x0, y + 0.26, z], INK.yellow); }
       kit.into(part, 'sign');
       text(CODES[gi], 0, 4.22, 0.5, t + 0.004, TINTS.bone);
     }
@@ -808,7 +828,7 @@ export function dressMaze({ group, MAT, lamps, wallDepth, marks = [], audit = fa
     }
     // the floor before it: a band of stripes across the way
     kit.into(part, 'sign').at(floorAt(cellX(c), cellZ(r) + 2.7));
-    paint('stripes', 0, 0, 3.4, 0.5, 0.008, TINTS.ochre); paint('scuff', 0.4, 0.05, 2.2, 0.7, 0.012, TINTS.soot);
+    paint('stripes', 0, 0, 3.4, 0.5, 0.008, TINTS.yellow); paint('scuff', 0.4, 0.05, 2.2, 0.7, 0.012, TINTS.soot);
     // the lamp: a dish on three chains under the head of the opening
     kit.into(part, 'dull').at(new THREE.Matrix4().makeTranslation(cellX(c), 0, cellZ(r) + 1.8));
     kit.tube([[0, 2.74, 0], [0, 2.76, 0], [0, 2.8, 0]], [0.03, 0.11, 0.12], 7, INK.tin, 1);
@@ -835,7 +855,7 @@ export function dressMaze({ group, MAT, lamps, wallDepth, marks = [], audit = fa
       for (let i = 0; i < 3; i++) { const an = i / 3 * Math.PI; kit.tube([[cx - Math.cos(an) * 0.34, cy - Math.sin(an) * 0.34, z1 + 0.1], [cx + Math.cos(an) * 0.34, cy + Math.sin(an) * 0.34, z1 + 0.1]], 0.012, 4, INK.iron); }
       for (const [bx, by] of [[0.45, 0.6], [0.45, 2.6], [L - 0.25, 0.6], [L - 0.25, 2.6]]) { kit.box(bx, bx + 0.5, by - 0.04, by + 0.04, z1, z1 + 0.05, INK.dark, 'z'); kit.box(bx + 0.2, bx + 0.3, by - 0.07, by + 0.07, z1, z1 + 0.07, INK.iron, 'z'); }   // the bolts in their guides
       for (const y of [0.7, 2.5]) kit.drum([0.02, y - 0.12, z0 + 0.05], [0.02, y + 0.12, z0 + 0.05], 0.06, 6, INK.iron);   // the hinges
-      kit.into(part.i, 'sign'); paint('stripes', cx, 0.5, L - 0.5, 0.36, z1 + 0.005, TINTS.ochre); text(CODES[4], cx, 2.75, 0.34, z1 + 0.005, TINTS.bone);
+      kit.into(part.i, 'sign'); paint('stripes', cx, 0.5, L - 0.5, 0.36, z1 + 0.005, TINTS.yellow); text(CODES[4], cx, 2.75, 0.34, z1 + 0.005, TINTS.bone);
       const run = runAt(c, r, side, 0); run.take(0, run.len, 0, 3.4); names.door = [cellX(c) + side * 1.8, cellZ(r)];
     }
   }
@@ -922,7 +942,7 @@ export function dressMaze({ group, MAT, lamps, wallDepth, marks = [], audit = fa
       // the hook: the old crane's block and hook, still hanging on its two ropes beside the near bridge head
       const [hx] = heads.find(([, side]) => side === 1) || heads[0], x = hx + 3.3, z = cellZ(pit.r0) + k - 2.6, yb = 2.75;
       kit.into(part, 'dull'); for (const s of [-1, 1]) kit.tube([[x + s * 0.07, yb + 0.2, z], [x + s * 0.09, 8, z + 0.05], [x + s * 0.1, ROOM_ROOF + 0.1, z]], 0.014, 3, INK.rubber);
-      kit.into(part, 'metal'); kit.box(x - 0.16, x + 0.16, yb - 0.22, yb + 0.22, z - 0.07, z + 0.07, INK.ochre); kit.drum([x, yb, z - 0.1], [x, yb, z + 0.1], 0.13, 8, INK.iron);
+      kit.into(part, 'metal'); kit.box(x - 0.16, x + 0.16, yb - 0.22, yb + 0.22, z - 0.07, z + 0.07, INK.yellow); kit.drum([x, yb, z - 0.1], [x, yb, z + 0.1], 0.13, 8, INK.iron);
       kit.drum([x, yb - 0.22, z], [x, yb - 0.4, z], 0.035, 5, INK.iron);
       const hookPts = []; for (let i = 0; i <= 8; i++) { const an = -0.5 + i / 8 * 4.2; hookPts.push([x + 0.17 - Math.cos(an) * 0.17, yb - 0.56 - Math.sin(an) * 0.17, z]); }
       kit.tube([[x, yb - 0.4, z], ...hookPts], [0.035, 0.04, 0.045, 0.05, 0.05, 0.05, 0.045, 0.04, 0.03, 0.015], 5, INK.iron);
@@ -935,16 +955,16 @@ export function dressMaze({ group, MAT, lamps, wallDepth, marks = [], audit = fa
       const [c, r] = cells[Math.floor(cells.length / 3)] || [pit.c0 + 3, pit.r0 + 3], x = cellX(c) + 2, z = cellZ(r) + 3.45, m = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(0.05, 0.12, -0.06)).setPosition(x, -0.55, z);
       const w = 1.15, top = 2.6, bar = 0.05;
       kit.into(part, 'metal').at(m);
-      kit.box(-w, w, -0.08, 0, -w, w, INK.steel); kit.box(-w, w, top, top + 0.08, -w, w, INK.steel);
-      for (const sx of [-1, 1]) for (const sz of [-1, 1]) kit.box(sx * w - bar * (sx > 0 ? 1 : 0), sx * w + bar * (sx > 0 ? 0 : 1), 0, top, sz * w - bar * (sz > 0 ? 1 : 0), sz * w + bar * (sz > 0 ? 0 : 1), INK.steel, 'yY');
+      kit.box(-w, w, -0.08, 0, -w, w, INK.dark); kit.box(-w, w, top, top + 0.08, -w, w, INK.dark);
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) kit.box(sx * w - bar * (sx > 0 ? 1 : 0), sx * w + bar * (sx > 0 ? 0 : 1), 0, top, sz * w - bar * (sz > 0 ? 1 : 0), sz * w + bar * (sz > 0 ? 0 : 1), INK.dark, 'yY');
       for (const y of [0.9, 1.7]) { for (const sx of [-1, 1]) kit.box(sx * w - 0.015, sx * w + 0.015, y - 0.025, y + 0.025, -w, w, INK.iron, 'zZ'); kit.box(-w, w, y - 0.025, y + 0.025, w - 0.015, w + 0.015, INK.iron, 'xX'); }
       for (const sx of [-1, 1]) kit.quad([sx * w * 0.999, 0, -w], [sx * w * 0.999, 0, w], [sx * w * 0.999, 0.9, w], [sx * w * 0.999, 0.9, -w], INK.dark), kit.quad([sx * w * 0.999, 0.9, -w], [sx * w * 0.999, 0.9, w], [sx * w * 0.999, 0, w], [sx * w * 0.999, 0, -w], INK.dark);
       kit.box(-w, w, 0, top, w - 0.01, w, INK.dark, 'yY');   // its back wall; the side toward the planks stands open
       kit.box(-w, -w + 0.45, 0, top, -w, -w + 0.03, INK.iron, 'yY');   // one leaf of its door, half shut
       kit.box(-0.5, 0.5, top + 0.08, top + 0.3, -0.12, 0.12, INK.iron); kit.drum([0, top + 0.42, -0.14], [0, top + 0.42, 0.14], 0.2, 8, INK.iron);
-      kit.box(w - 0.32, w - 0.02, 1.1, 1.6, w - 0.1, w - 0.02, INK.enamel);   // the panel inside, its little screen dead
+      kit.box(w - 0.32, w - 0.02, 1.1, 1.6, w - 0.1, w - 0.02, INK.iron);   // the panel inside, its little screen dead
       kit.into(part, 'glass'); kit.box(w - 0.28, w - 0.06, 1.32, 1.54, w - 0.106, w - 0.1, INK.glass, only('z'));
-      kit.into(part, 'sign'); kit.decal('stripes', [w, 0.0, -w - 0.004], [-w, 0.0, -w - 0.004], [-w, -0.08, -w - 0.004], [w, -0.08, -w - 0.004], TINTS.ochre);
+      kit.into(part, 'sign'); kit.decal('stripes', [w, 0.0, -w - 0.004], [-w, 0.0, -w - 0.004], [-w, -0.08, -w - 0.004], [w, -0.08, -w - 0.004], TINTS.yellow);
       kit.into(part, 'dull').at(world);
       for (const s of [-1, 1]) kit.tube([[x + s * 0.1, 2.5, z], [x + s * 0.14, 8, z + 0.1], [x + s * 0.12, ROOM_ROOF + 0.1, z + 0.05]], 0.018, 3, INK.rubber);
       kit.tube([[x + 0.9, 2.1, z + 0.6], [x + 1.0, 0.6, z + 0.7], [x + 0.95, -1.4, z + 0.75]], [0.02, 0.02, 0.008], 3, INK.rubber);   // a cable torn loose under it
@@ -1038,7 +1058,7 @@ export function dressMaze({ group, MAT, lamps, wallDepth, marks = [], audit = fa
     drift.lerp(aim, Math.min(1, dt * 0.8)); off.addScaledVector(drift, dt);
     for (let i = 0; i < MOTES; i++) {
       const o = i * 9, f = (k) => { const v = seeds[i * 4 + k] + (off.getComponent(k) + (k === 1 ? 0 : Math.sin(t * 0.3 + i) * 0.06)) / span[k] - eye.getComponent(k) / span[k]; return (v - Math.floor(v) - 0.5) * span[k] + eye.getComponent(k); };
-      const x = f(0), y = f(1) + 0.2, z = f(2), dx = eye.x - x, dy = eye.y - y, dz = eye.z - z, d = Math.hypot(dx, dy, dz) || 1, s = (0.0022 + seeds[i * 4 + 3] * 0.003) * clamp((d - 0.5) * 2, 0, 1);
+      const x = f(0), y = f(1) + 0.2, z = f(2), dx = eye.x - x, dy = eye.y - y, dz = eye.z - z, d = Math.hypot(dx, dy, dz) || 1, s = (0.0022 + seeds[i * 4 + 3] * 0.003) * clamp((d - 1.4) * 1.2, 0, 1);
       const nx = dx / d, ny = dy / d, nz = dz / d, rl = Math.hypot(nz, nx) || 1, rx = nz / rl, rz = -nx / rl, ux = ny * rz, uy = nz * rx - nx * rz, uz = -ny * rx;
       mp[o] = x - rx * s; mp[o + 1] = y - uy * s * 0.6; mp[o + 2] = z - rz * s; mp[o + 3] = x + rx * s - ux * 0; mp[o + 4] = y - uy * s * 0.6; mp[o + 5] = z + rz * s; mp[o + 6] = x + ux * s; mp[o + 7] = y + uy * s * 1.1; mp[o + 8] = z + uz * s;
       for (let k = 0; k < 9; k += 3) { mn[o + k] = nx; mn[o + k + 1] = ny; mn[o + k + 2] = nz; }

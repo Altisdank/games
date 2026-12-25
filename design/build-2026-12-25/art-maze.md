@@ -55,3 +55,18 @@ None is needed. Offered:
 1) `src/look.js`: export `noise2`, `fbmTile` and `tex`, so `src/dressing.js` can drop its own `tileNoise` and `canvasTexture`.
 2) Any test may call `story.hollow.dress.check()` after setting `globalThis.auditDressing = true` before the maze is built; it returns a list of faults (empty when clear).
 3) `tests/maze-shots.mjs` and smoke pictures need no change.
+
+## round 2 (after the lead's look, on top of the merge of the reviewed bridge rooms)
+Merged `aetheris-source` (the last gate is now 8,46). Nothing hung was in the way: `--check`, `tests/bridge.mjs`, `tests/rules.mjs` ("all rules hold") and `tests/movement.mjs` ("all good") pass.
+- Floor: the water is nearly black, lies along the joints and cracks and in a few low places, about a fifth of the floor at first, a third in the second galleries, nearly none toward the way out (three floor materials, one shader). Slabs have cracks, chipped corners and their own tones.
+- Why no highlight showed: the wet path in `patchLook` was reached, but the torch is beside the eye, so a mirror's highlight lies under the feet and never in view. `glint()` in `hollow.js` adds a warm streak ahead in the water, broken by ripples, scaled by the point lights that reach it: nothing with the torch out. It replaces the floor's shader with one variant.
+- Pipes: rust brown first, verdigris in patches, darker underneath, wide dark collars with two rings.
+- Stripes: a pale greenish yellow, which reads yellow under the torch.
+- Daylight on the floor of the last chamber: a wash with no edge instead of a slab. It may now be too faint.
+- Lift and tanks: darker; tanks are rust with verdigris and riveted bands.
+- Walls: the canvas no longer has anything that marks one panel out. Cracks, stains and runs are decals, each placed once.
+- Dust motes fade out within 1.4 m of the eye: close ones showed as small triangles.
+- The concept view is now from 8,47 looking back at the bulkhead of the last door, the only straight corridor toward a gate.
+
+Checked in round 2: `tests/shaders.mjs`: 77 built at the start (74 before any of this), "No shader is built during play", the same lights, no page errors. `SOLO=1 tests/perf.mjs` maze: 129 draw calls, 131 thousand triangles. `tests/art-shots.mjs`: the most in one view 154 draw calls, 197 thousand triangles. Smoke maze (9), stones (4), bridge (5): 0 problems.
+Not verified: the streak in the water and the daylight wash on a real graphics card; the last dust change has two pictures only.

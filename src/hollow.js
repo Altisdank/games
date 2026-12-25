@@ -19,9 +19,33 @@ import { TUNE } from './tuning.js';
 export { HX, HALL_Z, CLIMB_Z };
 export const EXIT_Y = 36;                     // height of the last ledge, under daylight
 
+// Still water is a mirror, and the torch is beside the eye: its own highlight would lie under your feet, never in
+// view. So the water gives back a warm streak of the flame ahead of you, broken by ripples, only as bright as the
+// light that reaches it: nothing with the torch out.
+function glint(mat) {
+  const patched = mat.onBeforeCompile, key = mat.customProgramCacheKey();
+  mat.onBeforeCompile = (sh, renderer) => {
+    patched(sh, renderer);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', `
+      #if NUM_POINT_LIGHTS > 0
+      {
+        float gWet = uTriWet * triW.y * smoothstep(0.45, 0.2, triTop.a), gD = length(vViewPosition);
+        vec3 gLight = vec3(0.0);
+        for ( int i = 0; i < NUM_POINT_LIGHTS; i ++ ) gLight += pointLights[i].color * getDistanceAttenuation(distance(pointLights[i].position, -vViewPosition), pointLights[i].distance, pointLights[i].decay);
+        float gSide = (-vViewPosition.x - 0.2) / max(gD, 0.5), gRipple = 0.55 + 0.45 * lkNoise(vec3(vWPos.x * 7.0, uTime * 0.25, vWPos.z * 2.2));
+        float gStreak = exp(-gSide * gSide * 90.0) * smoothstep(1.2, 3.0, gD) * gRipple + 0.12;
+        outgoingLight += gLight * gWet * gStreak * 0.05;
+      }
+      #endif
+      #include <opaque_fragment>`);
+  };
+  mat.customProgramCacheKey = () => key + 'G';
+  return mat;
+}
+
 function makeMaterials() {
   const mobile = matchMedia('(pointer: coarse)').matches, size = mobile ? 256 : 512;
-  const rockT = rockTexture(3, { size }), floorT = floorTexture(5, size), castT = castTexture(size), slabT = slabTexture(size);
+  const rockT = rockTexture(3, { size }), floorT = floorTexture(5, size), castT = castTexture(size);
   const tri = (side, top, scale, wet = 0) => ({ side, top, scale, wet });
   // What the old city left (dressing.js): vertex colours carry the rust, the verdigris and the grime.
   const hung = (o) => patchScan(new THREE.MeshStandardMaterial({ vertexColors: true, ...o }));
@@ -33,7 +57,9 @@ function makeMaterials() {
     // damp, the runs and the mark the water left, is in the vertices, so nothing comes back every few metres.
     wall: patchScan(new THREE.MeshStandardMaterial({ color: 0x8896b8, roughness: 0.93, flatShading: true, vertexColors: true }), { tri: tri(castT, castT, 0.25) }),
     rockwall: patchScan(new THREE.MeshStandardMaterial({ color: 0x8a8884, roughness: 0.95, flatShading: true, vertexColors: true }), { tri: tri(rockT, rockT, 0.3) }),
-    floor: patchScan(new THREE.MeshStandardMaterial({ color: 0x878896, roughness: 0.92 }), { tri: tri(rockT, slabT, 0.25, 1) }),
+    // One floor for each stretch between the pits: a fifth under water at first, a third in the deep galleries,
+    // nearly dry toward the way out.
+    floors: [0.2, 0.33, 0.06].map((wet) => glint(patchScan(new THREE.MeshStandardMaterial({ color: 0x878896, roughness: 0.92 }), { tri: tri(rockT, slabTexture(size, wet), 0.25, 1) }))),
     roof: patchScan(new THREE.MeshStandardMaterial({ color: 0x565864, roughness: 1, flatShading: true }), { tri: tri(castT, castT, 0.25) }),
     bars: patchScan(new THREE.MeshStandardMaterial({ color: 0x5a3a2c, metalness: 0.55, roughness: 0.6 })),
     moss: new THREE.MeshStandardMaterial({ color: 0xcfc6ae, roughness: 1, transparent: true, opacity: 0.55, emissive: 0x1c1a16, side: THREE.DoubleSide, depthWrite: false }),
@@ -42,7 +68,6 @@ function makeMaterials() {
     scratch: new THREE.MeshStandardMaterial({ color: 0x14100e, roughness: 1 }),
     bone: patchScan(new THREE.MeshStandardMaterial({ color: 0xcfc4a8, roughness: 0.75 })),
     daylight: new THREE.MeshBasicMaterial({ color: 0xfff0d0, fog: false }),
-    exitFloor: new THREE.MeshStandardMaterial({ color: 0xcfc6ae, roughness: 0.9, emissive: 0x3a3428 }),
     cloth: patchScan(new THREE.MeshStandardMaterial({ color: 0x6a5238, roughness: 1, side: THREE.DoubleSide })),
     mossGreen: patchScan(new THREE.MeshStandardMaterial({ color: PAL.verdigris, roughness: 1 })),
     metal: hung({ metalness: 0.5, roughness: 0.62 }), dull: hung({ roughness: 0.95 }), glass: hung({ roughness: 0.2 }),
@@ -99,7 +124,7 @@ export function buildHollow(scene) {
   const Z = CLIMB_Z;
   // One slab for each stretch of rows between the pits of the bridge rooms.
   const lips = [HALL_Z, ...PITS.flatMap((p) => [cellZ(p.r0) + CELL / 2, cellZ(p.r1) - CELL / 2]), Z - 66];
-  for (let i = 0; i < lips.length; i += 2) ledge(-35, 35, lips[i + 1], lips[i], 0, 4, MAT.floor);
+  for (let i = 0; i < lips.length; i += 2) ledge(-35, 35, lips[i + 1], lips[i], 0, 4, MAT.floors[Math.min(i / 2, MAT.floors.length - 1)]);
   buildRooms(group, MAT, lamps, platforms);
   const mazeParts = buildMaze(group, MAT, rnd, lamps);
   block(-2, 2, 5, 200, cellZ(6) - 2, cellZ(6) + 2);   // over the door in the tall wall
@@ -213,7 +238,7 @@ function buildRooms(group, MAT, lamps, platforms) {
       const t = tileAt(c, r), cx = cellX(c), cz = cellZ(r);
       if (t === '~' || t === '#') continue;
       if (t !== '+') {   // an island: a pillar of the old floor left standing, rock under it on every side
-        add(cx - k, cx + k, -DROP, 0, cz - k, cz + k, MAT.floor);
+        add(cx - k, cx + k, -DROP, 0, cz - k, cz + k, MAT.floors[1]);
         pitFace(rock, cx - k, cz + k, cx + k, cz + k, 0, 1); pitFace(rock, cx - k, cz - k, cx + k, cz - k, 0, -1);
         pitFace(rock, cx - k, cz - k, cx - k, cz + k, -1, 0); pitFace(rock, cx + k, cz - k, cx + k, cz + k, 1, 0);
         platforms.push({ minX: cx - k, maxX: cx + k, minZ: cz - k, maxZ: cz + k, top: 0 });
@@ -484,7 +509,11 @@ function buildMaze(group, MAT, rnd, lamps) {
   }
 
   // Pale daylight on the floor where the maze opens into the climb shaft.
-  box(cellX(EXIT[0]) - 1.6, cellX(EXIT[0]) + 1.6, 0.01, 0.03, CLIMB_Z + 0.2, cellZ(EXIT[1]) - 2, MAT.exitFloor);
+  {   // a wash of light with no edge: brightest in the middle, gone at the sides and at both ends
+    const len = cellZ(EXIT[1]) - 2 - CLIMB_Z, wash = new THREE.PlaneGeometry(3.8, len, 2, 1).rotateX(-Math.PI / 2), n = wash.attributes.normal, p = wash.attributes.position;
+    for (let i = 0; i < n.count; i++) if (Math.abs(p.getX(i)) > 1) n.setXYZ(i, Math.sign(p.getX(i)), 0.05, 0);
+    const m = new THREE.Mesh(wash, beamMaterial(0xdcd3bc, 0.5)); m.position.set(cellX(EXIT[0]), 0.02, CLIMB_Z + len / 2); group.add(m);
+  }
 
   // What the old city left on the walls and under the roof.
   const dress = dressMaze({ group, MAT, lamps, wallDepth, marks, audit: !!globalThis.auditDressing });
