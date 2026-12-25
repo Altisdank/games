@@ -5,7 +5,7 @@
 //   SMOKE_QUICK=1                             skip the chapter 1 sections
 //   node tests/smoke.mjs --list               the names
 // More settings (port, graphics card, browser): tests/harness.mjs. SMOKE_LIMIT: seconds one section may take (600).
-import { boot, ev, W, shown, ready, listen, picture, pictureDir, onFoot, toHollow, cell, VIEW } from './harness.mjs';
+import { boot, ev, W, until, shown, ready, listen, picture, pictureDir, onFoot, toHollow, cell, radioQuiet, VIEW } from './harness.mjs';
 
 const sections = [];
 const section = (name, fn, opt = {}) => sections.push({ name, fn, ...opt });
@@ -26,9 +26,10 @@ const state = (page) => ev(page, () => { const a = __aetheris, f = a.foot; retur
 
 // ---- starts
 const driving = async (z) => { const p = await open(); await p.click('#solo'); await W(p, 200); await ev(p, (z) => { const a = __aetheris; [0, 1, 2].forEach(a.flipSwitch); if (z) { a.warp(z); a.G.cam = 'chase'; } }, z); return p; };
-const hollow = async (query, opt, before) => { const p = await open(query, opt, before); await toHollow(p); return p; };
+const hollow = async (query, opt, before) => { const p = await open(query, opt, before); await toHollow(p); await radioQuiet(p); return p; };
 // In the maze with the scripted moments behind you (they have their own pictures in maze-shots.mjs) unless told otherwise.
-const maze = async (...a) => { const p = await hollow(...a); await ev(p, () => Object.assign(__aetheris.story.maze, { entered: true, scared: true, visited: true })); return p; };
+const behind = async (p) => { await ev(p, () => Object.assign(__aetheris.story.maze, { entered: true, scared: true, visited: true })); await radioQuiet(p, ['entrance', 'maze']); };
+const maze = async (...a) => { const p = await hollow(...a); await behind(p); return p; };
 
 // ---- maze helpers
 const foe = (page, id) => ev(page, (id) => { const a = __aetheris, M = a.mazeLib, e = a.story.maze.stalkers.list.find((e) => e.id === id); return { state: e.state, sus: +e.sus.toFixed(2), c: M.colOf(e.pos.x), r: M.rowOf(e.pos.z), x: e.pos.x, z: e.pos.z }; }, id);
@@ -38,25 +39,23 @@ const only = (page, id) => ev(page, (id) => { for (const e of __aetheris.story.m
 const caughtN = (page) => ev(page, () => __aetheris.story.caughtCount);
 const homeRow = (page, id) => ev(page, (id) => __aetheris.mazeLib.ENEMIES.find((e) => e.id === id).route[0], id);   // rooms put into the maze move the rows below them
 // Walk through cell centres with the real keys (sneaking or running if asked), steering at each in turn.
-const walkCells = (page, pts, mode = 'sneak', limit = 40) => ev(page, ([pts, mode, limit]) => new Promise((done) => {
+// The loops that run in the page go through __frames (harness.mjs): a game that stands still ends them at once.
+const walkCells = (page, pts, mode = 'sneak', limit = 40) => ev(page, ([pts, mode, limit]) => {
   const a = __aetheris, f = a.foot, M = a.mazeLib, key = (t, c) => dispatchEvent(new KeyboardEvent(t, { code: c }));
   const hold = { sneak: 'KeyC', run: 'ShiftLeft' }[mode], t0 = a.G.time, n0 = a.story.caughtCount; let i = 0;
   if (hold) key('keydown', hold); key('keydown', 'KeyW');
-  const tick = () => {
+  return __frames(() => {
     if (i < pts.length && Math.hypot(M.cellX(pts[i][0]) - f.pos.x, M.cellZ(pts[i][1]) - f.pos.z) < 0.6) i++;
-    if (i >= pts.length || a.story.caughtCount > n0 || a.G.time - t0 > limit) {
-      key('keyup', 'KeyW'); if (hold) key('keyup', hold);
-      return done({ reached: i >= pts.length, caught: a.story.caughtCount > n0, c: M.colOf(f.pos.x), r: M.rowOf(f.pos.z), t: +(a.G.time - t0).toFixed(1) });
-    }
+    if (i >= pts.length || a.story.caughtCount > n0 || a.G.time - t0 > limit) return { reached: i >= pts.length, caught: a.story.caughtCount > n0, c: M.colOf(f.pos.x), r: M.rowOf(f.pos.z), t: +(a.G.time - t0).toFixed(1) };
     f.yaw = Math.atan2(-(M.cellX(pts[i][0]) - f.pos.x), -(M.cellZ(pts[i][1]) - f.pos.z));
-    requestAnimationFrame(tick);
-  };
-  tick();
-}), [pts, mode, limit]);
-const throwWest = async (page, c, r) => {
+  }, () => { key('keyup', 'KeyW'); if (hold) key('keyup', hold); });
+}, [pts, mode, limit]);
+// name: a picture of the aim, before the stone leaves the hand.
+const throwWest = async (page, c, r, name) => {
   await ev(page, ([c, r]) => { const a = __aetheris, M = a.mazeLib; a.foot.place(M.cellX(c), 0, M.cellZ(r), Math.PI / 2); a.foot.pitch = 0.44; a.story.maze.stones.carried = Math.max(1, a.story.maze.stones.carried); }, [c, r]);
   await W(page, 300); await page.keyboard.down('g'); await W(page, 350);
   const arc = await ev(page, () => __aetheris.story.maze.stones.arc.visible);
+  if (name) await shot(page, name);
   await page.keyboard.up('g');
   return arc;
 };
@@ -117,18 +116,19 @@ section('trench', async () => {
 
 section('fissure', async () => {
   const page = await driving(-925); await W(page, 1500); await page.keyboard.press('e'); await W(page, 500);
-  await ev(page, () => { const a = __aetheris; a.foot.pos.set(a.world.hiddens[0].mesh.position.x, 0, -975); a.foot.pos.y = a.world.groundAt(a.foot.pos.x, -975, 1e3); a.foot.yaw = 0; });
+  // sixteen metres from the middle of the gap, looking down a little: its lip and the dark beyond are in the torch light
+  await ev(page, () => { const a = __aetheris, b = a.world.hiddens[0].mesh.position; a.foot.place(b.x, a.world.terrainHeight(b.x, b.z + 16), b.z + 16, 0); a.foot.pitch = -0.3; });
   await W(page, 400); await shot(page, '12-fissure-dark');
   // running at it away from the bridge drops you, a running jump clears it
   const atFissure = () => ev(page, () => { const a = __aetheris, x = a.world.hiddens[0].mesh.position.x - 14; a.foot.place(x, a.world.terrainHeight(x, -978), -978, 0); });
   await atFissure();
   await page.keyboard.down('w'); await page.keyboard.down('Shift');
-  await page.waitForFunction(() => /run across/.test(document.getElementById('toast').textContent), null, { timeout: 60000, polling: 'raf' });
+  const told = await until(page, () => /run across/.test(document.getElementById('toast').textContent), null, 20, 'raf');
   await page.keyboard.up('w'); await page.keyboard.up('Shift'); await W(page, 500);
   const fz = await ev(page, () => __aetheris.foot.pos.z);
-  check(fz > -998, `running into the fissure returns you and says what to do (z ${fz.toFixed(0)})`);
+  check(told && fz > -998, `running into the fissure returns you and says what to do (z ${fz.toFixed(0)}${told ? '' : ', nothing said within 20 s'})`);
   await atFissure(); await page.keyboard.down('w'); await page.keyboard.down('Shift');
-  await page.waitForFunction(() => __aetheris.foot.pos.z < -995, null, { polling: 'raf' }); await page.keyboard.down('Space'); await W(page, 1800);
+  await until(page, () => __aetheris.foot.pos.z < -995, null, 20, 'raf'); await page.keyboard.down('Space'); await W(page, 1800);
   for (const k of ['w', 'Shift', 'Space']) await page.keyboard.up(k);
   check(await ev(page, () => __aetheris.foot.pos.z) < -1012, 'a running jump clears the fissure');
   await ev(page, () => { const a = __aetheris, x = a.world.hiddens[0].mesh.position.x; a.foot.place(x, a.world.terrainHeight(x, -975), -975, 0); });
@@ -158,11 +158,10 @@ section('relic', async () => {
   check(await shown(page, 'reticle'), 'reticle shows the hook in the drowned city');
   await page.keyboard.down('r');
   // The rope eases in at 6 m/s (design/maze.md rope fixes), so watch the highest point over two seconds.
-  const sw = await ev(page, () => new Promise((done) => {
+  const sw = await ev(page, () => {
     const a = __aetheris, f = a.foot, t0 = a.G.time; let up = 0, rope = false;
-    const tick = () => { rope ||= !!f.rope; up = Math.max(up, f.pos.y - a.world.terrainHeight(f.pos.x, f.pos.z)); if (a.G.time - t0 > 2) return done({ rope, up }); requestAnimationFrame(tick); };
-    tick();
-  }));
+    return __frames(() => { rope ||= !!f.rope; up = Math.max(up, f.pos.y - a.world.terrainHeight(f.pos.x, f.pos.z)); if (a.G.time - t0 > 2) return { rope, up }; });
+  });
   await shot(page, '16-city-swing');
   check(sw.rope && sw.up > 2, `rope lifts you off the ground (peak ${sw.up.toFixed(1)} m)`);
   await page.keyboard.up('r'); await W(page, 1500);
@@ -180,20 +179,18 @@ section('swing', async () => {
   check(s.chapter === 2 && s.stage === 'swing', `the hatch leads to the Hollow (chapter ${s.chapter}, ${s.stage})`);
   await shot(page, '17-hollow-swing');
   // swing across all three gaps with the real keys: walk to the edge, hold R, let go past the hook
-  const autoSwing = (edgeZ, landZ) => ev(page, ([edgeZ, landZ]) => new Promise((done) => {
+  const autoSwing = (edgeZ, landZ) => ev(page, ([edgeZ, landZ]) => {
     const a = __aetheris, f = a.foot, key = (type, code) => dispatchEvent(new KeyboardEvent(type, { code }));
     const t0 = a.G.time; let phase = 0, fell = false; f.yaw = 0; key('keydown', 'KeyW');
-    const tick = () => {
+    return __frames(() => {
       if (phase === 0 && f.pos.z < edgeZ) { key('keydown', 'KeyR'); phase = 1; }
       else if (phase === 1 && f.rope && (f.pos.z < f.rope.anchor.z - 11 || (f.vel.z > -1 && f.pos.z < f.rope.anchor.z))) { key('keyup', 'KeyR'); key('keyup', 'KeyW'); phase = 2; }
       // brake over the far ledge, as a player would
       if (phase === 2) key(!f.grounded && f.pos.z < landZ && f.vel.z < -4 ? 'keydown' : 'keyup', 'KeyS');
       fell ||= f.fell;
-      if ((phase === 2 && f.grounded) || fell || a.G.time - t0 > 9) { for (const c of ['KeyW', 'KeyS', 'KeyR']) key('keyup', c); return done({ ok: phase === 2 && f.grounded && !fell, z: f.pos.z, y: f.pos.y }); }
-      requestAnimationFrame(tick);
-    };
-    tick();
-  }), [edgeZ, landZ]);
+      if ((phase === 2 && f.grounded) || fell || a.G.time - t0 > 9) return { ok: phase === 2 && f.grounded && !fell, z: f.pos.z, y: f.pos.y };
+    }, () => { for (const c of ['KeyW', 'KeyS', 'KeyR']) key('keyup', c); });
+  }, [edgeZ, landZ]);
   for (const [n, edge, land, far] of [[1, -13, -56, -52], [2, -73, -110, -106], [3, -127, -170, -164]]) {
     const r = await autoSwing(edge, land);
     check(r.ok && r.z < far + 0.5, `swing gap ${n} (landed z ${r.z.toFixed(0)}, y ${r.y.toFixed(0)})`);
@@ -215,19 +212,19 @@ section('maze', async () => {
   check(s.stage === 'maze' && /Cross to the door/.test(s.objective) && !(await shown(page, 'marker')), `in the maze: the objective names the next gate ("${s.objective}")`);
   const look = await ev(page, () => ({ fov: __aetheris.camera.fov, tunnel: getComputedStyle(document.getElementById('tunnel')).display }));
   check(look.fov < 60 && look.tunnel === 'block', `tunnel vision (FOV ${look.fov.toFixed(0)}, vignette ${look.tunnel})`);
-  await shot(page, '18-maze-landing');
+  // the picture as a player lands: with the torch he came down with
+  await ev(page, () => { __aetheris.foot.torchOn = true; }); await W(page, 900); await shot(page, '18-maze-landing'); await ev(page, () => { __aetheris.foot.torchOn = false; });
   // rope: allowed under the high roof of the landing, never under the low roof
   await cell(page, 8, 1, Math.PI); await W(page, 300);
   const ropeHigh = await ev(page, () => !!__aetheris.foot.aim);
   await cell(page, 8, 7, Math.PI); await W(page, 300);
   check(ropeHigh && !(await ev(page, () => __aetheris.foot.aim || __aetheris.foot.aimFar)) && !(await shown(page, 'reticle')), 'rope hook in reach from the landing, none under the low roof');
   // a jump in the maze cannot clear anything
-  const apex = await ev(page, () => new Promise((done) => {
+  const apex = await ev(page, () => {
     const a = __aetheris, f = a.foot, t0 = a.G.time; let top = 0;
     dispatchEvent(new KeyboardEvent('keydown', { code: 'Space' }));
-    const tick = () => { top = Math.max(top, f.pos.y); if (a.G.time - t0 > 1.2) { dispatchEvent(new KeyboardEvent('keyup', { code: 'Space' })); return done(top); } requestAnimationFrame(tick); };
-    tick();
-  }));
+    return __frames(() => { top = Math.max(top, f.pos.y); if (a.G.time - t0 > 1.2) return top; }, () => dispatchEvent(new KeyboardEvent('keyup', { code: 'Space' })));
+  });
   check(apex > 0.5 && apex < 1, `maze jump apex ${apex.toFixed(2)} m`);
   // C sneaks. Ctrl does not, and warns, unless the browser has handed us the keyboard (Ctrl+W closes a tab)
   const sneakKey = async (key, locked) => {
@@ -252,19 +249,27 @@ section('pause', async () => {
   const aimed = await ev(page, () => __aetheris.story.maze.aiming);
   await ev(page, () => dispatchEvent(new Event('blur')));
   const p1 = await isPaused(page); await page.keyboard.press('f'); const p2 = await isPaused(page);
-  await page.keyboard.press('p'); const p3 = await isPaused(page); await W(page, 300); await page.keyboard.up('g');
+  // A key that fails to resume is recorded by its check; then the game is made to go on, so that the rest still runs.
+  const goOn = () => ev(page, () => __pause(false));
+  await page.keyboard.press('p'); const p3 = await isPaused(page); await goOn(); await W(page, 300); await page.keyboard.up('g');
   const after = await ev(page, () => ({ carried: __aetheris.story.maze.stones.carried, torch: __aetheris.foot.torchOn }));
   check(aimed && p1 && p2 && !p3 && after.carried === 1 && after.torch, `pause drops the aim, F does not resume, P does (${JSON.stringify({ aimed, p1, p2, p3, ...after })})`);
   await page.keyboard.press('p'); const p4 = await isPaused(page);
   const a = await watch(); await page.waitForTimeout(1200); const b = await watch();
-  await page.keyboard.press('Enter'); const p5 = await isPaused(page); await W(page, 1500); const c = await watch();
+  await page.keyboard.press('Enter'); const p5 = await isPaused(page); await goOn(); await W(page, 1500); const c = await watch();
   check(p4 && !p5, 'P pauses, Enter goes on');
   check(a.t === b.t && moved(a, b) === 0 && moved(b, c) > 0.5, `the creatures hold still while paused and walk on after (${moved(a, b).toFixed(2)} m, then ${moved(b, c).toFixed(1)} m)`);
   await page.keyboard.press('Escape'); const p6 = await isPaused(page);
   await ev(page, () => document.getElementById('pause').click());
   check(p6 && !(await isPaused(page)), 'Esc pauses, a click on the panel goes on');
-  await ev(page, () => { __aetheris.net.room = 'TEST'; __aetheris.net.close(); __pause(true); });
-  check(await isPaused(page), 'after a failed or closed room the game can pause again');
+  // A window that loses focus pauses only a game without a room. A pause that is asked for never looks at the room,
+  // so it is the lost focus that shows whether a closed room is really gone.
+  await goOn();
+  const blur = async () => { await ev(page, () => dispatchEvent(new Event('blur'))); return isPaused(page); };
+  await ev(page, () => { __aetheris.net.room = 'TEST'; });
+  const inRoom = await blur();
+  await ev(page, () => __aetheris.net.close());
+  check(!inRoom && await blur(), `in a room a lost focus does not pause; after the room is closed it does again (paused in the room: ${inRoom})`);
 });
 
 section('watcher', async () => {
@@ -277,7 +282,7 @@ section('watcher', async () => {
   await page.keyboard.press('f'); await W(page, 2000);
   w0 = await foe(page, 'w0');
   check(w0.state !== 'chase' && await caughtN(page) === 0, `torch out: it loses you (${w0.state}, caught by ${await ev(page, () => __aetheris.story.caughtBy.join(',') || 'none')})`);
-  await shot(page, '20-maze-dark');
+  await W(page, 2500); await shot(page, '20-maze-dark');   // once the eye has got used to the dark
 });
 
 section('sneak', async () => {
@@ -300,9 +305,13 @@ section('stones', async () => {
   check(await ev(page, () => __aetheris.story.maze.stones.carried) === 1, 'E picks up a stone');
   // teach throw: a stone thrown west lures the sleeper out of the only door; sneak through behind it
   await fresh(page);
+  // a second one from the pile by the door: with full hands the line under the aim is about the throw
+  await cell(page, 12, 15, Math.PI / 2); await W(page, 300); await page.keyboard.press('e'); await W(page, 300);
+  check(await ev(page, () => __aetheris.story.maze.stones.full), 'a second stone fills the hands');
   const b1a = await foe(page, 'b1');
-  const arc = await throwWest(page, 12, 15);
-  await shot(page, '21-maze-throw');
+  await ev(page, () => { __aetheris.foot.torchOn = true; });   // for the picture: the Blind do not see it
+  const arc = await throwWest(page, 12, 15, '21-maze-throw');
+  await ev(page, () => { __aetheris.foot.torchOn = false; });
   await W(page, 3000);
   const b1b = await foe(page, 'b1');
   check(arc && b1b.state === 'investigate' && moved(b1a, b1b) > 3, `the Blind follows a thrown stone (b1 ${b1b.state}, at ${b1b.c},${b1b.r}, arc ${arc})`);
@@ -331,32 +340,33 @@ section('caught', async () => {
   await fresh(page); await only(page, 'B2'); await cell(page, 14, 23); await W(page, 300);
   const n2 = await caughtN(page);
   await ev(page, () => { const a = __aetheris; a.story.maze.stalkers.summon('B2', a.foot.pos); });
-  await page.waitForFunction(() => __aetheris.story.maze.stalkers.list.find((e) => e.id === 'B2').close, null, { timeout: 90000, polling: 200 });
+  const came = await until(page, () => __aetheris.story.maze.stalkers.list.find((e) => e.id === 'B2').close, null, 30);
+  // Turning the head is no movement: look it in the face, a little down, where its head hangs.
+  await ev(page, () => { const a = __aetheris, f = a.foot, e = a.story.maze.stalkers.list.find((e) => e.id === 'B2'); f.yaw = Math.atan2(-(e.pos.x - f.pos.x), -(e.pos.z - f.pos.z)); f.pitch = -0.25; });
   await W(page, 2500);
   const nm = await ev(page, () => { const a = __aetheris, e = a.story.maze.stalkers.list.find((e) => e.id === 'B2'); return { d: +e.d.toFixed(2), state: e.state, hold: a.story.maze.stalkers.holding, throb: +a.story.maze.look.throb.toFixed(2), warn: document.getElementById('warn').textContent }; });
   await shot(page, '20c-maze-near-miss');
-  check(await caughtN(page) === n2 && nm.d > 1.8 && nm.hold && nm.throb > 0.5, `near miss: it smells a still player from ${nm.d} m and does not take him (${JSON.stringify(nm)})`);
-  await page.keyboard.down('w'); await W(page, 2500); await page.keyboard.up('w');
+  check(came && await caughtN(page) === n2 && nm.d > 1.8 && nm.hold && nm.throb > 0.5, `near miss: it smells a still player from ${nm.d} m and does not take him (${JSON.stringify({ came, ...nm })})`);
+  // Backwards, away from it: walking into it would end the same way whatever it had noticed.
+  await page.keyboard.down('s'); await W(page, 2500); await page.keyboard.up('s');
   check(await caughtN(page) === n2 + 1, 'near miss: walking while it is at your face gets you caught');
 });
 
 section('run', async () => {
   // one full run through the whole maze with the real keys (enemies held still: this checks the way, not the stealth)
   const page = await maze(); await ev(page, () => __aetheris.story.maze.stalkers.reset(1e9)); await cell(page, 8, 2);
-  const run = await ev(page, () => new Promise((done) => {
+  const run = await ev(page, () => {
     const a = __aetheris, f = a.foot, M = a.mazeLib, key = (t, c) => dispatchEvent(new KeyboardEvent(t, { code: c })), t0 = a.G.time; let next = null, fell = 0;
     key('keydown', 'ShiftLeft'); key('keydown', 'KeyW');
-    const tick = () => {
+    return __frames(() => {
       // aim at the middle of the next cell until you are there: a corner cut on a bridge is a fall
       const c = M.colOf(f.pos.x), r = M.rowOf(f.pos.z);
       if (f.fell) { fell++; next = null; }
       if (!next || Math.hypot(M.cellX(next[0]) - f.pos.x, M.cellZ(next[1]) - f.pos.z) < 0.6 || Math.abs(next[0] - c) + Math.abs(next[1] - r) > 1) next = M.stepToExit(c, r);
       f.yaw = next ? Math.atan2(-(M.cellX(next[0]) - f.pos.x), -(M.cellZ(next[1]) - f.pos.z)) : 0;
-      if (f.pos.z < M.CLIMB_Z - 6 || a.G.time - t0 > 180) { key('keyup', 'KeyW'); key('keyup', 'ShiftLeft'); return done({ z: f.pos.z, t: +(a.G.time - t0).toFixed(1), fell }); }
-      requestAnimationFrame(tick);
-    };
-    tick();
-  }));
+      if (f.pos.z < M.CLIMB_Z - 6 || a.G.time - t0 > 180) return { z: f.pos.z, t: +(a.G.time - t0).toFixed(1), fell };
+    }, () => { key('keyup', 'KeyW'); key('keyup', 'ShiftLeft'); });
+  });
   console.log('  full run', run);
   check((await state(page)).stage === 'climb', `ran the whole maze to the climb shaft (${run.t} s)`);
   check(run.fell === 0, 'without a fall');
@@ -366,19 +376,17 @@ section('run', async () => {
 section('climb', async () => {
   const page = await hollow(), Z = await ev(page, () => __aetheris.mazeLib.CLIMB_Z);
   // hook, reel up, let go, three times. Facing the way you mean to go from the start: the aim holds on to the hook it had.
-  const climb = (z, yaw, target) => ev(page, ([z, yaw, target]) => new Promise((done) => {
+  const climb = (z, yaw, target) => ev(page, ([z, yaw, target]) => {
     const a = __aetheris, f = a.foot, key = (type, code) => dispatchEvent(new KeyboardEvent(type, { code }));
     f.place(1200, f.pos.y, z, yaw);
     const t0 = a.G.time; let phase = 0, hook = null, best = -1; key('keydown', 'KeyR');
-    const tick = () => {
+    return __frames(() => {
       if (phase === 0 && f.rope) { key('keydown', 'Space'); phase = 1; hook = Math.round(f.rope.anchor.y); }
       else if (phase === 1 && f.rope && f.pos.distanceTo(f.rope.anchor) < 4.5) { key('keyup', 'Space'); key('keyup', 'KeyR'); phase = 2; }
       if (a.G.chapter === 2 && f.grounded && phase) best = Math.max(best, f.pos.y);
-      if ((phase === 2 && f.grounded) || f.fell || a.G.chapter === 3 || a.G.time - t0 > 10) { key('keyup', 'Space'); key('keyup', 'KeyR'); return done({ y: a.G.chapter === 3 ? best : f.pos.y, z: f.pos.z, hook, ok: Math.abs(best - target) < 1 }); }
-      requestAnimationFrame(tick);
-    };
-    tick();
-  }), [z, yaw, target]);
+      if ((phase === 2 && f.grounded) || f.fell || a.G.chapter === 3 || a.G.time - t0 > 10) return { y: a.G.chapter === 3 ? best : f.pos.y, z: f.pos.z, hook, ok: Math.abs(best - target) < 1 };
+    }, () => { key('keyup', 'Space'); key('keyup', 'KeyR'); });
+  }, [z, yaw, target]);
   await ev(page, (z) => __aetheris.foot.place(1200, 0, z, 0), Z - 26); await W(page, 300);
   for (const [n, z, yaw, y] of [[1, Z - 26, 0, 12], [2, Z - 46, Math.PI, 24], [3, Z - 16, 0, 36]]) {
     const r = await climb(z, yaw, y);
@@ -392,7 +400,7 @@ section('climb', async () => {
 });
 
 section('sky', async () => {
-  const page = await hollow(); await ev(page, () => __aetheris.story.enterSky()); await W(page, 500);
+  const page = await hollow(); await ev(page, () => { __aetheris.story.enterSky(); __aetheris.story.teachT = 0; }); await W(page, 500);   // the cave's rope lesson stays below
   await page.keyboard.press('v'); await W(page, 3200);
   check(await ev(page, () => __aetheris.skiff.pos.distanceTo(__aetheris.foot.pos)) < 8, 'the skiff flies to you');
   await shot(page, '23-skiff-called');
@@ -400,29 +408,25 @@ section('sky', async () => {
   check(await ev(page, () => __aetheris.G.phase === 'drive' && __aetheris.skiff.flight), 'board it: true flight');
   // fly to the Core Anchor with the real keys, steering at the marker's goal
   await page.keyboard.down('w');
-  await ev(page, () => new Promise((done) => {
+  await ev(page, () => {
     const a = __aetheris, key = (type, code) => dispatchEvent(new KeyboardEvent(type, { code })); const t0 = a.G.time;
-    const tick = () => {
+    return __frames(() => {
       const s = a.skiff, f = a.story.finale, t = f.path[a.story.way] || f.goal;
       let d = Math.atan2(s.pos.x - t.x, s.pos.z - t.z) - s.yaw; d = Math.atan2(Math.sin(d), Math.cos(d));
       key(d > 0.08 ? 'keydown' : 'keyup', 'KeyA'); key(d < -0.08 ? 'keydown' : 'keyup', 'KeyD');
       key(t.y - s.pos.y > 2 ? 'keydown' : 'keyup', 'Space'); key(t.y - s.pos.y < -2 ? 'keydown' : 'keyup', 'KeyC');
-      if (a.G.won || a.G.time - t0 > 60) { for (const c of ['KeyA', 'KeyD', 'Space', 'KeyC']) key('keyup', c); return done(); }
-      requestAnimationFrame(tick);
-    };
-    tick();
-  }));
+      if (a.G.won || a.G.time - t0 > 60) return a.G.won;
+    }, () => { for (const c of ['KeyA', 'KeyD', 'Space', 'KeyC']) key('keyup', c); });
+  });
   await page.keyboard.up('w');
   // The last voices come first; the card covers the view when they are done (32 s of game time at most).
-  const end = await ev(page, () => new Promise((done) => {
+  const end = await ev(page, () => {
     const a = __aetheris, card = document.getElementById('endcard'), line = document.getElementById('radio-text'), lines = new Set(), t0 = a.G.time, early = card.classList.contains('show');
-    const tick = () => {
+    return __frames(() => {
       if (line.textContent) lines.add(line.textContent);
-      if (card.classList.contains('show') || a.G.time - t0 > 45) return done({ won: a.G.won, card: card.classList.contains('show'), early, secs: +(a.G.time - t0).toFixed(1), lines: [...lines] });
-      requestAnimationFrame(tick);
-    };
-    tick();
-  }));
+      if (card.classList.contains('show') || a.G.time - t0 > 45) return { won: a.G.won, card: card.classList.contains('show'), early, secs: +(a.G.time - t0).toFixed(1), lines: [...lines] };
+    });
+  });
   const last = ['stars through the sea', 'what year it is', 'the winter you fell asleep', 'now they run again'].filter((t) => end.lines.some((l) => l.includes(t)));
   check(end.won && end.card && !end.early && end.secs <= 33 && last.length === 4, `reached the Core Anchor: the four last lines, then the ending card (${last.length} of 4 lines heard, card after ${end.secs} s)`);
   await shot(page, '24-ending');
@@ -466,8 +470,8 @@ section('bridge', async () => {
 });
 
 section('swedish', async () => {
-  const page = await open(); await page.click('#langbtn'); await toHollow(page);
-  await ev(page, () => Object.assign(__aetheris.story.maze, { entered: true, scared: true, visited: true }));
+  const page = await open(); await page.click('#langbtn'); await toHollow(page); await radioQuiet(page);
+  await ev(page, () => Object.assign(__aetheris.story.maze, { scared: true, visited: true }));   // he lands now: the voice at the landing is still to come
   await fresh(page); await cell(page, 8, 4, 0, 1, 0); await W(page, 500);
   const s = await state(page), prompt = await text(page, 'prompt'), stats = await ev(page, () => document.body.innerText);
   check(/dörren/i.test(s.objective), `the objective is in Swedish ("${s.objective}")`);
@@ -486,6 +490,29 @@ section('broken', async () => {
   await p.route('**/src/main.js', (r) => r.abort());
   await p.goto(B); await p.waitForTimeout(1500);
   check(/failed to start/.test(await p.textContent('#lobby-msg')) && /play solo/i.test(await p.textContent('#solo')), 'broken start: readable message, labels in the HTML');
+});
+
+// The waits themselves (harness.mjs). A game that stands still must end a wait at once and say why: otherwise one
+// stop costs a section its whole limit and names nothing.
+section('waits', async () => {
+  const page = await maze(); await cell(page, 8, 2);
+  // what a wait ends with, and how soon: ten seconds is not "at once" any more
+  const quick = (wait) => { const t0 = Date.now(); return Promise.race([wait.then(() => 'went on', (e) => String(e.message).split('\n')[0]), new Promise((r) => setTimeout(() => r('still waiting after 10 s'), 10000))]).then((said) => ({ said, secs: (Date.now() - t0) / 1000 })); };
+  const loop = () => ev(page, () => { window.__keys = 1; return __frames(() => {}, () => { window.__keys = 0; }); });
+  const t0 = await ev(page, () => __aetheris.G.time); await W(page, 400);
+  const went = await ev(page, () => __aetheris.G.time) - t0, yes = await until(page, () => true, null, 5), no = await until(page, () => false, null, 0.3);
+  check(went >= 0.4 && yes && !no, `a running game: W waits in game time (${went.toFixed(2)} s for 0.4), until answers yes and no`);
+  await ev(page, () => { window.__allowPause = true; __pause(true); });
+  const paused = [['W', await quick(W(page, 100))], ['until', await quick(until(page, () => false, null, 1))], ['a picture', await quick(shot(page, 'paused'))], ['a loop in the page', await quick(loop())]];
+  for (const [name, r] of paused) check(/the game is paused/.test(r.said), `paused: ${name} fails at once and says so ("${r.said}", ${r.secs.toFixed(1)} s)`);
+  check(await ev(page, () => window.__keys) === 0, 'and the loop lets go of its keys');
+  await ev(page, () => __pause(false));
+  const on = await quick(W(page, 100));
+  check(on.said === 'went on', `going on again, W waits as before (${on.said})`);
+  // No frame at all (a page in the background, a game loop that died): not paused, but game time stands still.
+  await ev(page, () => { window.__stall = 2000; __aetheris.renderer.setAnimationLoop(null); });
+  const still = await quick(W(page, 100)), stuck = await quick(loop());
+  check(/stood still/.test(still.said) && /stood still/.test(stuck.said), `no frames: W and a loop give up at the stall limit, here 2 s ("${still.said}", ${still.secs.toFixed(1)} s)`);
 });
 
 section('mic', async () => {
@@ -511,7 +538,8 @@ section('mic', async () => {
   const priv = await p.textContent('#micpanel');
   check(/Nothing is recorded, stored or sent/.test(priv) && /headphones/.test(priv), 'the panel says nothing is recorded or sent and suggests headphones');
   await p.click('#mic-on');
-  await p.waitForFunction(() => __aetheris.mic.state === 'on', null, { timeout: 30000, polling: 100 });
+  const on = await until(p, () => __aetheris.mic.state === 'on', null, 10);
+  check(on, `the microphone is on once it has measured the room (${await ev(p, () => __aetheris.mic.state)})`);
   await shot(p, '27b-mic-panel');
   await p.click('#mic-done');
   // a voice 8 m from a Blind along the floor: it hears it
@@ -532,7 +560,7 @@ section('mic', async () => {
   await p.context().close();
   p = await mk('deny');
   await p.click('#micbtn-lobby'); await p.click('#mic-on');
-  await p.waitForFunction(() => __aetheris.mic.state === 'denied', null, { timeout: 10000 });
+  await p.waitForFunction(() => __aetheris.mic.state === 'denied', null, { timeout: 10000 }).catch(() => {});   // the check below says so
   const denied = await p.textContent('#mic-status');
   await p.click('#mic-done'); await p.click('#solo'); await W(p, 500);
   check(/blocked/.test(denied) && await ev(p, () => __aetheris.G.phase === 'cockpit'), `a refused microphone is explained and the game still starts ("${denied}")`);
@@ -560,13 +588,13 @@ section('coop', async () => {
   await ev(host, () => { const a = __aetheris; a.warp(-190); a.doSonic(); a.doScan(); });
   await W(guest, 1800);
   check(await ev(guest, () => __aetheris.world.crystals.filter((c) => !c.alive).length) >= 1, 'host sonic shatter replicates to guest');
-  await ev(guest, () => { const a = __aetheris; [0, 1, 2].forEach(a.flipSwitch); a.warp(-160); a.skiff.yaw = Math.PI; });
+  await ev(guest, () => { const a = __aetheris; [0, 1, 2].forEach(a.flipSwitch); a.warp(-168); });   // behind the host, looking his way
   await W(guest, 700); await shot(guest, '25-multiplayer-guest-view');
 });
 
 section('coopmaze', async () => {
   const { host, guest, code } = await pair();
-  for (const p of [host, guest]) { await onFoot(p); await ev(p, () => { const a = __aetheris; a.story.enterHollow(); Object.assign(a.story.maze, { entered: true, scared: true, visited: true }); a.story.maze.stalkers.reset(1e9); }); }
+  for (const p of [host, guest]) { await onFoot(p); await ev(p, () => { const a = __aetheris; a.story.enterHollow(); a.story.maze.stalkers.reset(1e9); }); await behind(p); }
   await cell(host, 8, 3); await cell(guest, 10, 3, Math.PI / 2); await ev(host, () => { __aetheris.foot.torchOn = true; }); await W(guest, 1200);
   const seen = (p) => ev(p, () => { const a = __aetheris, r = [...a.remotes.map.values()][0]; return { on: r.avatar.visible, x: r.avatar.position.x, z: r.avatar.position.z, t: r.buf.at(-1).s.t }; });
   const at = (c, r) => ev(guest, ([c, r]) => ({ x: __aetheris.mazeLib.cellX(c), z: __aetheris.mazeLib.cellZ(r) }), [c, r]);
@@ -575,7 +603,7 @@ section('coopmaze', async () => {
   await guest.bringToFront(); await shot(guest, '29-coop-maze');
   // a friend's stone: seen, not yours to pick up; if it makes a noise here, it does so once, where it lands
   await ev(guest, () => { const m = __aetheris.story.maze, w = window.__heard = { mine: 0, friend: 0, flew: 0 }; const n = m.stones.onNoise; m.stones.onNoise = (p) => { w.mine++; n?.(p); }; if (m.friendNoise) { const f = m.friendNoise.bind(m); m.friendNoise = (...a) => { w.friend++; return f(...a); }; }
-    window.__piles = m.stones.pickups.length; const t = setInterval(() => { w.flew = Math.max(w.flew, m.stones.flying.length); }, 20); setTimeout(() => clearInterval(t), 20000); });
+    window.__piles = m.stones.pickups.length; setInterval(() => { w.flew = Math.max(w.flew, m.stones.flying.length); }, 20); });
   await ev(host, () => { const a = __aetheris; a.story.maze.stones.carried = 1; a.foot.yaw = 0; a.foot.pitch = 0.2; });
   await host.keyboard.down('g'); await W(host, 300); await host.keyboard.up('g'); await W(host, 300); await W(guest, 5000);
   const got = await ev(guest, () => { const m = __aetheris.story.maze; return { ...window.__heard, extra: m.stones.pickups.length - window.__piles, left: m.stones.flying.length, rule: !!m.friendNoise }; });
@@ -653,7 +681,9 @@ const PHONE = [{ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile
 section('phone', async () => {
   const m = await open('?touch', ...PHONE);
   await m.tap('#solo'); await W(m, 800);
-  await ev(m, () => { [0, 1, 2].forEach(__aetheris.flipSwitch); __aetheris.warp(-120); __aetheris.G.cam = 'chase'; });
+  // Not on a line of the terrain's grid: with the eye exactly on one, looking straight along it, two corners of a
+  // triangle lie in the camera's own plane, and the software renderer draws that triangle black.
+  await ev(m, () => { [0, 1, 2].forEach(__aetheris.flipSwitch); __aetheris.warp(-121.5); __aetheris.G.cam = 'chase'; });
   await W(m, 1200); await shot(m, '26-mobile-drive');
   check(await m.isVisible('#tb-sonic') && await m.isVisible('#tb-scan') && await m.isVisible('#tb-exit'), 'touch buttons visible on mobile');
   await m.tap('#tb-exit'); await W(m, 600);
@@ -663,7 +693,7 @@ section('phone', async () => {
 
 section('phonemaze', async () => {
   const m = await open('?touch', ...PHONE), cdp = await m.context().newCDPSession(m);
-  await m.tap('#solo'); await W(m, 200); await onFoot(m); await ev(m, () => { const a = __aetheris; a.story.enterHollow(); Object.assign(a.story.maze, { entered: true, scared: true, visited: true }); a.story.maze.stalkers.reset(1e9); }); await W(m, 300);
+  await m.tap('#solo'); await W(m, 200); await onFoot(m); await ev(m, () => { const a = __aetheris; a.story.enterHollow(); a.story.maze.stalkers.reset(1e9); }); await behind(m); await W(m, 300);
   const finger = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
   const mid = async (id) => { const b = await m.locator('#' + id).boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2]; };
   await cell(m, 8, 4, 0, 1, 0); await W(m, 400);
