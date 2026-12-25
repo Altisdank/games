@@ -503,15 +503,15 @@ export function createWorld(scene, { mobile = false } = {}) {
   // The Anchor Shard — objective of the slice: a bone-white splinter on a carved plinth, braziers either side.
   const rz = -1085, rx = centerX(rz), ry = terrainHeight(rx, rz);
   const relic = new THREE.Group(); relic.position.set(rx, ry, rz); scene.add(relic);
-  const plinth = patchLook(new THREE.MeshStandardMaterial({ color: 0x9a8a74, roughness: 0.9, flatShading: true }));
+  const plinth = patchLook(new THREE.MeshStandardMaterial({ color: 0x685d4e, roughness: 0.9, flatShading: true }));
   const ped = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 2.2, 1.4, 6), plinth); ped.position.y = 0.7; ped.castShadow = ped.receiveShadow = true; relic.add(ped);
   for (const s of [-1, 1]) { const b = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.25, 1.4, 6), hoopMat); b.position.set(s * 4, 0.7, 0); relic.add(b); }
   relic.add(flames([{ x: -4, y: 1.9, z: 0, s: 1.6 }, { x: 4, y: 1.9, z: 0, s: 1.6 }]));
   // four long splinters of one broken thing, bone-white and just barely lit from within
   const splinter = (r0, h, sides, x, z, lean, turn, y) => new THREE.CylinderGeometry(0.02, r0, h, sides, 2).translate(0, h / 2, 0).applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(lean, turn, lean * 0.6))).translate(x, y, z).toNonIndexed();
   const shard = new THREE.Mesh(fuse([
-    splinter(0.42, 3.0, 5, 0, 0, 0.05, 0.3, -1.1), splinter(0.27, 2.2, 4, 0.3, 0.12, -0.2, 1.1, -1.0), splinter(0.22, 1.7, 5, -0.28, 0.16, 0.24, 2.4, -1.05), splinter(0.2, 1.3, 4, 0.05, -0.3, -0.3, 0.2, -0.95),
-    splinter(0.4, 1.0, 5, 0, 0, Math.PI, 0.3, -1.05)]), new THREE.MeshStandardMaterial({ color: 0xe9dfc8, emissive: 0xc9b48a, emissiveIntensity: 0.16, roughness: 0.22, metalness: 0.05, flatShading: true }));
+    splinter(0.42, 3.0, 5, 0, 0, 0.05, 0.3, -1.1), splinter(0.27, 2.2, 4, 0.24, 0.1, -0.09, 1.1, -1.0), splinter(0.22, 1.7, 5, -0.22, 0.14, 0.1, 2.4, -1.05), splinter(0.2, 1.3, 4, 0.05, -0.26, -0.13, 0.2, -0.95),
+    splinter(0.4, 1.0, 5, 0, 0, Math.PI, 0.3, -1.05)]), new THREE.MeshStandardMaterial({ color: 0x8d8472, emissive: 0xc9b48a, emissiveIntensity: 0.07, roughness: 0.3, metalness: 0.05, flatShading: true }));
   shard.position.y = 3.4; relic.add(shard);
   const relicLight = new THREE.PointLight(0xffb36b, 30, 40, 2); relicLight.position.set(-3.6, 6.4, 3.4); relic.add(relicLight);   // to one side and above, so the splinters get a light and a dark side
   const halo = new THREE.Mesh(new THREE.TorusGeometry(2.2, 0.07, 6, 40), new THREE.MeshStandardMaterial({ color: 0xb9823f, metalness: 0.8, roughness: 0.35 }));

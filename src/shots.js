@@ -64,6 +64,7 @@ export class CloseShot {
     } else {
       const k = calm ? 1 : sstep(0, 0.4, t), press = calm ? 0 : Math.max(0, t - 0.5) * 0.1;
       d = lerp(tall ? 1.9 : 1.4, tall ? 1.16 : 0.84, k) - press;
+      d += 0.3 * (1 - clamp((foot.camera.aspect - 0.46) / 0.9, 0, 1));   // a narrow screen must hold the whole face
       up = tall ? 0.05 : 0.1; aim = 0; F.jaw = lerp(0.5, 1.22, k); F.wide = lerp(1.05, tall ? 1.35 : 1.5, k);
       // Nobody turns his view with reduced motion: the face comes to where he looks, as far up or down as a neck can.
       if (calm) { this.yaw = foot.yaw; this.pitch = clamp(foot.pitch, -0.35, 0.35); s.yaw = this.yaw + Math.PI; }

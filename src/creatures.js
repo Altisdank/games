@@ -485,7 +485,7 @@ function headRig({ root, head, jaw, flex, neck, knuckles, base, rest, reach, gap
       st.look.lerp(v1.copy(base).add(v4.set(Math.sin(ctx.t * 1.3) * 0.5, -2.6, -2.2)), groping);
     }
     if (howl > 0) {
-      tgt.lerp(v1.copy(base).add(v4.set(Math.sin(ctx.t * 21) * 0.03, 0.72, -0.55)), howl);
+      tgt.lerp(v1.copy(base).add(v4.set(Math.sin(ctx.t * 21) * 0.03, 0.5, -0.75)), howl);
       st.look.lerp(v1.copy(base).add(v4.set(Math.sin(ctx.t * 2.1) * 0.5, 3.4, -1.9)), howl);
     }
     // the neck stretches, but only so far
