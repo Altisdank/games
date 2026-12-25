@@ -295,7 +295,7 @@ section('sneak', async () => {
 section('stones', async () => {
   const page = await maze();
   // first stone: pick it up with E
-  await cell(page, 5, 4, 0, 1, 0); await W(page, 300);
+  await cell(page, 8, 4, 0, 1, 0); await W(page, 300);
   await page.keyboard.press('e'); await W(page, 300);
   check(await ev(page, () => __aetheris.story.maze.stones.carried) === 1, 'E picks up a stone');
   // teach throw: a stone thrown west lures the sleeper out of the only door; sneak through behind it
@@ -457,7 +457,7 @@ section('bridge', async () => {
 section('swedish', async () => {
   const page = await open(); await page.click('#langbtn'); await toHollow(page);
   await ev(page, () => Object.assign(__aetheris.story.maze, { entered: true, scared: true, visited: true }));
-  await fresh(page); await cell(page, 5, 4, 0, 1, 0); await W(page, 500);
+  await fresh(page); await cell(page, 8, 4, 0, 1, 0); await W(page, 500);
   const s = await state(page), prompt = await text(page, 'prompt'), stats = await ev(page, () => document.body.innerText);
   check(/dörren/i.test(s.objective), `the objective is in Swedish ("${s.objective}")`);
   check(/plocka upp/i.test(prompt) && !/press|pick up/i.test(prompt), `so is the prompt at a stone ("${prompt}")`);
@@ -626,7 +626,7 @@ section('phonemaze', async () => {
   await m.tap('#solo'); await W(m, 200); await onFoot(m); await ev(m, () => { const a = __aetheris; a.story.enterHollow(); Object.assign(a.story.maze, { entered: true, scared: true, visited: true }); a.story.maze.stalkers.reset(1e9); }); await W(m, 300);
   const finger = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
   const mid = async (id) => { const b = await m.locator('#' + id).boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2]; };
-  await cell(m, 5, 4, 0, 1, 0); await W(m, 400);
+  await cell(m, 8, 4, 0, 1, 0); await W(m, 400);
   const label = await text(m, 'tb-exit'), hint = await text(m, 'prompt'); await shot(m, '27c-mobile-stone');
   await m.tap('#tb-exit'); await W(m, 300);
   check(/pick up/i.test(label) && /tap/i.test(hint) && await ev(m, () => __aetheris.story.maze.stones.carried) === 1, `at a stone the button says "${label}" and one tap takes it ("${hint}")`);

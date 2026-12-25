@@ -154,7 +154,7 @@ Ctrl+W: on the click that starts play, request fullscreen then `navigator.keyboa
 - "It sees your light. Put out your torch (F)." / "It heard you. Be still."
 - "Hold C to sneak. Very close, even that is heard."
 - "Press E to pick up. Click to throw. They follow the sound."
-- "Hide. Stay quiet." / "Run! Then break its sight." (Watcher chase) / "Stop running. It follows your steps." (Blind chase)
+- "Hide. Stay quiet." / "Run! Then break its sight." (Watcher chase) / "It follows your steps. Run clear, then freeze." (Blind chase)
 
 ## Multiplayer and tests
 - `node tests/rules.mjs` (no browser, about 10 s) steps the real beasts, stones and player and checks every rule above. Run it after any change to `TUNE.maze`, the grid or `stalkers.js`.

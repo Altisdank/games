@@ -68,3 +68,11 @@ Likely causes (from the code, fixes not tried):
 Ctrl+W, not started: make C the advertised sneak key (mazeRun.js lines 155 and 164, README, design/maze.md, EN+SV); Ctrl only when `safety.locked` (fullscreen + keyboard lock), in input.js `poll`; keep `beforeunload`; update the Ctrl check in tests/smoke.mjs (~line 209).
 
 Profiling script: `tests/perf.mjs` (`node tests/perf.mjs <repo root> <port> low`). It was written for a Windows graphics card (`--use-angle=d3d11`): switch it to SwiftShader on a machine without one.
+
+## Handover to a new session, 2026-12-25
+Seven builder packages merged (see STATUS in `design/handover.md`). Notes that are easy to miss:
+- The first stone now lies at cell 8,4, not 5,4.
+- The number and kind of lights and every `castShadow` never change in play, and materials are made at load: otherwise shaders are built in play and the game freezes. `tests/shaders.mjs` guards it.
+- `src/settings.js` holds reduced motion, volume, look speed and captions. Nothing else reads prefers-reduced-motion.
+- `stalkers.kill(id)` sets `e.dead` only; do not set `e.off` too. When the drop tile `~` is added, `enemyOk('~')` must be false.
+- Two browsers at once is the most a 4-core cloud machine manages. The lobby test once took over 60 s to open a page with another browser running.

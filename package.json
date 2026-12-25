@@ -9,6 +9,7 @@
     "start": "node tests/serve.mjs",
     "test": "node tests/run.mjs",
     "smoke": "node tests/smoke.mjs",
+    "test:sound": "node tests/sound.mjs",
     "shots": "node tests/maze-shots.mjs",
     "build:www": "node scripts/build-www.mjs",
     "desktop": "electron .",

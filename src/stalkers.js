@@ -14,6 +14,7 @@
 import * as THREE from 'three';
 import { ENEMIES, cellX, cellZ, colOf, rowOf, idx, idxAt, tileAt, enemyOk, pathCells, sightClear, distanceField, clearAt } from './maze.js';
 import { TUNE } from './tuning.js';
+import { tr } from './i18n.js';
 import { clamp, lerp, angleLerp } from './util.js';
 import { stareBody, listenerBody, setXray } from './creatures.js';
 
@@ -330,6 +331,7 @@ export class Stalkers {
   }
 
   cry(e) {
+    if (e.kind === 'watcher') this.cue(e, 'skriker', 'shrieking'); else this.cue(e, 'klickar snabbt', 'clicking fast');
     if (e.kind === 'watcher') this.sound(e, (pan, vol, m) => this.audio.watcherShriek(pan, Math.max(vol, 0.25), m));
     else this.sound(e, (pan, vol, m) => this.audio.blindClick(pan, Math.max(vol, 0.25), true, m));
   }
@@ -341,6 +343,14 @@ export class Stalkers {
     const dx = e.pos.x - l.pos.x, dz = e.pos.z - l.pos.z, d = Math.hypot(dx, dz) || 1;
     const pan = (dx * Math.cos(l.yaw) - dz * Math.sin(l.yaw)) / d, vol = clamp(1 - e.pathDist / range, 0, 1) ** 1.5;
     if (vol > 0.01) return play(pan, vol, !e.los, clamp(1 - (e.pathDist - 1) / 4, 0, 1));
+  }
+  // The same in words, for those who cannot hear it: at most one per creature every 2 s. mazeRun.js hands it to hud.caption.
+  cue(e, sv, en) {
+    const l = this.listener; if (!l || !this.onCue || this.time - (e.cueT ?? -9) < 2) return;
+    e.cueT = this.time;
+    const dx = e.pos.x - l.pos.x, dz = e.pos.z - l.pos.z, d = Math.hypot(dx, dz) || 1;
+    const pan = (dx * Math.cos(l.yaw) - dz * Math.sin(l.yaw)) / d, front = (-dx * Math.sin(l.yaw) - dz * Math.cos(l.yaw)) / d;
+    this.onCue(tr(sv, en), Math.abs(pan) > 0.6 ? (pan < 0 ? 'left' : 'right') : front < 0 ? 'behind' : 'ahead');
   }
   soundAt(p, range, play) {
     const l = this.listener; if (!l) return;
@@ -355,6 +365,7 @@ export class Stalkers {
     }
     // Breathing: wet, slow, heard from 14 m along the floor and very loud at your face.
     if ((e.breathT -= dt) <= 0 && e.pathDist < TUNE.maze.breathDist) {
+      this.cue(e, 'blöta andetag', 'wet breathing');
       const len = this.sound(e, e.kind === 'blind' ? (p, v, m, c) => A.blindBreath(p, v, m, c, chase) : (p, v, m, c) => A.watcherBreath(p, v, m, c, chase), TUNE.maze.breathDist);
       // The next one never starts before this one has ended.
       e.breathT = (len > 0 ? len : BREATH[e.kind]) + (chase ? 0.1 : e.close ? 0.6 + Math.random() * 0.6 : 1 + Math.random());
@@ -365,6 +376,7 @@ export class Stalkers {
       this.sound(e, Math.random() < 0.65 ? (p, v, m) => A.sniff(p, v, m) : (p, v, m) => A.jaw(p, v, 'open', m), 10);
       return;
     }
+    if (e.pathDist < 46) { if (sniff) this.cue(e, 'sniffar', 'sniffing'); else if (e.kind === 'blind') this.cue(e, 'klickar', 'clicking'); else if (!chase) this.cue(e, 'stönar', 'moaning'); }
     if (sniff) { e.voiceT = 2 + Math.random() * 2; this.sound(e, (p, v, m) => A.sniff(p, v * 0.7, m), 16); return; }
     if (e.kind === 'blind') {
       e.voiceT = chase ? 0.9 : 2.5 + Math.random() * 3.5;

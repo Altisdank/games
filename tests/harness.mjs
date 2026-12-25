@@ -43,7 +43,7 @@ export async function ready(page) {
 }
 export function listen(page, errors) {
   page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
-  page.on('console', (m) => { if (m.type() === 'error' || (/THREE\./.test(m.text()) && !/ReadPixels/.test(m.text()))) errors.push(`console.${m.type()}: ${m.text()}`); });
+  page.on('console', (m) => { if (m.type() === 'error' || (/THREE\./.test(m.text()) && !/ReadPixels|KHR_parallel/.test(m.text()))) errors.push(`console.${m.type()}: ${m.text()}`); });
   return page;
 }
 
@@ -54,7 +54,8 @@ export async function picture(page, file) {
   const size = (v) => cdp.send('Emulation.setDeviceMetricsOverride', { ...v, deviceScaleFactor: 1, mobile: false });
   if (grow) await size(PICTURE);
   await page.evaluate(() => { window.__draw = true; });
-  if (!process.env.SMOKE_DRAW) { const n = await page.evaluate(() => window.__drawn); await page.waitForFunction((n) => window.__drawn >= n + 2, n, { timeout: 60000 }); }
+  // Behind the start screen the game draws nothing, so there is no frame to wait for.
+  if (!process.env.SMOKE_DRAW && await page.evaluate(() => __aetheris.G.phase !== 'lobby')) { const n = await page.evaluate(() => window.__drawn); await page.waitForFunction((n) => window.__drawn >= n + 2, n, { timeout: 60000 }); }
   if (grow) fs.writeFileSync(file, Buffer.from((await cdp.send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
   else await page.screenshot({ path: file, timeout: 60000 });
   await page.evaluate(() => { window.__draw = false; });

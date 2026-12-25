@@ -154,6 +154,7 @@ export class Story {
     this.foot.zone = this.world; this.foot.place(x, this.world.groundAt(x, z, 50), z, Math.PI);
     this.foot.torchOn = false; this.way = 0;
     this.maze.end(); this.reachOf(4000);
+    this.audio.mazeBed(0); this.audio.wind(0, 0);   // the caves' sounds stay below
     this.hud.warn(''); this.hud.say('sky'); saveRun(this);
   }
   callSkiff() {

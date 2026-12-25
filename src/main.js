@@ -4,7 +4,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { createWorld, centerX, STALL_Z, FISSURE_Z } from './world.js';
-import { Story } from './story.js';
+import { Story, loadRun, continueRun } from './story.js';
 import * as mazeLib from './maze.js';
 import { TUNE } from './tuning.js';
 import { Skiff, SKIFF_COLORS } from './vehicle.js';
@@ -20,7 +20,8 @@ import { settings } from './settings.js';
 import { clamp, damp, lerp, sstep } from './util.js';
 import { tr, applyLang, setLang, getLang } from './i18n.js';
 import { SootShader, grainTexture, LOOK, setFlameScale } from './look.js';
-import { paintTitlePlate } from './menu.js';
+import { paintTitlePlate, setupLobby } from './menu.js';
+import { initComfort } from './comfort.js';
 import { Mic, initMicUI } from './mic.js';
 import * as creatures from './creatures.js';
 import { ScenePass } from './scenePass.js';
@@ -97,11 +98,12 @@ const hud = new Hud(audio);
 // The optional microphone (off until the player turns it on in its panel). Opening the panel in play pauses (solo).
 const mic = new Mic(audio);
 const micUI = initMicUI(mic, { onOpen: () => { if (G.phase !== 'lobby') { setPaused(true); if (document.pointerLockElement) document.exitPointerLock(); } } });
+const comfort = initComfort({ audio, hud });   // settings, credits, the end card's keys
 const myColor = Math.floor(Math.random() * SKIFF_COLORS.length);
 const skiff = new Skiff(world, SKIFF_COLORS[myColor]);
 scene.add(skiff.group);
 const foot = new OnFoot(world, camera, mobile);
-foot.onStep = (hard, mode = story.inMaze ? foot.sound : undefined) => audio.footstep(hard, mode);
+foot.onStep = (hard, mode) => audio.footstep(hard, story.inMaze ? mode : undefined);
 const tools = new Tools(scene, world, audio);
 const remotes = new RemotePlayers(scene, world);
 const net = new Net();
@@ -141,7 +143,8 @@ for (const b of document.querySelectorAll('.mode')) b.addEventListener('click', 
   if (b.disabled) return; mode = b.dataset.mode;
   document.querySelectorAll('.mode').forEach((m) => m.classList.toggle('sel', m === b));
 });
-if (params.get('room')) $('code').value = cleanCode(params.get('room'));
+const invited = cleanCode(params.get('room') || '');
+setupLobby(invited.length === 4 ? invited : '');
 applyLang();
 paintTitlePlate($('plate'));
 const muteLabel = () => { $('mute').textContent = audio.muted ? tr('Ljud av', 'Sound off') : tr('Ljud på', 'Sound on'); $('room').title = tr('Kopiera inbjudan', 'Copy invite link'); };
@@ -160,11 +163,14 @@ function begin() {
   if (G.mode === 'solo') safety.start();   // fullscreen + keyboard lock where allowed: Ctrl+W must not close the tab
 }
 $('solo').onclick = () => { G.mode = 'solo'; begin(); };
+// A saved solo run: the same start, then straight down to the last checkpoint. Not offered to who comes by an invitation.
+$('continue').style.display = loadRun() && !params.get('room') ? '' : 'none';
+$('continue').onclick = () => { const run = loadRun(); if (!run || G.phase !== 'lobby') return; G.mode = 'solo'; begin(); continueRun(story, run); };
 // While a room is being opened or joined no other start button works, and the one that was pressed cancels.
 // Fullscreen is asked for on the click itself.
 let pressed = null, pressedAt = 0;
 function connecting(on, id) {
-  for (const b of ['solo', 'create', 'join']) $(b).disabled = on && b !== id;
+  for (const b of ['continue', 'solo', 'create', 'join']) $(b).disabled = on && b !== id;
   if (on) { pressed = id; pressedAt = performance.now(); $(id).textContent = tr('Avbryt', 'Cancel'); safety.start(); return; }
   if (pressed) { $(pressed).innerHTML = $(pressed).dataset[getLang()]; pressed = null; }
   if (G.phase === 'lobby') { safety.wanted = false; if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {}); }
@@ -249,7 +255,7 @@ function friendMoved(r, was) {
         for (const id of d.revealed) if (world.hiddens[id]) world.reveal(world.hiddens[id]);
         for (const id of d.taken) if (world.hiddens[id]?.kind === 'beacon') world.takeHidden(world.hiddens[id]);
         countBeacons();
-        if (d.relic) world.takeRelic();
+        if (d.relic) { if (!world.relic.taken) G.shard = 'friend'; world.takeRelic(); }
         break;
       case 'state': { const was = remotes.map.get(d.id)?.last; remotes.onState(d.id, d); friendMoved(remotes.map.get(d.id), was); break; }
       case 'scan': v1.fromArray(d.o); tools.scan(v1, false, heard(v1)); break;
@@ -344,7 +350,7 @@ function doSonic() {
   }
 }
 function takeRelic(mine) {
-  world.takeRelic(); audio.relic(); hud.say('relic');
+  G.shard = mine ? 'me' : 'friend'; world.takeRelic(); audio.relic(); hud.say('relic');
   if (mine) net.send({ k: 'relic' });
 }
 $('endcard').onclick = () => $('endcard').classList.remove('show');
@@ -383,6 +389,7 @@ document.addEventListener('pointerlockchange', () => {
   hadLock = locked;
 });
 $('pause').addEventListener('click', resume);
+$('pausebtn').addEventListener('click', () => setPaused(true));
 // Pause: P, or Esc where the browser lets the page see it. Resume: a click, Enter or P.
 addEventListener('keydown', (e) => {
   if (e.repeat || e.ctrlKey || e.altKey || e.metaKey || /^(INPUT|TEXTAREA)$/.test(e.target?.tagName)) return;
@@ -406,7 +413,7 @@ function frame() {
   timer.update();
   const real = timer.getDelta(), dt = Math.min(0.05, real);
   // The microphone keeps its meter and calibration running even while paused (its panel pauses the game).
-  const voice = mic.update(dt); micUI.frame();
+  const voice = mic.update(dt); micUI.frame(G.phase === 'foot' && G.chapter === 2);
   if (paused) {   // the picture stands still: draw it once, but keep telling friends that we are here
     if (redraw) { redraw = false; composer.render(0); }
     tellFriends(real); quality.clear(); return;
@@ -591,6 +598,7 @@ function frame() {
   if (touch) touch.setPhase(G.phase, {
     nearSkiff: G.phase === 'foot' && foot.pos.distanceTo(skiff.pos) < 7, rope: G.phase === 'foot' && (foot.zone.ropeOk?.(foot.pos) ?? true) && foot.zone.anchors.some((a) => a.distanceTo(foot.pos) < 80),
     pickup: G.phase === 'foot' && G.chapter === 2 && story.maze.stones.canPick(foot.pos), throwable: G.phase === 'foot' && story.inMaze && story.maze.stones.carried > 0, maze: G.phase === 'foot' && story.inMaze,
+    stones: G.chapter === 2 ? story.maze.stones.carried : 0, onRope: G.phase === 'foot' && !!foot.rope,
     call: G.phase === 'foot' && story.openSky && foot.pos.distanceTo(skiff.pos) > 12, flying: G.phase === 'drive' && skiff.flight,
   });
   if (document.body.dataset.phase !== G.phase) document.body.dataset.phase = G.phase;
@@ -637,5 +645,5 @@ renderer.setAnimationLoop(frame);
 $('lobby-msg').textContent = '';   // we started: clear any early "failed to start" note
 
 // Debug / test hooks (harmless in production; used by tests/smoke.mjs).
-window.__aetheris = { G, skiff, foot, world, tools, net, remotes, input, camera, story, hud, renderer, mic, micUI, quality, warm, scenePass, flipSwitch, exitSkiff, boardSkiff, doScan, doSonic, mazeLib,
+window.__aetheris = { G, skiff, foot, world, tools, net, remotes, input, camera, story, hud, renderer, mic, micUI, comfort, settings, quality, warm, scenePass, flipSwitch, exitSkiff, boardSkiff, doScan, doSonic, mazeLib,
   warp(z) { const x = centerX(z); skiff.pos.set(x, world.terrainHeight(x, z) + 2.4, z); skiff.vel.set(0, 0, 0); skiff.yaw = 0; camPos.copy(skiff.pos); } };
