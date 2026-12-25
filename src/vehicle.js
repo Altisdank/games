@@ -22,7 +22,8 @@ function dialTexture() {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 
-export function createSkiffMesh(accent = SKIFF_COLORS[0]) {
+// remote: a friend's skiff. No cockpit (nobody sees it) and no headlight: one more light rebuilds every shader.
+export function createSkiffMesh(accent = SKIFF_COLORS[0], { remote = false } = {}) {
   const g = new THREE.Group();
   const hullMat = patchLook(new THREE.MeshStandardMaterial({ color: 0xb9ab8c, metalness: 0.15, roughness: 0.55 }));
   const ironMat = patchLook(new THREE.MeshStandardMaterial({ color: 0x3a302a, metalness: 0.6, roughness: 0.5 }));
@@ -85,6 +86,8 @@ export function createSkiffMesh(accent = SKIFF_COLORS[0]) {
   const under = new THREE.Mesh(new THREE.CircleGeometry(2.8, 24),
     new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(dc), transparent: true, opacity: 0.4, depthWrite: false }));
   under.rotation.x = -Math.PI / 2; under.position.y = -0.9; g.add(under);
+
+  if (remote) { g.userData = { spine, thrusters, under, accent: new THREE.Color(accent), exhaust }; return g; }
 
   // Cockpit interior (only shown in first-person intro): a brass and timber dash, two dials, three levers.
   const cockpit = new THREE.Group(); cockpit.visible = false; g.add(cockpit);
@@ -151,7 +154,12 @@ export class Skiff {
     this.summon = { from, to, t: 0 }; this.pos.copy(from); this.yaw = yaw; this.vel.set(0, 0, 0); this.speed = 0;
   }
 
-  addImpulse(v) { this.vel.add(v); this.yawVel += (Math.random() - 0.5) * 3; }
+  // A friend's sonic push. Never faster than the skiff can fly by itself with full boost, or than it already was.
+  addImpulse(v) {
+    const top = Math.max(95, Math.hypot(this.vel.x, this.vel.z));
+    this.vel.add(v); this.yawVel += (Math.random() - 0.5) * 3;
+    const s = Math.hypot(this.vel.x, this.vel.z); if (s > top) { this.vel.x *= top / s; this.vel.z *= top / s; }
+  }
 
   update(dt, input) {
     const w = this.world;

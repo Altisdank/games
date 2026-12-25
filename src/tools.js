@@ -17,7 +17,7 @@ export const ShockwaveShader = {
       gl_FragColor = c; }`,
 };
 
-const SCAN_SPEED = 42, SCAN_LIFE = 5, SCAN_CD = 3.5, SONIC_CD = 0.9;
+const SCAN_SPEED = 42, SCAN_LIFE = 5, SCAN_CD = 3.5, SONIC_CD = 0.9, MAX_REMOTE = 6;
 const tmp = new THREE.Vector3(), tmp2 = new THREE.Vector3(), zAxis = new THREE.Vector3(0, 0, 1);
 
 export class Tools {
@@ -30,7 +30,7 @@ export class Tools {
 
     this.ringGeo = new THREE.TorusGeometry(1, 0.07, 6, 48);
     // The sonic pulse: broken chalk rings of air, drawn in bone (no glow).
-    this.ringMat = () => new THREE.ShaderMaterial({
+    const ringMat = () => new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide,
       uniforms: { uA: { value: 1 }, uSeed: { value: Math.random() * 10 } },
       vertexShader: `varying vec3 vN; varying vec3 vV; varying vec3 vP; void main(){ vP = position; vec4 mv = modelViewMatrix * vec4(position, 1.0); vN = normalMatrix * normal; vV = -mv.xyz; gl_Position = projectionMatrix * mv; }`,
@@ -40,6 +40,9 @@ export class Tools {
           float broken = step(0.3, fract(sin(floor(a * 9.0 + uSeed) * 43.7) * 917.3)) * (0.6 + 0.4 * sin(a * 31.0 + uSeed));
           gl_FragColor = vec4(vec3(0.9, 0.86, 0.76), uA * broken * (0.35 + 0.65 * f)); }`,
     });
+    // Sets of three rings, reused: a ring that is thrown away takes its shader with it, and the next pulse builds it again.
+    this.ringSet = () => [0, 1, 2].map(() => { const r = new THREE.Mesh(this.ringGeo, ringMat()); r.visible = false; scene.add(r); return r; });
+    this.freeRings = [this.ringSet()];
 
     // Crystal shard particle pool.
     this.shardN = 160; this.shardI = 0;
@@ -51,35 +54,37 @@ export class Tools {
   }
 
   // ---- Acoustic scanner -------------------------------------------------
-  scan(origin, local = true) {
+  // vol: 1 for your own, less for a friend's by distance (0: too far to hear).
+  scan(origin, local = true, vol = 1) {
     if (local) { if (this.scanCd > 0) return false; this.scanCd = SCAN_CD; }
     const slot = local ? 0 : (this.scans[1].life <= this.scans[2].life ? 1 : 2);
     const s = this.scans[slot]; s.life = SCAN_LIFE; s.radius = 0; s.origin.copy(origin);
-    this.audio.scanPing(local ? 1 : 0.5);
+    if (vol > 0) this.audio.scanPing((local ? 1 : 0.5) * vol);
     return true;
   }
 
   // ---- Sonic pulse cannon -----------------------------------------------
-  fireSonic(origin, dir, local = true) {
+  fireSonic(origin, dir, local = true, vol = 1) {
     if (local) { if (this.sonicCd > 0) return false; this.sonicCd = SONIC_CD; }
-    const p = { pos: origin.clone(), dir: dir.clone().normalize(), age: 0, local, rings: [] };
+    else if (this.pulses.filter((p) => !p.local).length >= MAX_REMOTE) return false;
+    const p = { pos: origin.clone(), dir: dir.clone().normalize(), age: 0, local, vol, rings: this.freeRings.pop() || this.ringSet() };
     const q = new THREE.Quaternion().setFromUnitVectors(zAxis, p.dir);
-    for (let i = 0; i < 3; i++) { const r = new THREE.Mesh(this.ringGeo, this.ringMat()); r.quaternion.copy(q); this.scene.add(r); p.rings.push(r); }
+    for (const r of p.rings) { r.quaternion.copy(q); r.visible = true; }
     this.pulses.push(p);
-    this.audio.sonicBoom(local ? 1 : 0.6);
+    if (vol > 0) this.audio.sonicBoom((local ? 1 : 0.6) * vol);
     return true;
   }
 
-  burst(c) {
+  burst(c, vol = 1) {
     for (let i = 0; i < 26; i++) {
       const d = this.shardData[this.shardI = (this.shardI + 1) % this.shardN];
       d.p.copy(c.pos).add(tmp.set((Math.random() - 0.5) * c.r, (Math.random() - 0.3) * c.r * 1.5, (Math.random() - 0.5) * c.r));
       d.v.set((Math.random() - 0.5) * 22, Math.random() * 16 + 3, (Math.random() - 0.5) * 22);
       d.life = 1.6 + Math.random(); d.s = 0.4 + Math.random() * 1.1; d.r.set(Math.random() * 6, Math.random() * 6, 0);
     }
-    this.audio.shatter();
+    if (vol > 0) this.audio.shatter(vol);
   }
-  shatterById(id) { const c = this.world.crystals[id]; if (c && this.world.shatter(c)) this.burst(c); }
+  shatterById(id, vol = 1) { const c = this.world.crystals[id]; if (c && this.world.shatter(c)) this.burst(c, vol); }
 
   update(dt, camera, shockPass) {
     this.scanCd = Math.max(0, this.scanCd - dt); this.sonicCd = Math.max(0, this.sonicCd - dt);
@@ -105,7 +110,7 @@ export class Tools {
         const lag = j * 3.2; r.position.copy(p.pos).addScaledVector(p.dir, -lag);
         r.scale.setScalar(Math.max(0.2, radius - j * 1.1)); r.material.uniforms.uA.value = (1 - k) * (1 - j * 0.25);
       });
-      for (const c of w.crystals) if (c.alive && c.pos.distanceTo(p.pos) < radius + c.r) { w.shatter(c); this.burst(c); if (p.local && this.onShatter) this.onShatter(c.id); }
+      for (const c of w.crystals) if (c.alive && c.pos.distanceTo(p.pos) < radius + c.r) { w.shatter(c); this.burst(c, p.vol); if (p.local && this.onShatter) this.onShatter(c.id); }
       // Feed the screen-space distortion pass.
       if (wi < 4) {
         tmp.copy(p.pos).project(camera);
@@ -114,7 +119,7 @@ export class Tools {
           uW[wi++].set(tmp.x * 0.5 + 0.5, tmp.y * 0.5 + 0.5, Math.abs(tmp2.y - tmp.y) * 0.5, (1 - k));
         }
       }
-      if (p.age > life) { p.rings.forEach((r) => { this.scene.remove(r); r.material.dispose(); }); this.pulses.splice(i, 1); }
+      if (p.age > life) { p.rings.forEach((r) => { r.visible = false; }); this.freeRings.push(p.rings); this.pulses.splice(i, 1); }
     }
 
     const m = this._m || (this._m = new THREE.Matrix4()), q = this._q || (this._q = new THREE.Quaternion()), s = this._s || (this._s = new THREE.Vector3());
