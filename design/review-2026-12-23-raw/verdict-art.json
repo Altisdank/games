@@ -1,0 +1,100 @@
+[
+ {
+  "id": "art-1",
+  "verdict": "confirmed",
+  "how": "Own run, 1280x720, cell 8,25, torch lit: left-edge pixel goes (39,28,22) at y=358 to (31,23,19) at y=360; mean of the left 120 columns jumps 5.07 levels in one row (median row step 0.08). look.js:337 multiplies atan() by 0.6, so the +-pi jump is 3.77 repeats. With the three new factors in a copy, the largest row step is 0.45 and the line is gone.",
+  "severity": "high",
+  "fixNote": "Fix is right and free: 0.63662, 1.90986, 4.29718 give 4, 12 and 27 whole repeats. edgeN also feeds the vignette outside the maze and the red ring, so all are cured by the same edit."
+ },
+ {
+  "id": "art-2",
+  "verdict": "confirmed",
+  "how": "Own run at z -940: only the nearest facade, the pillar and flames show; the rest is black. Code as described (density 0.012+0.004 exp2 = 40% left at 60 m, 8% at 100 m; sky multiplied by day*day=0). In a patched copy with fog 0x26313a, density 0.007 and the sky hidden, towers, hooks and chains stand out clearly as dark shapes.",
+  "severity": "high",
+  "fixNote": "Works, but incomplete as written: hiding only the sky mesh leaves the sky-oceans and waterfalls (sky.waterMat, sky.fallMat, normal blending, colour*uDim=0) as a big black blob overhead when you look up (seen in my run). Hide those materials too (material.visible=false) at the same threshold. fogAbyss also colours the trench flight (shots 09, 10), so check that too. The result reads quite blue; a greyer fog is a taste call."
+ },
+ {
+  "id": "art-3",
+  "verdict": "confirmed",
+  "how": "Own shot of the wall at 8,25: the same crack cluster twice side by side and again above, over soft horizontal waves. hollow.js:27 scale 0.28 = 3.57 m repeat; look.js:177 lays 7 sine bands per tile; the crack loop at 183-190 has no wrapping although its comment says so.",
+  "severity": "medium",
+  "fixNote": "Would work; not built or tested here. Wrapped cracks and softer strata cost nothing at run time, so do those first. rockTexture is also used by the landmarks and other rock, so add an option instead of changing the default. The second sample adds 2 texture reads per pixel (side texture on two axes) in the tri chunk, shared by outdoor materials. Making it a define makes extra shader programs: choose it at load, not mid-game."
+ },
+ {
+  "id": "art-4",
+  "verdict": "confirmed",
+  "how": "Own run with W1 staged 8, 6 and 4 m away, torch lit: at 6 m the body measures (29-32,20-21,15), the dark opening (20,16,14), the wall beside it (62,38,20). At 6 and 8 m it is easily missed; at 4 m it reads clearly, so the fault is distance. Staged pose, no movement: motion would help some.",
+  "severity": "high",
+  "fixNote": "Do NOT use ink:false: the dark-adapted eye (uAdapt) lives inside INK_FRAG, so the beasts would lose their visibility when the torch is out. Weaken only the hatch with its own flag. The new options must be in customProgramCacheKey (look.js:131), or the material will share the wrong program. design/art.md line 5 bans emissive outlines: scale the rim by received light or keep it very faint, and check that it does not give the beasts away in the dark."
+ },
+ {
+  "id": "art-5",
+  "verdict": "confirmed",
+  "how": "look.js:350-355 as described: 3 offset samples reaching 0.054 of the offset from centre = 35 px at the side of 1280 px. My original shots show ghost copies on both walls; the finder's chase shot shows a grey-white flame. With 0.006 in a copy the ghosts are gone.",
+  "severity": "medium",
+  "fixNote": "0.006 is right. The flame half of the fix is too weak: with smoothstep(0.45,0.75,l) my patched chase shot still had a washed-out grey flame. Use a lower threshold (try 0.2 to 0.45) or exempt by redness (r-b), and judge it in a chase frame. art.md section 5 asks for blur and desaturation outside the clear area, so keep some of both."
+ },
+ {
+  "id": "art-6",
+  "verdict": "confirmed",
+  "how": "EffectComposer.js builds its target without samples (default 0), main.js:57 passes none, and the last pass draws a full-screen quad, so antialias on the renderer smooths no scene edge. The finder's comparison z-aa.png shows smoother hoops and crystals, but the gain is modest; 'cheapens the picture more than any model' is taste.",
+  "severity": "medium",
+  "fixNote": "Works: samples survive the clone and resize() sets the size. Cost is understated: both composer targets become 4x half-float plus depth, by arithmetic about 100 MB each at 1920x1080 and 225 MB each at pixel ratio 1.5, and every pass into them is resolved. With lag as an open complaint, consider 2 samples or make it the first thing the step-down drops. Real speed cannot be measured here."
+ },
+ {
+  "id": "art-7",
+  "verdict": "confirmed",
+  "how": "Own run: a flat bright coral-pink bar beside the view while swinging. playerOnFoot.js:89 is a 5-sided untextured tube, radius 0.03 at the hand. Detail wrong: it starts 0.78 m from the eye (measured), not 0.35 m.",
+  "severity": "medium",
+  "fixNote": "The proposed colour does NOT fix it: with 0x6b4a28, thinner radii and no emissive the rope is still bright coral-pink in my run. The torch (about 70 to 90) overexposes it. Colour about 0x1a1008 gave a believable brown; alternatively use an unlit material. Thinner radii are fine. If a twist texture is added, keep its average that dark, and add it at load."
+ },
+ {
+  "id": "art-8",
+  "verdict": "confirmed",
+  "how": "Ran the placement code: at wallFactor 0.20-0.34 the boulders sit 20 to 29 m above the floor (median 27.5) on slopes of about 70 degrees. The belt is plain in shots 08, 22 and 23 and in my own canyon shot.",
+  "severity": "medium",
+  "fixNote": "Tried 0.03-0.12 with 0.45 sink in a copy: a natural rock slope at the foot (median 6.7 m up, all 1400 placed). Limiting large rocks to 0.10 or more puts them 10 to 12 m up, partly recreating the belt; better to keep them low and give them colliders. Skiffs are stopped only at 0.2 and walkers at 0.3, so without colliders both can pass through any rock placed here."
+ },
+ {
+  "id": "art-9",
+  "verdict": "confirmed",
+  "how": "world.js:485 and 497 are octahedra with MeshBasicMaterial, flat in shots 11, 14 and 16; art.md line 5 bans diamonds. main.js:417 passes the target with no near limit, and shot 14 shows the cross and '12 m' over the shard.",
+  "severity": "medium",
+  "fixNote": "The lighting claim in the fix is wrong: braziers are flame sprites and the shaft is an additive shader, neither lights anything. The only local light, relicLight, sits at y 3.4, exactly inside the shard, so it cannot light the outside. Move that existing light to one side or above (do not add one), or the splinters show only torch and a weak sky light. Hide the marker only when the target is the relic: the same marker leads to the hatch and the skiff, and smoke.mjs checks it right after the pick-up. Beacons must stay visible from afar: keep some emissive."
+ },
+ {
+  "id": "art-10",
+  "verdict": "confirmed",
+  "how": "style.css:19-24: noise frequencies .006/.028 stretch it about 4.7 times sideways, and the mask keeps 35% in the centre. Shot 02 shows soft white streaks, no crystals. Lowered to low: it lasts only until the three levers are pulled, and the text stays readable because it lies above the frost.",
+  "severity": "low",
+  "fixNote": "A canvas painted once would work and is cheap; hud.js:116 already fades the element. The frost is also at full strength behind the lobby, so check that screen too."
+ },
+ {
+  "id": "art-11",
+  "verdict": "confirmed",
+  "how": "Own run on the flats: material.envMap is null, its intensity 0.9, the scene's 0.5; raising the material value to 20 changed nothing, matching three.module.js:18570. The floor is plain beige. All 70 crystal pieces have the same dead setting. Raised to medium: this is a named sight and the fix is very cheap.",
+  "severity": "medium",
+  "fixNote": "Tried envMap = scene.environment, metalness 0.9, roughness 0.06, colour 0x9a9488: it at once reflects sky, clouds and sun rays. That is most of the gain; reflected oceans are an extra (paint them as ellipses, since the real ones use world coordinates). ink:false is wise, hatching shows clearly on the mirror. It reflects the sky only, not the canyon walls. An own envMap no longer follows the day-to-abyss fade; fine at this place."
+ },
+ {
+  "id": "art-12",
+  "verdict": "confirmed",
+  "how": "Enlarged shot 20c: a red frame with fine fibrous speckle, no branching vessel. look.js:364 mixes the grain's red channel, which is random per pixel (line 244), and line 368 is a rounded rectangle. How much it matters is taste.",
+  "severity": "low",
+  "fixNote": "A painted vessel mask would work: one extra texture, read only while the ring shows. The owner asked for a visible beat, so do not cut the even red so far that the pulse is lost. Note that art-1 changes the same line."
+ },
+ {
+  "id": "art-13",
+  "verdict": "confirmed",
+  "how": "Idea judged. One wall, one floor and one roof material serve all rows (hollow.js:24-29, 211), and art.md section 3 planned dry, weeping and mossed walls; the only green moss is one floor patch (hollow.js:402). Position is already in the shader (vWPos), so a tint by row works and is worth it, also for finding your way.",
+  "severity": "medium",
+  "fixNote": "The tri chunk is shared with outdoor materials: guard by an option in the cache key or a neutral default, otherwise the landmarks get tinted. Wetness exists only for upward faces (triW.y), so wet walls need a small addition. Pale stone near the exit makes the beasts easier to see; tune together with art-4."
+ },
+ {
+  "id": "art-14",
+  "verdict": "unverified",
+  "how": "The bridge rooms do not exist (design/bridge.md is a draft), so nothing can be run. beamMaterial exists and costs no light, as claimed.",
+  "severity": "medium",
+  "fixNote": "The geometry needs correcting: from eye height you see a beast on the bridge against the far bank, not against the pit, so glow that stays below the bridge gives no silhouette. The pale mist or shaft must rise 2 to 3 m above bridge height on the far side. beamMaterial ignores fog, so the shaft would show the far side, against the wish for rooms where you cannot see far: keep it very weak. Decide it with the room build."
+ }
+]

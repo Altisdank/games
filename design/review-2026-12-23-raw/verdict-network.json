@@ -1,0 +1,100 @@
+[
+ {
+  "id": "network-1",
+  "verdict": "confirmed",
+  "how": "Read in code: main.js:185 throws a friend's stone as a ghost; stones.js:83 skips onNoise for ghosts; mazeRun.js:83 gives Stalkers.update only the local player; no enemy, death or catch message exists in main.js:152-188. design/maze.md:155 says this is deliberate. design/bridge.md has no mention of a friend (grep).",
+  "severity": "medium",
+  "fixNote": "It is a documented choice, not a defect, so medium; the real gap is that bridge.md is silent on co-op. Letting ghost stones call stalkers.hear is cheap and sound. The proposed 'fell' message is risky on its own: beasts stand in different places per client, so the friend's copy would drop dead in the middle of a corridor or mid-chase. Send the noise and the fury (loud cry, others furious), and kill the friend's copy only if it is out of his sight, or accept separate deaths. The host-simulated version is a large rewrite (host must simulate while elsewhere): not worth it before the bridge rooms work solo."
+ },
+ {
+  "id": "network-2",
+  "verdict": "confirmed",
+  "how": "Own run with a fed friend: shader programs 35 to 56, spotlights 1 to 2, longest frame 1331 ms. Same run with only the remote headlight removed: programs stayed at 35, spotlights 1, longest frame 154 ms. So the headlight causes all 21 recompiles, not just most of them. remove() disposes nothing (code). The 3 s figure comes from design/pause.md, not re-measured; this machine has no graphics card.",
+  "severity": "high",
+  "fixNote": "Just leave the SpotLight out for remote skiffs (guard or drop remotePlayers.js:58, which reads headlight). That alone removes the join freeze. The hidden pre-built skiff is unnecessary: the skiff shares its programs with your own. At most pre-compile the avatar torch (2 programs when the friend first steps out, per the reviewer's log). Dispose per-friend geometry, materials and the two canvas textures in remove(). The freeze when you step out of your own skiff has a different cause and is not fixed by this."
+ },
+ {
+  "id": "network-3",
+  "verdict": "confirmed",
+  "how": "Own runs against a local PeerJS server. Host tab closed (page close with unload handlers) and host page killed: guest not notified within 60 s in both; ICE went to 'disconnected' only, which vendor/peerjs.min.js merely logs. One correction: when the host reloads or navigates to another page, the guest noticed after 2.3 s and got 'The host left'. No code rejoins, and Join exists only in the lobby. Star topology confirmed at network.js:73.",
+  "severity": "high",
+  "fixNote": "'bye' on pagehide works: tested, it arrived on tab close. But it then only removed the avatar; net.connected stayed true. The guest must treat 'bye' from id 'host' as link closed (skip retries, it was deliberate). Retry helps only for a wifi drop where the host page is still alive; a reloaded host gets a new random code. A rejoining guest has a new peer id, so the host must drop the old ghost by timeout. Ten seconds of silence will also drop a phone that is locked or switched to another app, so rejoin must work for that too. Must agree with network-4's message filter (see there)."
+ },
+ {
+  "id": "network-4",
+  "verdict": "confirmed",
+  "how": "Own run: one 'state' without p gave 0 rendered frames in 1.5 s and 92 errors. Not strictly 'for good': as soon as the sender's 'bye' was handled, frames came back (54 in 1.5 s), because the vendored three.js schedules the next frame before calling the loop. A sender who stays connected freezes everyone for as long as he stays. Hub relays every kind (network.js:56). 24^4 = 331,776 codes.",
+  "severity": "medium",
+  "fixNote": "Medium: needs a hostile client or an incompatible version; the normal game always sends p. Validating p, r and f in onState is right and tiny. The kind filter as written conflicts with network-3: if guests send 'bye' on pagehide the hub must accept it (safe, the hub stamps the sender id). Block 'welcome', and on the guest accept 'welcome' only from id 'host'. Also validate o/d in scan, sonic and throw. Six-character codes: cleanCode's slice, main.js:135 with its text, and index.html maxlength must change together. Nice to have, not urgent."
+ },
+ {
+  "id": "network-5",
+  "verdict": "confirmed",
+  "how": "Own run: stalled driver at z -920 gets key 'hatch' and 'Go down through the ring in the floor' after a 'relic' message; the reviewer's log shows the same at z -150; story.js:151 tests relic.taken before every other chapter 1 case. One claim is wrong: the guidance to step out at the fog is not gone. The prompt 'The EM fog has stalled the drive. Press E to step out' still showed, since context() does not use the goal for it. Only the objective line and the marker are wrong.",
+  "severity": "medium",
+  "fixNote": "Simplest: move line 151 below the 'reboard' line and require G.phase === 'foot'. The proposed z < -800 test leaves a hole: on foot at z > -800 with the skiff already past -905 would fall through to 'city' and point at a shard that is gone. Also make the 'stalled' goal and its marker aim at the hatch once the shard is taken. Friend's-shard text instead of the story line is fine."
+ },
+ {
+  "id": "network-6",
+  "verdict": "confirmed",
+  "how": "Read in code: 'welcome' (main.js:157-160) has no chapter or checkpoint and the receiver never moves the player (162-169); G.chapter starts at 1; grep finds no saved progress, only mute, language and microphone sensitivity. The reviewer's log shows a rejoined guest in 'cockpit', chapter 1.",
+  "severity": "medium",
+  "fixNote": "Works, but is more than adding two fields: the guest must be taken out of the cockpit (skiff.occupied false, ignition/door state, G.phase and G.cam 'foot', foot.enter) as the test harness does, and enterHollow() calls maze.reset(), so set maze.cp and the gate after it, then respawn. enterSky needs a skiff he can call (ignition and power). Offer it, never force it. Sending the chapter also serves network-14."
+ },
+ {
+  "id": "network-7",
+  "verdict": "confirmed",
+  "how": "Own run: joined unknown code QQQQ, got 'No room', pressed Solo: phase 'cockpit', net.room 'QQQQ', not connected, corner 'Solo, room QQQQ, 1 online', and __pause(true) did not show the pause screen. After a host left, net.room was also still set in a run.",
+  "severity": "medium",
+  "fixNote": "Fix is right and one line in close() plus one in the guest close handler. No code reads net.room afterwards except pause, the corner text and the invite link, all of which should then go quiet."
+ },
+ {
+  "id": "network-8",
+  "verdict": "confirmed",
+  "how": "Own run in a room: __pause(true) with the test block lifted did not show the pause screen; main.js:258 returns on net.room or net.connected, and nothing on screen explains it. main.js:283 does return before remotes.update and sendState. Note: a hidden tab stops animation frames, so there creatures already stand still.",
+  "severity": "medium",
+  "fixNote": "Allowing pause while creatures are per client works. In the paused branch also advance netT and keep the message handlers alive. A window losing focus will then pause too, which is a behaviour change for people who play with a chat window beside it: in co-op pause on Esc and the microphone panel, not on blur. In 'clash' mode a paused skiff can still get impulses, applied on resume; harmless."
+ },
+ {
+  "id": "network-9",
+  "verdict": "confirmed",
+  "how": "Read in code: main.js:171-174 pass no distance; tools.js:58 and 69 play fixed 0.5 and 0.6; audio.sonicBoom, scanPing, shatter and pickup have no distance or pan. The reviewer's log shows both played at 1532 m. How loud it feels was not heard by anyone.",
+  "severity": "medium",
+  "fixNote": "Right. shatter() and pickup() take no volume parameter today, so audio.js must get one. The chapter 1 world and the hollow share one coordinate space (hollow at x 1200), so plain distance works. Skip creating the sound at zero volume."
+ },
+ {
+  "id": "network-10",
+  "verdict": "confirmed",
+  "how": "Read in code: createAvatar is a capsule, sphere, visor strip and torch; createTorch's PointLight lives only in userData and is never added; 'state' has no sneak or step field (main.js:195-200). Looked at the reviewer's screenshot friend-torch-mine-off.png: a bottle shape with a small flame, floor and walls round it not lit by it.",
+  "severity": "medium",
+  "fixNote": "One shared light with a constant count avoids recompiling, but it is an extra point light on every lit pixel for everyone, solo included, in a game the owner calls laggy. If it is added only when a room is opened, it recompiles once then. It has no shadows, so it will shine through maze walls; keep the range short (about 8 to 10 m) and fade it by line of sight. Ducking and footsteps are cheap and worth doing first."
+ },
+ {
+  "id": "network-11",
+  "verdict": "confirmed",
+  "how": "Own run with relay-only connections and no relay server, room open: after 15.9 s the guest got 'No answer from the matchmaking service. Check your connection.' though the service had answered. No conn error handler in network.js:64-68. The built-in turn.peerjs.com servers and password are in vendor/peerjs.min.js. A really blocked network was not tested.",
+  "severity": "medium",
+  "fixNote": "The changed text when peer 'open' has fired is the useful part. conn.on('error') did not fire at all within the 15 s in this run, so do not count on failing at once; keep it as an extra. An unknown code gives its own 'peer-unavailable' message, so 'the room exists' is fair wording once that has not arrived."
+ },
+ {
+  "id": "network-12",
+  "verdict": "confirmed",
+  "how": "Own run: Join clicked twice 150 ms apart gave the host 2 connections for one player, and one scan from the host reached the guest twice. Create followed by Solo: phase 'cockpit', then mode 'coop', room open, connected, share message shown, pause refused. So both halves were seen, not just traced.",
+  "severity": "low",
+  "fixNote": "Right. Closing the earlier peer at the top of _open makes its pending promise hang or reject later: ignore results from a superseded attempt (attempt counter), or its catch will overwrite the lobby text. Disabling Solo needs the Cancel button, otherwise the player waits up to 15 s; alternatively let Solo call net.close() itself."
+ },
+ {
+  "id": "network-13",
+  "verdict": "confirmed",
+  "how": "Read tests/smoke.mjs from line 413: the only co-op test uses ?net=local, which takes the early return at network.js:31-38. No other test opens a real peer connection; perf.mjs feeds fake messages. A local PeerJS server worked in my own runs here (join, tab close, relay-only).",
+  "severity": "medium",
+  "fixNote": "Feasible and cheap; the wrapper around window.Peer used in this review works. Keep it separate from smoke.mjs (three software-rendered pages are slow), use tiny windows. For host loss, test closing the tab as well as killing the page: a page navigation closes cleanly and hides the bug."
+ },
+ {
+  "id": "network-14",
+  "verdict": "confirmed",
+  "how": "The gap is real: 'state' has no chapter, nothing is sent on caught, chapter change or finish, hud.mark is used only for goals and beacons, and only a count, plus names in clash mode, is shown (main.js:439-446). finish() is local.",
+  "severity": "low",
+  "fixNote": "Idea judged only on whether it works and is worth it: yes for chapter in 'state', a corner text and three short lines; that is small. A name marker outside the maze needs a third marker element, since marker and marker2 are taken. Do not make anyone wait at the end card. Keep the 'taken' line rare or quiet, it can break tension. Do it after networks 2, 3, 5 and 7."
+ }
+]

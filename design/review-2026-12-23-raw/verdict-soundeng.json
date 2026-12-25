@@ -1,0 +1,93 @@
+[
+ {
+  "id": "soundeng-1",
+  "verdict": "confirmed",
+  "how": "Own offline render with my own K-weighting (400 ms max / integrated): cruising -15.0 / -15.8, boost -13.8 / -14.4, music alone -16.5 / -17.2. Maze by running the real mazeRun/stalkers/fear code: exploring int -29 to -32, one at the face -24.3, chase -22, first scare loudest -18.1 when really walking in. Peaks: boost -6, scare -7 dBFS. So flying is indeed louder than the loudest scare. Slow flight (15 m/s) is -21.5.",
+  "severity": "high",
+  "fixNote": "The two scale factors work: cruising measured -22.4 with music x0.4 and engine x0.5. But do NOT also lower gate() by 6 dB: its two main notes already go through the music bus, so the gate chime falls about 7 dB with it (measured -28 to -35 on its own); it may need raising. pickup, relic and scanPing go to sfx: lower those 4-6 dB. The same code serves the chapter 3 flight, so check that too."
+ },
+ {
+  "id": "soundeng-2",
+  "verdict": "confirmed",
+  "how": "audio.js 134 (650 Hz low-pass when !e.los). Own render, average of 4, clear -> round a corner: Stare breath at 4 m -30.7 -> -40.0, at 8 m -34.4 -> -43.8; claws -40 -> -78; Listener clicks -38 -> -55; Listener breath, steps and the moan unchanged. Bed with wind -31. How audible it is under the bed needs ears.",
+  "severity": "medium",
+  "fixNote": "Works: at 1500 Hz, Q 0.5 the Stare's breath is -32.3 at 4 m and -36.5 at 8 m, clicks -44, claws still -62 (so the extra low tick is needed). Medium rather than high: the moan, and all Listener steps and breaths, still come through. side(muffled) is shared by knock, drag and the wail in mazeEnter, so those get slightly brighter; keep 650 Hz for the ambience calls if that is unwanted."
+ },
+ {
+  "id": "soundeng-3",
+  "verdict": "confirmed",
+  "how": "main.js 283 returns before audio.update; setPaused only toggles a class. Live run of the real context: 10 s without update() stayed at -17 dB (flying was -17.4) with the context running; the next update() then made 78 sources and 169 nodes in one call, which scales to about the reported 2000 in 300 s. The hitch itself is small (2 ms for 10 s, so tens of ms after minutes). Solo only: pause is refused in a room.",
+  "severity": "medium",
+  "fixNote": "Works, with one addition: outLevel() reads the master bus BEFORE the limiter, so with the gain placed after it the microphone panel would still raise its bar for sound nobody hears. Make outLevel() return -100 while paused. Keep the context running, as the finding says. The nextT reset is right."
+ },
+ {
+  "id": "soundeng-4",
+  "verdict": "confirmed",
+  "how": "Ran the real mazeRun walking in from row 5: amb.gain read 1 at every sample for 16 s, wind stayed at 0.04, only the bed gain fell to 0. Level -36 before the door, -34 to -37 over the next 2 s, -29 or louder at the chord. Code: mazeRun.js 214 calls ambLevel(1) right after mazeEnter and in every later frame. Gains in soundcheck-round4.md are in the code.",
+  "severity": "medium",
+  "fixNote": "The ambLevel early return works, and the chord is safe because it goes to sfx, not amb. Not enough by itself: walking on at normal speed starts the first scare 0.9 s after mazeEnter (2.17 s against 1.30 s in my run), so the silence and chord are heard only by someone who stops. Hold the scare back a few seconds, or start the silence earlier (row 6)."
+ },
+ {
+  "id": "soundeng-5",
+  "verdict": "confirmed",
+  "how": "Rendered chapter 2 idle values: -130 LUFS, digital silence. Code: audio.js 323 (maze flag for the whole chapter), music times (1 - abyss) with abyss 1 in the cave, mazeRun.js 91 zeroes wind and bed every frame. Radio lines, steps and rope still sound.",
+  "severity": "medium",
+  "fixNote": "Works and is cheap; mazeBed(0.35) with wind(0, 0.4) measures -39 LUFS (about 8 dB under the maze bed). Correction: there are no drips to keep, idle() never calls ambience(); they must be added. Zeroing in enterSky() is really required, since idle() stops running in chapter 3 and the bed would go on for ever."
+ },
+ {
+  "id": "soundeng-6",
+  "verdict": "confirmed",
+  "how": "stalkers.js 283: breathT 0.8 in a chase; blindBreath lasts 1.2 + 1.4 = 2.6 s, watcherBreath 1.0 + 1.5 = 2.5 s, so three to four overlap. Real code, one of each chasing 15 s: 32 breaths, 57 sources at once (about 22 of those are the permanent drones and pads), level between -18.6 and -25. That it hides the steps and clicks is likely but needs ears. Two chasing at once is the bad case; one is milder.",
+  "severity": "medium",
+  "fixNote": "Works: two 0.35 s breaths fit inside the 0.8 s interval. The rule never to start a breath before the last has ended is needed for real clips too. If breaths get quieter, check that a chase stays louder than the rest."
+ },
+ {
+  "id": "soundeng-7",
+  "verdict": "confirmed",
+  "how": "Own render: walking step -42.8 (laptop -56), running -37.0 (-52), stone at 20 m -42.9, throw -47.8, pick-up -45.5; bed with wind -30.7 to -32 (laptop -36). Limit: the stone's energy is at 1.6-2.2 kHz where the bed is weak, so its click may still be noticed; the steps are the solid part. Sneaking makes no step sound at all (playerOnFoot.js 252).",
+  "severity": "medium",
+  "fixNote": "Works and there is headroom. Do it only in the maze (footstep() is also chapter 1 and landings). The stone at x2 gains 6 dB, enough. Louder steps raise outLevel() and so the microphone's bar a little: recheck."
+ },
+ {
+  "id": "soundeng-8",
+  "verdict": "confirmed",
+  "how": "Own render: heartbeat(0.31) -36.4, laptop -46.0; bed and wind through the same filter -36.3, so 10 dB under it (they said 12). At full fear -26.8, laptop -36.3, not -39: about level with the bed. The red pulse on screen still shows every beat.",
+  "severity": "low",
+  "fixNote": "The knock change alone gives laptop -37.8 (-33.5 overall) for the first beat, which is enough. Raising the floor from 0.25 to 0.4 adds only 2-3 dB and must become 0.4 + 0.6 * fear, otherwise the maximum goes to 1.15; it also shrinks the far-to-near difference. Skip it."
+ },
+ {
+  "id": "soundeng-9",
+  "verdict": "confirmed",
+  "how": "Decoded with ffmpeg: ominous.ogg first and last samples differ by 0.31 (left) and 0.37 (right), median step 0.002, offset -0.013 / -0.018; their 0.48 is the two channels combined. eerie_ambience: 72 % under 60 Hz, 88 % under 200 Hz, ends meet. eerie_wind: jump 0.02, one-second level -13.5 to -24.5 dB. scream_02 +0.13, mud_18 +0.09 dBFS. I did not remeasure the LUFS range of all clips.",
+  "severity": "low",
+  "fixNote": "Low: nothing in assets/audio is loaded by the game yet, so no player hears this. The preparation steps are right and must be part of the work that wires the clips. A high-pass at 30 Hz does not remove the seam; the crossfade does."
+ },
+ {
+  "id": "soundeng-10",
+  "verdict": "confirmed",
+  "how": "stalkers.js 74-75: go('chase') plays cry and jaw, then lunge() plays the shriek again; mazeRun.js 121 adds another jaw. In my real walk-in all fell in one frame at 2.17 s: shriek 0.53, jaw 0.53, shriek 1, jaw 1, bars. Single -22.8, double -18.2 at full volume, so 4.6 dB. Corrections: walking in normally BOTH copies are clear; the muffled one comes from teleporting. There are two jaws, not three.",
+  "severity": "low",
+  "fixNote": "Works: one shriek at 1.9 measures -18.4, the same as the double. If the Stare is already chasing at row 8, go() plays nothing and only one shriek sounds today, so the fix also makes the scare constant."
+ },
+ {
+  "id": "soundeng-11",
+  "verdict": "unverified",
+  "how": "The code is as described: mic.js 66 reads outLevel(), 512 samples or about 11 ms, with no hold, and the comment says echo cancelling is relied on. Whether the late echo ever passes the bar (room floor + 17 dB at the default setting) depends on speakers, room and the browser's echo cancelling, none of which exist here.",
+  "severity": "low",
+  "fixNote": "The peak hold is cheap and harmless, worth adding untested. Its price: after a loud game sound a quiet real voice is ignored a few tenths of a second longer. Also return -100 while paused."
+ },
+ {
+  "id": "soundeng-12",
+  "verdict": "confirmed",
+  "how": "mazeRun.js 213. Ran the real ambience() through 400 silences at 60 and at 30 fps with slight frame jitter: drag fired twice in 208 and 206 of them, never zero. Correction: each call picks its side at random, so it is doubled half the time but on both sides at once only about a quarter of the time.",
+  "severity": "low",
+  "fixNote": "The rewrite fires exactly once. Further fault: drag() plays on the amb bus, which stands at 0.04 at that moment and takes about 1.5 s to rise, so the first of its three pulls is mostly swallowed. Play it on sfx, or set ambLevel(1) quickly first."
+ },
+ {
+  "id": "soundeng-13",
+  "verdict": "confirmed",
+  "how": "Judged as an idea. Feasible: my own render of some 50 sounds and scenes took about 35 s including starting the game, and repeats agree within a decibel or two. It would have caught the silent cave and the corner filter. The compressor trap is real but small for a long sound: a shriek at t = 0 read 1 dB low; I did not test very short ones.",
+  "severity": "low",
+  "fixNote": "Worth it as a small script beside smoke.mjs, not inside it. Seed Math.random or average several takes, or it will fail at random. The suggested table is too strict: after the finding's own fix for corners the Listener's clicks are -44 and the Stare's breath -32 against a bed of -31, so 'at least as loud as the bed' would fail; require each kind's best sound within about 3 dB of it. Low: a tool, not a fault the player meets."
+ }
+]

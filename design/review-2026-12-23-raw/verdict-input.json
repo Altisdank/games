@@ -1,0 +1,100 @@
+[
+ {
+  "id": "input-1",
+  "verdict": "confirmed",
+  "how": "Code: input.js:27 has no lock condition; mazeRun.js:164 names Ctrl first in both languages; README.md:26 and maze.md:141,150 too. Run: holding Control gave crouch=true. That run was in fullscreen, so the unlocked case is from the code. The browser's own reaction to Ctrl+W was not tested.",
+  "severity": "high",
+  "fixNote": "The fix works. safety.locked is only set by keyboard.lock() after fullscreen. The flight texts already say C to sink (story.js:40, 168), so nothing else needs changing. In smoke.mjs set safety.locked explicitly (it is not exposed on __aetheris; import /src/input.js in the page), since headless Chromium does get fullscreen."
+ },
+ {
+  "id": "input-2",
+  "verdict": "confirmed",
+  "how": "Code: safety.start() has one caller, begin(); resume() and the re-capture at main.js:309 only ask for the mouse; fullscreenchange clears locked and nothing sets it again. Not run: that Esc ends fullscreen and mouse capture together in a real Chrome (a scripted Esc does not leave fullscreen headless). That F11 leaves document.fullscreenElement empty is known browser behaviour, not tested.",
+  "severity": "high",
+  "fixNote": "The proposed order BREAKS the mouse: requestFullscreen uses up the click. Run in Chromium, twice each: fullscreen first then requestPointerLock on the same click = 'A user gesture is required to request Pointer Lock', no lock; pointer lock first then fullscreen = both granted. So call requestPointerLock first, then safety.start(). Also do it at main.js:309 (the click that re-captures the mouse), because co-op never pauses and so never reaches resume(). A player who left fullscreen on purpose would be forced back at every resume: a 'Fullscreen' button on the pause screen is kinder. Once input-1 is in, Ctrl no longer sneaks in a window, so this matters less. Removing onWarn from fullscreenchange is right."
+ },
+ {
+  "id": "input-3",
+  "verdict": "confirmed",
+  "how": "Run in a page with maxTouchPoints=10 and a fine primary pointer (pointer: coarse = false): body got the touch class; a mouse click and drag gave no lock and yaw change 0; a left click with a stone kept it (1 of 1). No real touch laptop.",
+  "severity": "high",
+  "fixNote": "The fix works for that case, and smoke's phone test uses ?touch so it is unaffected. Two side effects: `mobile` also picks the lighter graphics path, so touch laptops move to desktop quality; and a hybrid whose primary pointer is the mouse gets no touch controls at all when used by finger, except with ?touch. The later step (switch on first real touch) covers that."
+ },
+ {
+  "id": "input-4",
+  "verdict": "confirmed",
+  "how": "Run on an emulated phone with real touch events: finger on Run dragged 80 px, boost=true, yaw unchanged; with a second finger on the stick speed was 7.4 and yaw still unchanged. A third finger on the right half could look, which is not a normal grip. No real phone.",
+  "severity": "high",
+  "fixNote": "The fix works: pointermove on window already handles aimId and touch pointers are captured by the button. There is only one aimId, so pressing Throw or Jump while Run is held takes it over and Run stops steering when that finger lifts. Use one id and position per button (a small Map) instead. Adding Jump (drift) is optional."
+ },
+ {
+  "id": "input-5",
+  "verdict": "confirmed",
+  "how": "Run on an emulated phone with touch events: Sneak latched, then Run held with the stick forward: speed 2.3, sound 'sneak' (Run alone: 7.4, 'run'). After story.maze.respawn() crouch was still true.",
+  "severity": "medium",
+  "fixNote": "The fix works. The Run button also exists while flying, where crouch is the held Down button, so the 'on foot' condition is needed: use !sneakButton.dataset.fly. Clear the latch on respawn too, or leave it on purpose: sneaking after a respawn is harmless."
+ },
+ {
+  "id": "input-6",
+  "verdict": "confirmed",
+  "how": "Run with the real path: code QQQQ, Join, matchmaking failed (blocked network), net.room stayed 'QQQQ', connected=false; then solo, blur: pause did not open. Setting net.room=null made the same blur pause. The host-left case is from the code (network.js:68: sets only connected=false).",
+  "severity": "medium",
+  "fixNote": "The fix works. Create's retry goes through _open(), which sets room again; hud room label, #room click and setPaused all treat null as solo. A capture costs a trip to the last checkpoint, not the run, hence medium. After the host leaves G.mode stays 'coop', which matters nowhere for pause."
+ },
+ {
+  "id": "input-7",
+  "verdict": "confirmed",
+  "how": "Run twice: G held + blur event + click to resume: 2 stones became 1. Mouse button held with the mouse captured, lock lost (as Esc does), button let go on the pause screen, resumed: 2 became 1. The co-op case is from the code (same line, no pause).",
+  "severity": "medium",
+  "fixNote": "The proposed flag has a trap: if it is set by a blur while nothing is being aimed and cleared only when a throw is swallowed, it eats the next real throw. Simplest: a cancelAim() that sets throwHeld=false and story.maze.aiming=false, called from blur, visibilitychange, lock loss and setPaused(true). Also clear mouseThrow, mouseRope and G in keys on lock loss, since blur does not fire then; else a button still held starts a new aim. input.touch.throw should be cleared too."
+ },
+ {
+  "id": "input-8",
+  "verdict": "confirmed",
+  "how": "Run: keydown AltLeft, AudioVolumeUp and Tab each closed the pause; F on the pause screen resumed and also switched the torch on. Code: initInput registers first (main.js:91), queues the action, and frame() returns early when paused without endFrame(). Q firing the scanner follows from the same path. Whether a volume key reaches the page depends on the system.",
+  "severity": "medium",
+  "fixNote": "The fix works. input.endFrame() in resume() does clear the queued action, because input.js's listener runs before main.js's. Pause on lost focus also leaves 'click' unaffected. The pause text must change in both data-sv and data-en."
+ },
+ {
+  "id": "input-9",
+  "verdict": "confirmed",
+  "how": "Run: Esc in the cockpit and Esc in the maze with a free mouse both left the pause closed. Code: no key or button opens it; phones have only blur and visibilitychange (and the Mic button, whose panel pauses).",
+  "severity": "medium",
+  "fixNote": "'No pause at all' on phones is slightly too strong: opening the microphone panel pauses. The fix needs input-8 first: with today's line 275, P would open the pause and the same keydown would close it again if that listener runs later. Also pause on fullscreenchange (left fullscreen, solo), because the browser can keep Esc for itself there. Co-op has no pause by design, so hide the touch button there."
+ },
+ {
+  "id": "input-10",
+  "verdict": "confirmed",
+  "how": "Run with a stand-in for PeerJS that answers after a set delay, clicking Create: 0.5 s and 3 s gave fullscreen, 7 s did not (phase cockpit, plain window, no message). So it is real, but only when the handshake takes longer than Chromium's roughly 5 s click allowance. Real PeerJS could not be reached; other browsers not tried.",
+  "severity": "low",
+  "fixNote": "The fix works in principle. In Join, call it after the code-length check, or an empty code flashes fullscreen on and off. Leave it off the inner retry loop. Once input-1 is in (C sneaks, Ctrl only when locked) the loss is only fullscreen, so low. If a fullscreen restore exists on the next click (input-2 at main.js:309), this needs no change of its own."
+ },
+ {
+  "id": "input-11",
+  "verdict": "confirmed",
+  "how": "Run with a getUserMedia that never answers: after clicking #mic-on focus was on BODY, Esc left the panel open, and K ended the pause with the panel still showing.",
+  "severity": "low",
+  "fixNote": "The mic.js half fails as written: right after the click, inside refresh(), document.activeElement is still #mic-on (measured), and moves to BODY only later. In refresh(), focus #mic-done if the active element is a button that was just hidden, or simply whenever the panel is shown and #mic-on/#mic-off/#mic-cal had focus. The main.js half (ignore keys while micUI.shown, Escape closes) works and is enough alone."
+ },
+ {
+  "id": "input-12",
+  "verdict": "confirmed",
+  "how": "Run: 'QQQQ' + Enter in #code left #lobby-msg empty. Code: no form, no key listener on #code.",
+  "severity": "low",
+  "fixNote": "The one-line fix works. Join has no guard against a second press while connecting; Enter makes that easier, so disable Join (or ignore) until the attempt ends."
+ },
+ {
+  "id": "input-13",
+  "verdict": "confirmed",
+  "how": "Judged as an idea. C is under D and crouch is hold-only on the keyboard; bridge.md does ask for about 9 s of sneaking; touch already has a toggle. The latch is small (input.js plus a HUD word). Whether it feels better needs a player.",
+  "severity": "low",
+  "fixNote": "Would work and holding is kept. Worth doing only with the bridge rooms, which are not built. Risk: a brief accidental tap leaves you slow, and a creature chase then feels broken, so Shift must clear it (as proposed) and the HUD must show it. The latch must not apply with Ctrl."
+ },
+ {
+  "id": "input-14",
+  "verdict": "confirmed",
+  "how": "Judged as an idea. Factors are fixed at input.js:53 (0.0023) and touchControls.js:49,51 (0.0052); no setting exists. Both go through input.addLook(), so one multiplier covers mouse and touch.",
+  "severity": "medium",
+  "fixNote": "Works and is cheap, but not on the pause screen alone: co-op never pauses and phones have no pause button (input-9), so also put it in the lobby. On the pause screen a click or drag on the slider bubbles to #pause and resumes, and an arrow key on it hits main.js:275 and resumes: stop propagation on it and do input-8 first. Arrow-key turning (2.2 rad/s) does not go through addLook and stays unaffected."
+ }
+]

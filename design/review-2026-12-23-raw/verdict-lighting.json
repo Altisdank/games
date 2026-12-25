@@ -1,0 +1,100 @@
+[
+ {
+  "id": "lighting-1",
+  "verdict": "confirmed",
+  "how": "Ran the game myself (v-lighting/a-*.log, a2-orig.log). Hiding foot.light alone in the lobby: 34 -> 51 programs. Flying from z -720 to -860, where castShadow flips: 58 -> 69; with castShadow left on in a patched copy: 58 -> 58. A friend joining in the maze: 66 -> 94; without the remote SpotLight: 69 -> 69. One overstatement: three.js keeps the old variants per material, so each light combination is compiled once, not 'again and again' (hiding the light a second time added 0). Freeze lengths are from the owner's PC notes, not measured here.",
+  "severity": "high",
+  "fixNote": "The light parts work, but the creatures.js part as written BREAKS THE SCAN. Tried it: with the skins opaque the scanned creature is no longer seen through the wall (v-lighting/x.png, bottom right), because depthTest off also stops depth writes and the walls are drawn over it. Either keep the skins transparent:true all the time (also a constant program), or stay opaque with a high renderOrder during the scan. That part costs only 2 programs. In playerOnFoot.leave() the light must be set to intensity 0, since update() stops running. Leaving sun.castShadow on makes every shadow-receiving pixel in the maze sample the shadow map for a dead sun: remove that cost with lighting-8 behind the fade, and precompile. compileAsync only knows the lights visible at that moment, so set the wanted light set first. remotePlayers.js 58 writes u.headlight and must cope with it missing."
+ },
+ {
+  "id": "lighting-2",
+  "verdict": "confirmed",
+  "how": "Own check of the built bodies (v-lighting/n.mjs): 576 torn copies on the Stare's icosahedron parts and 332 on the Listener's; cause is the index-based jitter on lines 73 and 386, IcosahedronGeometry has no index. With the proposed position-based jitter: 0 torn on both. The slits are plain in lighting/dsheet.png and gone in v-lighting/fix-catch0.png. Same as creature-2.",
+  "severity": "high",
+  "fixNote": "Works as written. Keep it exactly as a smooth sine: do not add the old '* 43758 % 1', which would magnify float differences between copies. The closed skull hides the eyes except in close-ups (creature-1 measured that), so ship it together with creature-1."
+ },
+ {
+  "id": "lighting-3",
+  "verdict": "confirmed",
+  "how": "Own lit catch shots (v-lighting/fix-catch0.png) show large even orange areas on jaw, gum and tongue; code confirms all three causes: shots.js 72 sets only foot.dim, uInkHi is 0.06 in the Hollow, gum, tooth and grab-hand materials are unpatched. How bad it looks is taste, but it is the owner's open work 5. The shots last about a second, so medium. Same as creature-3.",
+  "severity": "medium",
+  "fixNote": "The first step as numbered is far too weak. Measured: gutter 0.8 takes the torch from about 27 to 14 and the picture is still flat orange (v-lighting/fix-catch0.8.png). Torch at about 1 leaves it moody but too dark (fix-catch2.png). In shots.camera() set foot.light.intensity itself to about 10-20% (camera() runs after foot.update, so it holds that frame) and raise foot.dim as the side key, which today is only 1-3 with the torch lit. Do not touch torchOn. For the shader option: put it in customProgramCacheKey, scale the noise by object size because span() stretches limbs, handle instanced teeth, and precompile it, since it adds programs (lighting-1)."
+ },
+ {
+  "id": "lighting-4",
+  "verdict": "confirmed",
+  "how": "Reproduced: eye at 1174.8, light at 1173.2, wall between; the picture is almost black, mean 24.9 (v-lighting/orig-wall-1.2.png). With the fix in a patched copy the same view reads clearly, mean 95.4 (fix-wall-1.2.png).",
+  "severity": "medium",
+  "fixNote": "The wall part works: the light stayed on the player's side at all four distances tried (near is probed on the walkable area, which ends before the rock). It overshoots, though: the wall becomes brighter than from two metres, so also scale dim intensity down with near (about 0.4 at the wall). near is probed only straight ahead along the floor, so slanting walls are only partly covered. Do NOT add the sniff part untested: the sniff claim was never photographed, and in my rough sniff test moving the light to -0.4 made the scene darker, not better. shots.stop() resets the position from dimHome, which stays fine."
+ },
+ {
+  "id": "lighting-5",
+  "verdict": "confirmed",
+  "how": "Measured in tests/shots/20b-maze-torch.png: left 60 pixels 48.1 on row 359, 36.9 on row 360; right side 37.0 and 36.8. The noise texture itself tiles (edge difference 0.2 against 0.8 inside), so the angle factor is the whole cause. The same line also touches the ordinary vignette outside the maze, more faintly. With the new constants the line is gone (compare left edge at mid-height, top and bottom rows, in v-lighting/x.png).",
+  "severity": "medium",
+  "fixNote": "Works as written, no cost. Best value of the whole list."
+ },
+ {
+  "id": "lighting-6",
+  "verdict": "confirmed",
+  "how": "createTorch only puts its PointLight in userData.light; a search shows only OnFoot adds it. In my own runs the light list has no light for a friend whose torch is lit, and lighting/friend-dark.png shows dark walls beside a burning torch.",
+  "severity": "medium",
+  "fixNote": "The pooled light is right. It costs one more light per pixel for everybody, solo too, so either create it only in co-op (before play starts, not when someone joins) or pay for it by hiding the three dead lights in the maze (lighting-8). Keep it visible at intensity 0 when unused. Fade the intensity when it moves from one friend to another, or it will jump. The creatures and the 'seen' rules are separate: this lights walls only."
+ },
+ {
+  "id": "lighting-7",
+  "verdict": "confirmed",
+  "how": "vendor EffectComposer.js creates its default target with only { type: HalfFloatType }, so 0 samples; the canvas reports antialias true but receives only full-screen passes. No FXAA or SMAA pass in main.js. Stair-steps visible in lighting/seam.png.",
+  "severity": "medium",
+  "fixNote": "Tried the fix: it runs without errors and allocates 4-sample buffers. As written BOTH composer targets become 4x, so the shock, output and soot passes also draw into and resolve multisampled buffers. Setting renderTarget2.samples = 0 is no cure because the buffers swap; the clean way is one own 4x target for the scene and plain targets for the passes, or accept the cost. Use samples 2 as the middle step. Must be measured on a real graphics card; do it after the lag work."
+ },
+ {
+  "id": "lighting-8",
+  "verdict": "confirmed",
+  "how": "My runs in the maze list six lights, three of them useless: sun 0, relic 0, skiff SpotLight at 1050. three.js loops over every light in every lit pixel. The scan loop runs whatever uScanA is, and uBlur is never set anywhere outside its default 1. How much time this saves cannot be measured here.",
+  "severity": "medium",
+  "fixNote": "Works; the uScanA condition was tried and compiles cleanly. Correct the evidence: creature skins are patched with scan:false, so this concerns stone, floor and props. vehicle.js 246 writes intensity every frame, so hide the headlight with visible, not intensity. Restore all three in enterSky and precompile that set too. Do it together with lighting-1 as one 'maze light set', or the two fixes work against each other."
+ },
+ {
+  "id": "lighting-9",
+  "verdict": "confirmed",
+  "how": "main.js 459 switches both numbers in the frame abyss passes 0.6, seen in the code; the two stills (put side by side in v-lighting/abyss.png) show the cross-hatch on the right wall present at 0.573 and mostly gone at 0.630. Not seen in motion, and the ten metres between them add some fog.",
+  "severity": "low",
+  "fixNote": "Works; tried without errors. main.js imports only clamp and damp from util.js, so add sstep and lerp to the import."
+ },
+ {
+  "id": "lighting-10",
+  "verdict": "confirmed",
+  "how": "Same torch: strong orange in tests/shots/17-hollow-swing.png, paler with a grey middle and grey base in 20b-maze-torch.png, clearly grey in lighting/torch.png. Square sparks with ghost copies are visible in 20b. The shader has exactly four fixed samples and a 0.6 grey mix. 'Pale grey smear' is a bit strong for 20b.",
+  "severity": "low",
+  "fixNote": "Tried: the flame keeps its colour (v-lighting/fix-torch.png), but the red-only test also catches torch-lit rock and leaves saturated orange patches at the edge of the tunnel, which weakens the tunnel look. Use a higher and narrower threshold (about 0.8-0.95), or test a small screen area round the torch. The ember texture is fine but adds a map to that material, so one program: create it at load."
+ },
+ {
+  "id": "lighting-11",
+  "verdict": "confirmed",
+  "how": "Measured: floor left/right edge difference 10.1 against about 4 on average between neighbouring columns (the report said about 2); after drawing each slab also at x - size it is 1.2. The cut slab at x 640 is plain in tests/shots/17-hollow-swing.png. The rock cracks are a much smaller fault: edge 5.4 against 4.0.",
+  "severity": "low",
+  "fixNote": "The slab half works as written (tried). The cracks are optional polish. The high difference across the top/bottom edge is only the joint line at y 0, not a cut. Rubble and world textures come from the same functions, so take one look outdoors as well."
+ },
+ {
+  "id": "lighting-12",
+  "verdict": "confirmed",
+  "how": "Judged as an idea. No light in the maze casts shadows onto anything there (sun at 0, castShadow off, torch without shadows) and nothing else darkens the floor under a creature, so the gap is real. One flat transparent plane per creature is cheap. Not built or photographed.",
+  "severity": "low",
+  "fixNote": "Would work, but the gain is limited to floor that is lit: with the torch out the floor under a creature is already near black, and most meetings are in the dark. So low, not medium. Use a plain MeshBasicMaterial with fog, shared by all, created at load. Hide it during a close-up (e.shot moves the mesh) and in the scan reveal. For these long-legged bodies small patches under the feet would ground them better than one blob."
+ },
+ {
+  "id": "lighting-13",
+  "verdict": "unverified",
+  "how": "The mechanism is right: world.js 554 makes environmentIntensity 0 in the Hollow, and three.module.js 18570 uses that value only when a material has no envMap of its own. Whether it looks wet was not tried and is a matter of the eye. The claim of 'almost no highlight' is overstated: a smooth surface does give small highlights from the lights beside the eye.",
+  "severity": "low",
+  "fixNote": "Non-metal surfaces reflect only about 4% head-on, so the strips must be very bright (well above 10, in a half-float scene) or nothing will show; envMapIntensity 0.6 with ordinary colours would be invisible. Gum (0.55) and tooth (0.35) roughness blurs the strips to a faint haze: lower those first, which may be enough by itself. Use the same PMREM size as the sky one, or it adds programs. The reflection is fixed in the world, so it ignores whether a torch is lit; keep it faint. After the skull, eye and hand fixes."
+ },
+ {
+  "id": "lighting-14",
+  "verdict": "confirmed",
+  "how": "playerOnFoot.js 55: level follows the switch at rate 8, a time constant of 0.125 s, so about 0.3 s to full. adapt is set to 0 in the same frame the torch lights. design/art.md line 51 asks for a 0.7 s strike with 3 sparks; no such code exists. Whether it is worth having is taste, but it was planned.",
+  "severity": "low",
+  "fixNote": "Would work, small and local. Watch: (1) createTorch is shared, so a friend's torch would strike too, which is fine; (2) entering foot mode starts from level 0 and would play the strike on every enter() unless skipped; (3) with reduced motion use a plain fade without flashes, and keep it to two flashes; (4) a slower light with torchOn true at once means you are seen before you see, so a strike under a creature's nose is harsher than now: playtest it; (5) embers move by a fixed time formula, so a burst needs its own small piece of code."
+ }
+]

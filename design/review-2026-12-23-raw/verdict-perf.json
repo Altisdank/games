@@ -1,0 +1,100 @@
+[
+ {
+  "id": "perf-1",
+  "verdict": "confirmed",
+  "how": "Own run: first friend 36 -> 57 programs (21 new), spot lights 1 -> 2. In a scratch copy with the light removed: 0 new. three r187 compile/render counts every visible light whatever its intensity.",
+  "severity": "high",
+  "fixNote": "Fix works, but the line number is wrong and matters: the headlight write is remotePlayers.js:58. Line 56 is the exhaust flame; deleting it would freeze the friend's exhaust. Remove 58 only (skiff is created on 29). Leaving is not always a freeze: in my run it cost 0 new programs where the solo shaders already existed; it costs when you leave a place first reached with the friend there. Freeze length after the fix is not measured on a real graphics card."
+ },
+ {
+  "id": "perf-2",
+  "verdict": "confirmed",
+  "how": "Own run: 11 new programs between z -735 and -765, exactly when castShadow turns false; then only 3 on stepping out. tests/perf.mjs does warp(-940) and exitSkiff() in the same timed call, so its 1.6-1.9 s does mix them. In the scratch copy with castShadow constant and shadow.autoUpdate switched: 0 new.",
+  "severity": "high",
+  "fixNote": "Fix works; shadow map is skipped in the dark by three.module.js:9015. Hitch length on a real card is unmeasured. Must be combined with perf-14's per-frame switch in one place, or the two writes fight."
+ },
+ {
+  "id": "perf-3",
+  "verdict": "confirmed",
+  "how": "No compile call in src/. Own route 34 -> 108 programs, with 13 new in the hollow and 6 at the scan. Scratch copy with perf-1, 2, 5 and the precompile (including the setXray step): 58 after precompile, then 0 new for drive, friend, trench, stepping out, boarding, hollow, creatures and scan.",
+  "severity": "high",
+  "fixNote": "Works with compileAsync into composer.renderTarget1. Two gaps: the claim that the finale is covered is not quite true, 1 new MeshDepthMaterial (shadow) program appeared at enterSky, because compile() does not build shadow depth shaders; and the sonic shader and one screen pass are only covered by perf-7 plus drawing the shockwave pass once. Geometry and texture uploads (134 -> 297 geometries on entering the hollow) are not covered, so a smaller hitch there can remain."
+ },
+ {
+  "id": "perf-4",
+  "verdict": "confirmed",
+  "how": "Pixel ratio is set once at main.js:35, nothing in src/ reads the frame time, and dt is capped at 0.05 (main.js:280), so under 20 fps is slow motion. How weak machines really run is unmeasured; the owner's PC gave over 200 fps.",
+  "severity": "medium",
+  "fixNote": "The need is real but the numbers need changing. 'Up after 30 s under 12 ms' can never happen on a 60 Hz screen (a frame is 16.7 ms), so one bad patch would lower the picture for good. A 24 ms limit also drops a browser locked to 30 fps (battery saving) to the bottom for no gain. Use: go up when the median is within about 1 ms of the screen's own interval, at most once or twice, and stop stepping down if a step brought no improvement. uBlur = 0 saves only 3 texture reads; pixel ratio does the work."
+ },
+ {
+  "id": "perf-5",
+  "verdict": "confirmed",
+  "how": "Own run: 9 new programs on the first boarding, point lights 3 -> 2. Scratch copy with intensity 0 instead of visible = false: 0 new. The light is visible from the start, so the first step out does not change the count.",
+  "severity": "medium",
+  "fixNote": "Fix works: the intensity is only written while on foot, so it stays 0. Boarding after the drowned city is optional or late for most players, but it is a two-word change."
+ },
+ {
+  "id": "perf-6",
+  "verdict": "confirmed",
+  "how": "Own run at cell 8,20: 358 -> 75 calls facing the canyon, 229 -> 120 diagonally. Pixel comparison far 4000 against 600 in 4 maze views, 4 cave views and the exit shaft: 0.00% of channels differ by more than 2 (largest single difference 9 of 255).",
+  "severity": "medium",
+  "fixNote": "Safe and cheap. 'Nearest terrain over 800 m' holds for the ground (x up to 280, hollow from about 1163), but some large sky or water sheets reach x 820, about 350 m away; they stay in and cost a few calls. Frame rate gain on a weak machine is unmeasured."
+ },
+ {
+  "id": "perf-7",
+  "verdict": "confirmed",
+  "how": "Own run: 1 new program for the first and again for the second pulse, count back down in between. Code disposes the ring materials at tools.js:117.",
+  "severity": "low",
+  "fixNote": "Only when shots are more than about 1.15 s apart; quicker shots overlap and keep the program. The shader is tiny and the hitch length unknown. Simpler than a pool: keep one hidden ring mesh in the scene for ever, so the program is never freed and the precompile finds it."
+ },
+ {
+  "id": "perf-8",
+  "verdict": "confirmed",
+  "how": "Code: antialias is on for the canvas, but EffectComposer.js:69 creates its target without samples and the last pass draws a full-screen quad. Scratch copy with antialias false and a 4-sample target ran the whole route without errors, target size equal to the canvas.",
+  "severity": "medium",
+  "fixNote": "Fix works. Both composer targets must have samples, since they swap roles, so the grading pass is also resolved: a real cost at pixel ratio 1.5 that cannot be measured here. How jagged it looks to a player is partly taste. Keep 0 on phones and let perf-4 turn it off."
+ },
+ {
+  "id": "perf-9",
+  "verdict": "confirmed",
+  "how": "Chromium does replace the text node when the text is the same (checked directly). Touch layout while driving, desktop CPU: 50 layouts and about 20 ms of layout and style work in 4 s, about 0.4 ms per frame; with unchanged text skipped: 1 layout and 0.2 ms.",
+  "severity": "low",
+  "fixNote": "Severity lowered: about 0.4 ms per frame here, perhaps 1-2 ms on a slow phone (estimate). The setText helper alone removes nearly all of it. Caching the buttons and guarding dataset.phase are optional."
+ },
+ {
+  "id": "perf-10",
+  "verdict": "confirmed",
+  "how": "Own run: 54 renderer draws in 1.5 s while paused, 30 in the lobby behind an opaque cover (rgb(20,16,14), opacity 1). main.js:283 renders on every paused frame.",
+  "severity": "low",
+  "fixNote": "Works. resize() clears the canvas, so it needs one render per resize as the fix says, and mic.update/micUI.frame must keep running while paused. In the lobby keep rendering until the precompile and its first frames are done. Warmth and battery cannot be measured here."
+ },
+ {
+  "id": "perf-11",
+  "verdict": "confirmed",
+  "how": "remove() only detaches the groups. Own run: geometries 169 before and after the friend left, textures 16 and 16. createSkiffMesh and createAvatar create all geometry, materials and maps per call; shared LOOK textures are uniforms, not material.map.",
+  "severity": "low",
+  "fixNote": "Disposing geometry, material and map is safe for your own skiff. The memory growth is about 16-24 small geometries and one or two small textures per join, so nobody will notice it. Reusing the hidden skiff also needs its colour and name reset."
+ },
+ {
+  "id": "perf-12",
+  "verdict": "confirmed",
+  "how": "tests/smoke.mjs has no program count check, and the counts were the same in two independent runs here (21, 11, 9, 13), so such a test is stable without a graphics card.",
+  "severity": "medium",
+  "fixNote": "Worth building, but 'require 0' fails today even after perf-1 to 5: 1 shadow depth program at enterSky, plus the sonic ring and shockwave pass until perf-7 is done. Fix those or list them as allowed. Put it in its own small test; smoke.mjs is already heavy. Compare program ids, since the count can hide a delete and rebuild."
+ },
+ {
+  "id": "perf-13",
+  "verdict": "confirmed",
+  "how": "Own run: a Watcher has 57 meshes; one in view took the maze from 152 to 231 calls while triangles rose 128k -> 134k.",
+  "severity": "low",
+  "fixNote": "Would work, but the jaw, drool, x-ray and skin materials make it real work with a risk of breaking the look. Not worth it until a weak machine is shown to lag from calls; 150-230 calls is modest. Leave it out for now."
+ },
+ {
+  "id": "perf-14",
+  "verdict": "confirmed",
+  "how": "The other agent's logged run shows 245 -> 199 calls and 345k -> 210k triangles with the shadow map frozen (I read the script and log, did not repeat it). In three r187 a skipped update also skips the shadow matrix, so map and matrix stay in step.",
+  "severity": "low",
+  "fixNote": "Technically sound. It must share one rule with perf-2, for example autoUpdate = false always and needsUpdate = day > 0.05 && (full quality || odd frame); as written, perf-2 sets autoUpdate back every frame and cancels it. Do it only as a step in perf-4."
+ }
+]
