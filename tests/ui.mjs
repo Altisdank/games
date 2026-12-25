@@ -149,7 +149,11 @@ part('the Continue button', async () => {
   check(!(await sees(page, 'continue')), 'no saved run: no Continue button');
   await ev(page, (s) => localStorage.setItem('aetheris-run', s), J({ ...run, rows: M.ROWS + 1 }));
   await page.reload({ timeout: 180000 }); await up(page);
-  check(!(await sees(page, 'continue')), 'a run saved in a maze that has been rebuilt since: no button either');
+  const old = await sees(page, 'continue');
+  if (old) await page.click('#continue');
+  await page.waitForTimeout(1500);
+  const top = await ev(page, () => ({ chapter: __aetheris.G.chapter, stage: __aetheris.story.stage, y: Math.round(__aetheris.foot.pos.y) }));
+  check(old && top.chapter === 2 && top.stage === 'swing' && top.y === 30, `a run saved in a maze that has been rebuilt since goes on from the top of the caves (${J(top)})`);
   await ev(page, (s) => localStorage.setItem('aetheris-run', s), J(run));
   await page.reload({ timeout: 180000 }); await up(page);
   const label = await page.textContent('#continue');
