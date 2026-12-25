@@ -1,4 +1,5 @@
 // usage: node perf.mjs <repoRoot> <port> [gpu: low|high]
+// env LEVEL=0..4 forces one quality level (src/quality.js), Q=&mobile=1 adds to the address
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 const require = createRequire(import.meta.url);
@@ -34,13 +35,18 @@ const measure = async (label) => {
 };
 // longest single frame over the ~1.5 s after doing something (shader recompile hitch)
 const hitch = (label, fn) => ev((src) => new Promise((done) => { let last = performance.now(), worst = 0, n = 0; const t0 = last; (0, eval)(src)(); const tick = () => { const t = performance.now(); worst = Math.max(worst, t - last); last = t; if (t - t0 < 1500) requestAnimationFrame(tick); else done(Math.round(worst)); }; requestAnimationFrame(tick); }), fn.toString()).then((ms) => console.log(`hitch ${label}: ${ms} ms`));
+if (await ev(() => !!__aetheris.warm)) await page.waitForFunction(() => __aetheris.warm.done, null, { timeout: 120000 });
+if (process.env.LEVEL) console.log('level', await ev((n) => { const q = __aetheris.quality; q.force(n); return JSON.stringify(q.levels[q.level]); }, +process.env.LEVEL));
 await page.click('#create'); await page.waitForTimeout(800);
 await ev(() => { const a = __aetheris; [0, 1, 2].forEach(a.flipSwitch); a.warp(-150); a.G.cam = 'chase'; });
 await measure('drive solo');
 await hitch('friend joins', () => { const a = __aetheris; window.__feed = { m: 0 }; setInterval(() => { const p = a.skiff.pos, f = window.__feed; a.net.onMessage({ k: 'state', id: 'x', c: 1, m: f.m, n: 'F', g: 0, p: [p.x + 4, p.y, p.z - 14], r: [0, 0, 0], pw: 1, b: 0, f: [p.x + 2, p.y - 1, p.z - 8, 0], t: 1 }); }, 66); });
 await measure('drive 2p');
 await hitch('friend steps out', () => { window.__feed.m = 1; });
-await hitch('I step out', () => { const a = __aetheris; a.warp(-940); a.skiff.vel.set(0, 0, 0); a.skiff.speed = 0; a.exitSkiff(); });
+// Fly down first and let it settle, or the way there is counted as the step out.
+await hitch('down into the trench', () => { const a = __aetheris; a.warp(-940); a.skiff.vel.set(0, 0, 0); a.skiff.speed = 0; });
+await page.waitForTimeout(1500);
+await hitch('I step out', () => { const a = __aetheris; a.skiff.vel.set(0, 0, 0); a.skiff.speed = 0; a.exitSkiff(); });
 await measure('city foot 2p');
 await ev(() => { const a = __aetheris; a.world.takeRelic(); a.story.enterHollow(); });
 await page.waitForTimeout(1500);
