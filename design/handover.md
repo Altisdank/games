@@ -20,7 +20,7 @@ The second cloud session took over at commit `7d5d167`. What it has done is push
 | A first-time player's walk through the whole game by an agent that had built nothing, and its findings mended in five packages: the maze's looks (round 3), the drowned city as a street with a story, help and ending, the title plate, the close-ups and the hand with the stone | `design/build-2026-12-25/art-maze.md`, `world-looks.md`, `flow.md`, `close-ups.md` |
 | A last second look at those packages, four defects mended: a player could be locked in the fissure after sliding into it at high speed, the planks lesson was lost after a retry, a Stare's head went through a steel shutter, and in co-op the fissure's line vanished when a friend took the shard | commit messages |
 
-**The tests**: `node tests/run.mjs` runs everything (36 parts). The last run of the whole suite was on the finished game, in two halves at the same time: 36 parts, 876 checks, 0 failed (commit `4fdffd9`; only this file changed after it).
+**The tests**: `node tests/run.mjs` runs everything (36 parts). The last run of the whole suite was on the finished game, in two halves at the same time: 36 parts, 876 checks, 0 failed (commit `4fdffd9`). After it the owner decided that a fall off the bridge while chased counts as taken; built, and the Node tests and the browser parts it touches run again.
 
 **Known and left**
 - `PREFIX` in `src/network.js` is `v3`: enough for the next publish (the public page has v2 or older). Raise it again if the maze or the messages change after that publish.
@@ -31,7 +31,6 @@ The second cloud session took over at commit `7d5d167`. What it has done is push
 - Seen from the side, the Listener's open ear trails a little like a fin.
 
 **Waiting for the owner**
-- Chased on a bridge you can escape by stepping off. Should that count as being taken? Proposed: yes.
 - After a kill, being taken ends the fury while the dead stay dead. Proposed: keep it.
 - The picture for the bridge room (prompt 6 of `design/chatgpt-prompts.md`).
 - Publishing: nothing has been put on `main` or in the folder `aetheris/`. That needs his yes in his own words.

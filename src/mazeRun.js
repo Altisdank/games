@@ -95,6 +95,7 @@ export class MazeRun {
     this.stones.onGhostHit = (p, how) => this.friendNoise(p, how === 'drop');
     this.stalkers.onFell = (e, at) => this.fell(e, at);
     this.onFell = null;         // (id, at) => tell the others that a beast died here (network, main.js)
+    this.hunter = null; this.onTaken = null;   // (by) => true: a fall with that one after you counts as taken (story.js)
     this.onBlack = null;        // () => the picture goes black for a moment (story.js): you fell
     this.onPick = null; this.onCheckpoint = null;   // story.js
     this.throws = 0; this.emptyT = 0;
@@ -162,6 +163,8 @@ export class MazeRun {
     // In the last cell before the cage your light falls where the caged one could see it: until its moment it sees none of it.
     const lit = f.torchOn && (this.scared || r !== 7), boards = this.hollow.onBoards(p);
     const caught = fading ? null : this.stalkers.update(dt, { pos: p, lit, sound: f.sound, niche, safe: here === 'C', voice: f.voice || 0, boards }, f);
+    // The one after you as you last stood on something: while you fall it cannot reach you, but it is why you fell.
+    if (!fading && (f.grounded || this.stalkers.chasing)) this.hunter = this.stalkers.chasing;
     this.planks(boards);
     // One of them is dead and the others know: his heart will not slow down while it lasts.
     if (this.stalkers.fury > 0.2 && this.hunted) this.fear.panic = Math.max(this.fear.panic, 0.4);
@@ -343,10 +346,12 @@ export class MazeRun {
 
   catchShot(by) {
     this.yank = null; this.foot.held = false; this.shot.start('catch', by); this.hushT = 9;
-    this.caughtRow = by.id === this.caughtId ? this.caughtRow + 1 : 1; this.caughtId = by.id;
+    this.count(by);
   }
+  count(by) { this.caughtRow = by.id === this.caughtId ? this.caughtRow + 1 : 1; this.caughtId = by.id; }
   // What to say after a catch: help against that very one, or what gave you away.
   verdict(by) {
+    if (by.why === 'fell') return tr('Du föll med den i hälarna. Då tar den dig. Skaka av dig den innan du går ut på bron.', 'You fell with it at your heels, and it has you. Shake it off before you go out on the bridge.');
     const help = BY_BEAST[by.id];
     return tr(...(help && (this.caughtRow >= 2 || help === SLEEPER) ? help : BY_CUE[by.why] || BY_CUE[by.kind === 'watcher' ? 'light' : 'sound']));
   }
@@ -357,7 +362,7 @@ export class MazeRun {
     this.foot.place(cellX(c), 0, cellZ(r), faceOut(c, r)); this.foot.torchOn = false; this.darkEye();
     this.stones.carried = Math.max(1, this.stones.carried);
     this.stalkers.reset(TUNE.maze.grace, r);
-    this.jolt = 0; this.yank = null; this.shot.stop(); this.hushT = 0; this.foot.held = false; this.relight = true; this.furyT = 0;
+    this.jolt = 0; this.yank = null; this.shot.stop(); this.hushT = 0; this.foot.held = false; this.relight = true; this.furyT = 0; this.hunter = null;
     Object.assign(this.fear, { panic: Math.min(this.fear.panic, 0.15), throb: 0, pulse: 0 });   // he still pants, but the red at the edges of his eyes stays behind in the black
   }
   // The eye has had the whole black to get used to the dark: the room can be made out as soon as the picture is back.
@@ -416,12 +421,14 @@ export class MazeRun {
     if (near) this.soundAt(spot, (pan, vol) => this.audio.fallCry?.(pan, vol * 0.6, true));
     if (st.enrage(spot) && this.hunted) this.furyT = 6;
   }
-  // You fell into a pit: a scream, black, and you stand on the bank you came from. Not a death, but it was heard.
+  // You fell into a pit: a scream, black, and you stand on the bank you came from, but it was heard.
+  // With one after you the drop is no way out: it counts as taken.
   playerFell(at) {
     if (this.shot.kind === 'catch') return;   // already taken
-    this.audio.playerFall?.(); this.onBlack?.();
-    this.stalkers.hear(at, 'fall');
-    this.aiming = false; this.yank = null;
+    const by = this.hunter; this.hunter = null;
+    this.audio.playerFall?.(); this.aiming = false; this.yank = null;
+    if (by && !by.dead && !by.off) { const why = by.why; by.why = 'fell'; if (this.onTaken?.(by)) return this.count(by); by.why = why; }
+    this.onBlack?.(); this.stalkers.hear(at, 'fall');
     this.hud.toast(tr('Du föll. De som är nära hörde det.', 'You fell. Whatever is near heard it.'));
   }
   // Steps on the planks: they creak under a walk (every other step) and under a run (every step), not under a sneak.

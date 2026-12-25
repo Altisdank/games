@@ -361,6 +361,18 @@ const down = (c, r) => new THREE.Vector3(cellX(c), -1.1, cellZ(r));   // where a
   check(heardN('playerFall') === 1 && /You fell/.test(toasts.join(' ')) && rowOf(walker.pos.z) < pit1.r0 && walker.grounded && story.caughtCount === 0, `a fall: one scream, "${toasts[toasts.length - 1]}", back on the bank, not counted as caught`);
   check(L.state === 'investigate' || L.state === 'search', `and the Listener across the pit comes to look ("${L.state}")`);
 
+  // chased, the drop is no way out: over the side with one after you counts as taken, and you are back at the checkpoint
+  const off = (chased) => {
+    at(b1c, near1); tick(0.05); st.reset(0); story.fade = story.taken = null; story.caughtCount = 0; toasts.length = 0; sounds.length = 0;
+    walker.pos.set(cellX(b1c), 0, cellZ(b1r + 1)); walker.yaw = Math.PI / 2; const B = st.list.find((e) => e.id === L1);
+    if (chased) { B.pos.set(cellX(b1c), 0, cellZ(near1 - 3)); B.sus = 1; st.go(B, 'chase', walker.pos); }
+    for (let k = 0; k < 240 && !heardN('playerFall'); k++) tick(1 / 60, keys({ y: 1 }));
+    const jaws = maze.shot.kind === 'catch'; tick(3); return { screams: heardN('playerFall'), count: story.caughtCount, jaws, row: rowOf(walker.pos.z), said: toasts.join(' / '), stuck: !!story.fade || !!story.taken };
+  };
+  const cp = maze.cp[1], over = off(true), alone = off(false);
+  check(over.screams === 1 && over.count === 1 && !over.jaws && over.row === cp && /at your heels/.test(over.said) && !/Whatever is near/.test(over.said) && !over.stuck, `over the side with one after you: taken, back at the checkpoint (row ${over.row}), "${over.said}"`);
+  check(alone.screams === 1 && alone.count === 0 && alone.row !== cp && /You fell\. /.test(alone.said), `over the side with nobody after you: the bank, as before (row ${alone.row}), "${alone.said}"`);
+
   // the key still held: one fall, not two
   at(b1c, near1); tick(0.05); walker.pos.set(cellX(b1c), 0, cellZ(b1r + 1)); walker.yaw = Math.PI / 2; story.fade = null; sounds.length = 0;
   for (let k = 0; k < 600 && !heardN('playerFall'); k++) tick(1 / 60, keys({ y: 1 }));

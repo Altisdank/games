@@ -44,7 +44,7 @@ Rooms have a high roof (14 m), so sound and light fall away and you feel the siz
 
 ## The bridge
 - Planks and rope, no rail to lean on. The boards carry sound: walking on them is heard at twice the normal distance, running too; sneaking is not louder than on stone. Boards creak under you when you walk.
-- A fall: a short scream, black, back on the bank you came from. Not a death, but whoever is near heard it.
+- A fall: a short scream, black, back on the bank you came from. Not a death, but whoever is near heard it. With one after you it counts as taken: back to the checkpoint (the owner's decision).
 - A beast that chases you will follow you out on the bridge. There is nowhere to step aside: run or go still.
 - Two ways across, both fair: sneak in the dark when the beast is at the far end of its walk, or kill it first and pay for it.
 
@@ -94,4 +94,4 @@ Not verified by anybody: whether the rooms frighten, whether 45 s of fury is too
 
 ## After the review (2026-12-25)
 Nine agents that had not built the rooms went through them: 34 findings, 32 of them attacked by a second agent and confirmed. Mended: a crash that froze the picture (a step on the planks in the last moment of the groping), a beast that stood in front of you on the bridge for ever, a second fall while the key was still held, being taken in mid-fall, beasts standing on air, two in one spot, a lured one that rose again after a retry, stones lost against the pit wall, a room emptied by a friend's kill, and the texts. Changed numbers: B5 paces columns 5 to 11, W3 columns 2 to 5, the stones of the first room lie beside the bridge head, a furious Stare also hears a walk. A continued run wakes with the torch out from row 7 on.
-Left on purpose, for the owner to decide: chased on the planks, you can still step off the side and get away (a fall is not a death); and letting yourself be taken after a kill ends the fury while the dead stay dead.
+Decided by the owner afterwards: a fall while one chases you counts as taken. Still his to decide: letting yourself be taken after a kill ends the fury while the dead stay dead.
