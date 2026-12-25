@@ -2,7 +2,7 @@
 
 Goal: wrong from the first step; long, drooling things that come very close and do not find you while you are silent.
 Cells are (col,row) from `src/maze.js`. South = higher row (the way forward), east = higher col (the player's right going south).
-Sound hooks are the names in `design/sound.md`. All times and distances are untested starting values.
+Sound hooks are the names in `design/sound-final.md`. All times and distances are untested starting values.
 
 **What is in the game** (`moments()` in `src/mazeRun.js`): S1, S2, S8, and one visit in the galleries: on the first
 step into rows 18-24 the nearest Blind (B2) comes to smell where you stand. S6 has no script; the ordinary near miss
@@ -24,8 +24,8 @@ before the bars. Never locks movement or closes a door.
 
 | t (s) | Sound | Light / sight |
 |---|---|---|
-| 0.0 | Everything drops away for 9 s; one radio line: "Stop. Listen." | The view closes in a little and eases over 9 s |
-| 0-9 | A slow wrong chord, a drip, a far thin wail, one breath behind (`mazeEnter`) | |
+| 0.0 | The air stops for 2.5 s: bed, wind and drips go, his heart and his panting wait 2 s, only his steps are left (`mazeEnter`). One radio line: "Stop. Listen. Something down here is breathing." | The view closes in a little and eases over 9 s |
+| 2.5-9 | The air creeps back to half. One drip at 3 s; nothing else small moves for the first 9 s. The wrong chord, the far wail and the breath are not here: they follow the first scare (S2) | |
 | 4.5 | | Torch gutters to 45% and recovers over 1.5 s (never with reduced motion) |
 | 8 or later | The two radio lines about eyes and feet, only in rows 0-4 or once the first scare is over | |
 | rows 6-7 | The air stops once more, until the scare or 12 s (`hush`) | |
@@ -35,6 +35,10 @@ before the bars. Never locks movement or closes a door.
 - It hurls itself at the bars, one shriek, one snap, one rattle. Its face fills the view for 1 s, a hand reaches in and drags
   the player up to the bars. For 0.8 s walking, running and jumping do nothing (looking and pause do); then it lets go.
 - Reduced motion: no turn, no drag, no shake; the face and the hand are there and the hold is the same.
+- After it (`fear.js`), each with room around it: the hand at 0.2 s, his cry, two sobs and a moan; at 4 s one breath from the
+  cage, at 5 s a slow wrong chord, at 6.5 s a far thin wail. The breath is the caged one's own, from where it stands, so whoever
+  has walked on has it behind him, and his own panting stops while it lasts. It never comes from nowhere: not if that one is
+  dead, nor from more than 40 m along the floor.
 - Put the torch out or walk on: it settles. No text says that it cannot get out; the bars say it.
 - **Quiet:** (8,9) checkpoint and row 10. Only drips.
 

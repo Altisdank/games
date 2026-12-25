@@ -4,6 +4,7 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { LOOP_RATE as RATE } from '../src/sounds.js';
 const audio = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../assets/audio'), out = path.join(audio, 'game'), SR = 48000;
 const A = 'alvana-sfx/', L = 'free-sfx/lavender-cc0-sounds/', E = 'free-sfx/redeclipse-ambience/';
 const C1 = L + '80-CC0-creature-SFX/', C2 = L + '80-CC0-creature-sfx-2/', B = A + 'break/rock-falling-', H = L + 'BB_2HTC Samples Vol 4/', W = L + '100-CC0-wood-metal-SFX/', CELLO = L + 'bb - Novice Cello (Nov 2021)/';
@@ -34,8 +35,8 @@ const CUTS = {
   'drip-4': [E + 'water_drops.ogg', 4.745, 5.345], 'drip-5': [E + 'water_drops.ogg', 7.655, 8.355], 'drip-6': [E + 'water_drops.ogg', 10.145, 10.75],
 };
 // name: [source, from, to, high-pass, low-pass]. The last 2 s are laid over the first 2, so it goes round without a seam.
-// The filters are set for how it sounds when played at its rate (bed 0.8, deep 0.85).
-const LOOPS = { bed: [E + 'eerie_ambience.ogg', 2, 24, 60 / 0.8, 1400 / 0.8], deep: [E + 'ominous.ogg', 4, 22, 45 / 0.85, 0], wind: [E + 'eerie_wind.ogg', 4, 26, 200, 0] };
+// The filters are set for how it sounds at the speed the game plays it (src/sounds.js: bed 0.8, deep 0.85).
+const LOOPS = { bed: [E + 'eerie_ambience.ogg', 2, 24, 60 / RATE.bed, 1400 / RATE.bed], deep: [E + 'ominous.ogg', 4, 22, 45 / RATE.deep, 0], wind: [E + 'eerie_wind.ogg', 4, 26, 200 / RATE.wind, 0] };
 const OVER = 2, PAD = 0.15;
 
 function ffmpeg(args, input) {

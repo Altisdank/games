@@ -2,7 +2,7 @@
 // those methods still has its computed sound, for when a file is missing or not loaded yet. The plan: design/sound-final.md.
 // Solar zones: a D-dorian pad + cello line + arpeggio whose brightness and tempo follow your speed and Flow.
 // Abyss: the music drains away into a sub drone, radio static and distant knocks.
-import { Sounds, pick, LOOPS, LOOP_GAIN } from './sounds.js';
+import { Sounds, pick, LOOPS, LOOP_RATE, LOOP_GAIN } from './sounds.js';
 import { settings } from './settings.js';
 const mtof = (m) => 440 * Math.pow(2, (m - 69) / 12);
 const CHORDS = [[50, 57, 60, 64, 65], [46, 53, 57, 62, 65], [53, 57, 60, 64, 69], [48, 55, 59, 62, 64]]; // Dm9 Bbmaj7 Fmaj7 Cmaj9
@@ -24,7 +24,8 @@ export class GameAudio {
     // Timers that stop with the game (see update): [seconds left, what to do].
     this.cues = []; this.hushT = 0; this.air = 1; this.duckT = 0; this.duckK = 1; this.enterT = 0; this.beast = Infinity;
     this.barsT = 0; this.snapT = 0; this.torchT = 0; this.breathN = 0; this.foot = 1; this.limp = 1; this.howls = [];
-    this.pebble = { n: 0, wait: 0, still: 99, armed: false }; this.stoneT = 0; this.caughtT = 0;
+    this.pebble = { n: 0, wait: 0, still: 99, armed: false }; this.stoneT = 0; this.caughtT = 0; this.droolT = 0;
+    this.inMaze = false;   // on foot in the maze itself: set by mazeEnter, or by the maze when a saved run is picked up in there
     try { this.muted = localStorage.getItem('aetheris-muted') === '1'; } catch (e) { /* storage blocked */ }
     // A hidden tab goes quiet; the engine and drone would otherwise keep sounding.
     document.addEventListener('visibilitychange', () => { if (this.ctx) document.hidden ? this.ctx.suspend() : this.ctx.resume(); });
@@ -138,8 +139,9 @@ export class GameAudio {
     n.connect(g); g.connect(dest); s.start(t, l.rev ? Math.max(0, b.duration - to) : from, to - from);
     return end;
   }
-  // A long loop, held at a gain. The file has a little more of itself at both ends, so the silence MP3 adds is never reached.
-  loop(name, dest) { const s = this.ctx.createBufferSource(), g = this.ctx.createGain(); g.gain.value = 0; s.buffer = this.sounds.buf.get(name); s.loop = true; s.loopStart = 0.1; s.loopEnd = 0.1 + LOOPS[name]; s.connect(g); g.connect(dest); s.start(0, 0.1 + Math.random() * LOOPS[name]); return g.gain; }
+  // A long loop, held at a gain, at the speed its file was filtered for. The file has a little more of itself at both ends,
+  // so the silence MP3 adds is never reached.
+  loop(name, dest) { const s = this.ctx.createBufferSource(), g = this.ctx.createGain(); g.gain.value = 0; s.buffer = this.sounds.buf.get(name); s.playbackRate.value = LOOP_RATE[name]; s.loop = true; s.loopStart = 0.1; s.loopEnd = 0.1 + LOOPS[name]; s.connect(g); g.connect(dest); s.start(0, 0.1 + Math.random() * LOOPS[name]); return g.gain; }
 
   // ---- SFX ----------------------------------------------------------------
   click(on = true) { if (!this.started) return; const t = this.ctx.currentTime; this.noise(t, 0.04, { vol: 0.25, freq: 3000, q: 2 }); this.tone(on ? 660 : 330, t + 0.02, 0.5, { type: 'triangle', vol: 0.15 }); this.tone(on ? 990 : 220, t + 0.09, 0.6, { vol: 0.1 }); }
@@ -147,7 +149,8 @@ export class GameAudio {
   // Full strength inside the maze: the Listener hears it at 60 m, so it must sound as loud as it is.
   scanPing(v = 1) { if (!this.started) return; if (!this.p.maze) v *= 0.56; const t = this.ctx.currentTime; this.tone(1320, t, 1.6, { vol: 0.2 * v, slideTo: 440 }); this.tone(1980, t + 0.06, 1.1, { vol: 0.09 * v, slideTo: 990 }); this.noise(t, 2.2, { vol: 0.07 * v, freq: 6000, slideTo: 300, q: 4 }); }
   sonicBoom(v = 1) { if (!this.started) return; const t = this.ctx.currentTime; this.tone(190, t, 0.7, { type: 'sine', vol: 0.55 * v, slideTo: 32 }); this.tone(95, t, 0.5, { type: 'square', vol: 0.12 * v, slideTo: 28, lp: 300 }); this.noise(t, 0.6, { vol: 0.35 * v, type: 'lowpass', freq: 4000, slideTo: 150 }); }
-  shatter() { if (!this.started) return; const t = this.ctx.currentTime; this.noise(t, 0.5, { vol: 0.3, type: 'highpass', freq: 3500 }); for (let i = 0; i < 7; i++) this.tone(1500 + Math.random() * 4000, t + Math.random() * 0.3, 0.5 + Math.random() * 0.7, { vol: 0.06 }); }
+  // v: 1 for your own, less for a friend's by distance (pickup too).
+  shatter(v = 1) { if (!this.started) return; const t = this.ctx.currentTime; this.noise(t, 0.5, { vol: 0.3 * v, type: 'highpass', freq: 3500 }); for (let i = 0; i < 7; i++) this.tone(1500 + Math.random() * 4000, t + Math.random() * 0.3, 0.5 + Math.random() * 0.7, { vol: 0.06 * v }); }
   // mode, in the maze only: 'sneak' | 'walk' | 'run' | 'land' (hard: a long fall); surface: 'stone' | 'wet'.
   footstep(hard, mode, surface) {
     if (!this.started) return; const t = this.ctx.currentTime;
@@ -168,7 +171,7 @@ export class GameAudio {
   }
   thud(v = 1) { if (!this.started) return; const t = this.ctx.currentTime; this.tone(90, t, 0.25, { vol: 0.4 * v, slideTo: 35 }); this.noise(t, 0.2, { vol: 0.2 * v, type: 'lowpass', freq: 700 }); }
   gate() { if (!this.started) return; const t = this.ctx.currentTime, n = GATE_NOTES[this.gateI++ % GATE_NOTES.length]; this.tone(mtof(n), t, 2.2, { type: 'triangle', vol: 0.32, dest: this.music }); this.tone(mtof(n + 7), t + 0.08, 2.0, { vol: 0.16, dest: this.music }); this.tone(mtof(n - 12), t, 1.5, { vol: 0.12 }); }
-  pickup() { if (!this.started) return; const t = this.ctx.currentTime;[86, 81, 89, 93].forEach((n, i) => this.tone(mtof(n), t + i * 0.11, 1.6, { type: 'triangle', vol: 0.073 })); }
+  pickup(v = 1) { if (!this.started) return; const t = this.ctx.currentTime;[86, 81, 89, 93].forEach((n, i) => this.tone(mtof(n), t + i * 0.11, 1.6, { type: 'triangle', vol: 0.073 * v })); }
   relic() { if (!this.started) return; const t = this.ctx.currentTime;[50, 57, 62, 65, 69, 74, 81].forEach((n, i) => this.tone(mtof(n), t + i * 0.22, 5, { type: 'triangle', vol: 0.079, attack: 0.3 })); }
   // Radio voices: Vesper = warm bell syllables, Lamplighter = low crushed growl in static.
   voice(who, length) {
@@ -183,10 +186,12 @@ export class GameAudio {
   whisper() { if (!this.started) return; const t = this.ctx.currentTime, f = 300 + Math.random() * 900; this.noise(t, 1.8 + Math.random() * 2, { vol: 0.06, freq: f, slideTo: f * (0.5 + Math.random()), q: 9 }); if (Math.random() < 0.4) this.tone(48 + Math.random() * 20, t, 1.4, { vol: 0.14, slideTo: 30 }); }
 
   // ---- the Hollow maze ------------------------------------------------
-  // creatures  blindBreath, watcherBreath, sniff (these return their length in seconds), jaw('open'|'snap'), drool, blindStep,
-  //            watcherClaws, blindClick, blindCreak, watcherMoan, watcherShriek, barsRattle, howl, fallCry (length), bodyFall
+  // creatures  blindBreath, watcherBreath, sniff, jaw('open'|'snap'), drool, blindStep, watcherClaws, blindClick, blindCreak,
+  //            watcherMoan, watcherShriek, barsRattle, howl, fallCry, bodyFall
   // player     heartbeat, holdBreath, fearVoice, pant, footstep, grab, torch, caught, playerFall
   // place      mazeEnter, hush, mazeBed, wind, caveAmbience (every frame), drip, knock, scrape, drag, boardCreak, stoneDrop
+  // The breaths, sniff, jaw, howl, fallCry, bodyFall, boardCreak, stoneDrop and playerFall return their length in seconds
+  // (0: not played), so that a caller can wait for the end.
   // pan: -1 left .. 1 right; vol: 0..1 (already scaled by floor distance); muffled: no line of sight
   // (low-passed); close: 0..1, 1 when it is right at your face (no low-pass, no echo, fuller).
   side(pan, muffled = false, dest = this.sfx, hz = 1500) {
@@ -252,20 +257,20 @@ export class GameAudio {
     for (let i = 0; i < n; i++) this.noise(t + i * (0.14 + Math.random() * 0.12), 0.07, { vol: 1.0 * vol, freq: 2200 + Math.random() * 800, q: 2.5, dest: d });
     this.noise(t + n * 0.2 + 0.1, 0.5, { vol: 0.7 * vol, freq: 1400, q: 1.5, slideTo: 2600, dest: d }); return n * 0.2 + 0.6;
   }
-  // The jaw: 'open' wet lips parting and the joint cracking; 'snap' when it lunges.
+  // The jaw: 'open' wet lips parting and the joint cracking; 'snap' when it lunges. Returns its length in seconds.
   jaw(pan, vol, kind = 'open', muffled = false, close = 0) {
-    if (!this.ok(vol)) return; const t = this.ctx.currentTime, d = this.mouth(pan, muffled, close);
+    if (!this.ok(vol)) return 0; const t = this.ctx.currentTime, d = this.mouth(pan, muffled, close);
     if (kind === 'snap') {
-      if (t < this.snapT) return; this.snapT = t + 0.5; this.play('jawSnap', d, vol);
-      this.noise(t, 0.05, { vol: 0.3 * vol, type: 'highpass', freq: 2500, dest: d }); this.tone(160, t + 0.02, 0.18, { vol: 0.4 * vol, slideTo: 50, dest: d }); return;   // the falling tone stays under the clip
+      if (t < this.snapT) return 0; this.snapT = t + 0.5; const len = this.play('jawSnap', d, vol);
+      this.noise(t, 0.05, { vol: 0.3 * vol, type: 'highpass', freq: 2500, dest: d }); this.tone(160, t + 0.02, 0.18, { vol: 0.4 * vol, slideTo: 50, dest: d }); return Math.max(len, 0.2);   // the falling tone stays under the clip
     }
-    if (this.play('jawOpen', d, vol)) return; if (close > 0.3) vol *= 2.5;
+    const len = this.play('jawOpen', d, vol); if (len) return len; if (close > 0.3) vol *= 2.5;
     for (let i = 0; i < 5; i++) this.noise(t + i * 0.03 + Math.random() * 0.02, 0.02, { vol: 0.9 * vol, freq: 3000 + Math.random() * 2000, q: 4, dest: d });
     this.tone(120 + Math.random() * 40, t, 0.45, { type: 'sawtooth', vol: 0.22 * vol, slideTo: 70, lp: 700, vib: 40, dest: d });
-    this.noise(t + 0.15, 0.35, { vol: 0.45 * vol, freq: 600, q: 3, slideTo: 1400, dest: d });
+    this.noise(t + 0.15, 0.35, { vol: 0.45 * vol, freq: 600, q: 3, slideTo: 1400, dest: d }); return 0.5;
   }
-  // A thick drop of saliva landing.
-  drool(pan, vol) { if (!this.ok(vol)) return; const t = this.ctx.currentTime, d = this.dry(pan); if (this.play('drool', d, vol)) return; this.tone(700 + Math.random() * 400, t, 0.09, { vol: 0.48 * vol, slideTo: 240, dest: d }); this.noise(t + 0.01, 0.12, { vol: 0.72 * vol, type: 'lowpass', freq: 1300, dest: d }); }
+  // A thick drop of saliva landing. Asked for at every drop: one sounds at most every 1.8 s, more is a patter.
+  drool(pan, vol) { if (!this.ok(vol)) return; const t = this.ctx.currentTime; if (t < this.droolT) return; this.droolT = t + 1.8; const d = this.dry(pan); if (this.play('drool', d, vol)) return; this.tone(700 + Math.random() * 400, t, 0.09, { vol: 0.48 * vol, slideTo: 240, dest: d }); this.noise(t + 0.01, 0.12, { vol: 0.72 * vol, type: 'lowpass', freq: 1300, dest: d }); }
   // A joint creaking: a slow, rough pitch bend.
   blindCreak(pan, vol, muffled) { if (!this.ok(vol)) return; const t = this.ctx.currentTime, d = this.side(pan, muffled); if (this.play('blindCreak', d, vol)) return; this.tone(180 + Math.random() * 60, t, 0.5, { type: 'sawtooth', vol: 0.2 * vol, slideTo: 120, lp: 900, vib: 30, dest: d }); }
   // long: twice in the game, sinking into the wind.
@@ -281,9 +286,9 @@ export class GameAudio {
   }
   // ---- fury, and a death at the drop. kind: 'blind' | 'watcher'. Four howls at most within 4 s: more is only noise.
   howl(kind, pan, vol, muffled) {
-    if (!this.ok(vol)) return; const t = this.ctx.currentTime; this.howls = this.howls.filter((x) => t - x < 4); if (this.howls.length >= 4) return; this.howls.push(t);
-    const d = this.side(pan, muffled), blind = kind === 'blind'; if (this.play(blind ? 'howlBlind' : 'howlWatcher', d, vol)) return;
-    this.tone(blind ? 150 : 260, t, 1.5, { type: 'sawtooth', vol: (blind ? 0.9 : 0.6) * vol, slideTo: blind ? 260 : 170, lp: blind ? 1000 : 1800, attack: 0.15, vib: 14, dest: d }); this.noise(t, 1.4, { vol: 0.5 * vol, freq: 900, q: 2, slideTo: blind ? 1800 : 500, dest: d });
+    if (!this.ok(vol)) return 0; const t = this.ctx.currentTime; this.howls = this.howls.filter((x) => t - x < 4); if (this.howls.length >= 4) return 0; this.howls.push(t);
+    const d = this.side(pan, muffled), blind = kind === 'blind', len = this.play(blind ? 'howlBlind' : 'howlWatcher', d, vol); if (len) return len;
+    this.tone(blind ? 150 : 260, t, 1.5, { type: 'sawtooth', vol: (blind ? 0.9 : 0.6) * vol, slideTo: blind ? 260 : 170, lp: blind ? 1000 : 1800, attack: 0.15, vib: 14, dest: d }); this.noise(t, 1.4, { vol: 0.5 * vol, freq: 900, q: 2, slideTo: blind ? 1800 : 500, dest: d }); return 1.5;
   }
   // A Listener goes over the edge: claws scrabbling, then its cry sinks away. Returns its length in seconds.
   fallCry(pan, vol, muffled) {
@@ -293,23 +298,23 @@ export class GameAudio {
     this.tone(300, t + 0.32, 1.5, { type: 'sawtooth', vol: 0.6 * vol, slideTo: 80, lp: 1500, vib: 18, dest: d }); this.noise(t + 0.32, 1.4, { vol: 0.7 * vol, freq: 1200, q: 2, slideTo: 200, dest: d }); return 1.8;
   }
   // The hit, far below.
-  bodyFall(pan, vol) { if (!this.ok(vol)) return; const t = this.ctx.currentTime, d = this.side(pan); if (this.play('bodyFall', d, vol)) return; this.tone(75, t, 0.45, { vol: 0.7 * vol, slideTo: 32, dest: d }); this.noise(t, 0.35, { vol: 0.9 * vol, type: 'lowpass', freq: 600, dest: d }); }
+  bodyFall(pan, vol) { if (!this.ok(vol)) return 0; const t = this.ctx.currentTime, d = this.side(pan), len = this.play('bodyFall', d, vol); if (len) return len; this.tone(75, t, 0.45, { vol: 0.7 * vol, slideTo: 32, dest: d }); this.noise(t, 0.35, { vol: 0.9 * vol, type: 'lowpass', freq: 600, dest: d }); return 0.45; }
   // You fall: his cry, the air rushing up, and then nothing.
   playerFall() {
-    if (!this.started) return; const t = this.ctx.currentTime;
+    if (!this.started) return 0; const t = this.ctx.currentTime;
     this.vox(t, { f0: 430, f1: 190, dur: 0.75, vowel: 'a', vol: 0.3, breath: 0.35, wob: 0.07, attack: 0.02 });
-    this.noise(t, 1.2, { vol: 0.75, freq: 500, slideTo: 1600, q: 0.7, rise: true, dest: this.dry(0) });
+    this.noise(t, 1.2, { vol: 0.75, freq: 500, slideTo: 1600, q: 0.7, rise: true, dest: this.dry(0) }); return 1.2;
   }
   // The bridge rooms: your weight on the boards (they carry to the Listeners), and a stone rattling down the drop.
   boardCreak(pan, vol) {
-    if (!this.ok(vol)) return; const t = this.ctx.currentTime, d = this.near(pan); this.boardN = (this.boardN || 0) + 1;
-    if (this.play(this.boardN % 4 ? 'boardCreak' : 'boardKnock', d, vol)) return;
-    this.tone(330 + Math.random() * 120, t, 0.3, { type: 'sawtooth', vol: 0.35 * vol, slideTo: 260, lp: 1600, vib: 35, dest: d }); this.tone(110, t, 0.12, { vol: 0.4 * vol, slideTo: 60, dest: d });
+    if (!this.ok(vol)) return 0; const t = this.ctx.currentTime, d = this.near(pan); this.boardN = (this.boardN || 0) + 1;
+    const len = this.play(this.boardN % 4 ? 'boardCreak' : 'boardKnock', d, vol); if (len) return len;
+    this.tone(330 + Math.random() * 120, t, 0.3, { type: 'sawtooth', vol: 0.35 * vol, slideTo: 260, lp: 1600, vib: 35, dest: d }); this.tone(110, t, 0.12, { vol: 0.4 * vol, slideTo: 60, dest: d }); return 0.3;
   }
   stoneDrop(pan, vol) {
-    if (!this.ok(vol)) return; const t = this.ctx.currentTime, d = this.side(pan); this.stoneT = 0; this.duck(0.5, 2.5);
-    if (this.play('stoneDrop', d, vol)) return;
-    [0, 0.3, 0.65, 1.1, 1.65].forEach((at, i) => this.noise(t + at, 0.07, { vol: 2.4 * vol * 0.68 ** i, freq: 1700 - i * 250, q: 3, dest: d })); this.tone(80, t + 2.5, 0.3, { vol: 0.25 * vol, slideTo: 40, dest: d });
+    if (!this.ok(vol)) return 0; const t = this.ctx.currentTime, d = this.side(pan); this.stoneT = 0; this.duck(0.5, 2.5);
+    const len = this.play('stoneDrop', d, vol); if (len) return len;
+    [0, 0.3, 0.65, 1.1, 1.65].forEach((at, i) => this.noise(t + at, 0.07, { vol: 2.4 * vol * 0.68 ** i, freq: 1700 - i * 250, q: 3, dest: d })); this.tone(80, t + 2.5, 0.3, { vol: 0.25 * vol, slideTo: 40, dest: d }); return 2.8;
   }
   // The lure lands. Never muffled, and the air dips for a moment: this is the sound the rules hang on.
   stoneHit(pan, vol, muffled) { if (!this.ok(vol)) return; const t = this.ctx.currentTime, d = this.side(pan, muffled); this.stoneT = 0; this.duck(0.5, 0.6); if (this.play('stoneHit', d, vol)) return; this.noise(t, 0.08, { vol: 3 * vol, freq: 1600, q: 3, dest: d }); this.noise(t + 0.12, 0.05, { vol: 1.4 * vol, freq: 2200, q: 3, dest: d }); }
@@ -341,7 +346,8 @@ export class GameAudio {
     if (phase === 'catch') this.noise(t, 0.3, { vol: 0.5, freq: 1500, q: 1.2, slideTo: 2400, dest: d });
     else for (let i = 0; i < 4; i++) this.noise(t + 0.2 + i * 0.17, 0.2, { vol: 0.35 * (1 - i * 0.15), freq: 800 - i * 60, q: 1.5, dest: d });
   }
-  drip(pan, vol) { if (!this.ok(vol)) return; const t = this.ctx.currentTime, d = this.side(pan, false, this.amb); if (this.play('drip', d, vol)) return; this.tone(1400 + Math.random() * 900, t, 0.12, { vol: 0.05 * vol, slideTo: 700, dest: d }); }
+  // after: the one drip after the landing. Like drag, it does not go through the ambience, which has only begun to open again.
+  drip(pan, vol, after = false) { if (!this.ok(vol)) return; const t = this.ctx.currentTime, d = this.side(pan, false, after ? this.sfx : this.amb); if (this.play('drip', d, vol)) return; this.tone(1400 + Math.random() * 900, t, 0.12, { vol: 0.05 * vol, slideTo: 700, dest: d }); }
   knock(pan, vol) { if (!this.ok(vol)) return; const t = this.ctx.currentTime, d = this.side(pan, true, this.amb, 650); if (this.play('knock', d, vol)) return; for (let i = 0; i < 2 + Math.floor(Math.random() * 2); i++) this.tone(70, t + i * 0.32, 0.2, { vol: 0.25 * vol, slideTo: 45, dest: d }); this.tone(240, t, 0.12, { vol: 0.18 * vol, slideTo: 150, dest: d }); }
   // Stone grinding far off, drifting to one side. Never clear and close: that would be a false claw.
   scrape(pan, vol) {
@@ -376,7 +382,7 @@ export class GameAudio {
   hush(sec, air = 1) { if (!this.started) return; this.hushT = sec; this.air = air; this.glide(this.hushG.gain, sec > 0 ? 0 : 1, sec > 0 ? 0.08 : 0.4); }
   // Landing in the maze: everything drops away, only your steps are left; then the air creeps back to half,
   // and one drip. Once. The chord, the wail and the breath behind you come after the first scare (fear.js).
-  mazeEnter() { if (!this.started) return; this.hush(2.5, 0.5); this.enterT = 2; this.after(3, () => this.drip(0.6, 0.9)); Object.assign(this.pebble, { n: 0, wait: 0, armed: false }); this.inMaze = true; }
+  mazeEnter() { if (!this.started) return; this.hush(2.5, 0.5); this.enterT = 2; this.after(3, () => this.drip(0.6, 0.9, true)); Object.assign(this.pebble, { n: 0, wait: 0, armed: false }); this.inMaze = true; }
   // What follows the first scare. behind: from where the caged one really stands.
   wrongChord() { if (!this.started) return; const t = this.ctx.currentTime, d = this.side(0); if (this.play('chord', d)) return; for (const [f, to, vol] of [[110, 98, 0.12], [116.5, 103, 0.1]]) this.tone(f, t, 6.5, { type: 'sawtooth', vol, lp: 600, attack: 3, slideTo: to, dest: d }); }
   wail() { if (!this.started) return; const d = this.side(-0.85); if (this.play('wail', d)) return; this.tone(760, this.ctx.currentTime, 2.4, { type: 'triangle', vol: 0.06, slideTo: 540, vib: 18, attack: 0.5, dest: d }); }

@@ -7,6 +7,7 @@ export const CLIPS = ['step-1', 'step-2', 'step-3', 'grit', 'stone', 'rock-1', '
   'scream', 'monster', 'stab', 'moan', 'bars-a', 'bars-b', 'cello', 'wet-1', 'wet-2', 'wet-3', 'creak-1', 'creak-2', 'creak-2b', 'creak-3', 'saw',
   'drip-1', 'drip-2', 'drip-3', 'drip-4', 'drip-5', 'drip-6'];
 export const LOOPS = { bed: 20, deep: 16, wind: 20 };   // seconds; each file has 0.15 s more of itself at both ends
+export const LOOP_RATE = { bed: 0.8, deep: 0.85, wind: 1 };   // the speed each is played at: slower is darker. The cutter filters for it.
 
 const R = Math.random, r = (a, b) => a + R() * (b - a);
 const SOFT = { in: 0.02, out: 0.03 };   // a cut that starts inside the sound
@@ -89,7 +90,7 @@ export const EVENTS = {
   boardKnock: { lufs: -32, gain: 0.76, takes: [[L('step-1', 0.7, { lp: 500 })]] },
   bodyFall: { lufs: -26, gain: 0.62, takes: [[L('mud-b', 0.45, { lp: 700 }), L('rock-1', 0.5, { at: 0.05, lp: 600 }), L('bones', 0.6, { at: 0.08, lp: 1500, db: -10 })]] },
 };
-export const LOOP_GAIN = { bed: 0.09, deep: 0.125, wind: 0.11 };
+export const LOOP_GAIN = { bed: 0.0864, deep: 0.11, wind: 0.11 };
 
 // The clicks of the Listener: only the first take is a clean click, the others ring on, so each gets its own falling envelope.
 function clicks(a, b, gap, tc) {
@@ -136,10 +137,10 @@ export class Sounds {
   }
   // MP3 adds silence at the start and end, and not every browser takes it away: steps and snaps would come late.
   add(ctx, name, b) {
-    if (LOOPS[name]) { this.buf.set(name, b); return; }
     const d = b.getChannelData(0), lim = 10 ** (-50 / 20); let a = 0, z = d.length - 1;
     while (a < z && Math.abs(d[a]) < lim) a++; while (z > a && Math.abs(d[z]) < lim) z--;
     if (z - a < 100) throw new Error('silent');
+    if (LOOPS[name]) { this.buf.set(name, b); return; }   // a loop is played from inside itself: nothing to trim
     a = Math.max(0, a - Math.round(b.sampleRate * 0.001)); z = Math.min(d.length, z + Math.round(b.sampleRate * 0.005));
     const f = ctx.createBuffer(1, z - a, b.sampleRate), g = ctx.createBuffer(1, z - a, b.sampleRate), x = f.getChannelData(0), y = g.getChannelData(0);
     x.set(d.subarray(a, z)); for (let i = 0; i < x.length; i++) y[i] = x[x.length - 1 - i];
