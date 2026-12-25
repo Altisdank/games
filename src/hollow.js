@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import { patchScan, resolveBoxes, buildAnchors, centerX, terrainHeight } from './world.js';
 import { mulberry } from './util.js';
 import { rockTexture, floorTexture, chalkTexture, flames, grime, PAL, beamMaterial } from './look.js';
+import { noise3, castTexture, slabTexture, signTexture, wallTint, wallKind, partOf, PARTS, dressMaze } from './dressing.js';
 import {
   HX, HALL_Z, CLIMB_Z, COLS, ROWS, CELL, LOW_ROOF_ROW, GATES, CHECKPOINTS, EXIT, START, NICHES,
   tileAt, cellX, cellZ, rowOf, colOf, inMaze, clearAt, tileAtPos, stepToExit, distanceField, blocksBody, idx,
@@ -20,15 +21,20 @@ export const EXIT_Y = 36;                     // height of the last ledge, under
 
 function makeMaterials() {
   const mobile = matchMedia('(pointer: coarse)').matches, size = mobile ? 256 : 512;
-  const rockT = rockTexture(3, { size }), floorT = floorTexture(5, size), darkT = rockTexture(12, { size: 256 });
+  const rockT = rockTexture(3, { size }), floorT = floorTexture(5, size), castT = castTexture(size), slabT = slabTexture(size);
   const tri = (side, top, scale, wet = 0) => ({ side, top, scale, wet });
+  // What the old city left (dressing.js): vertex colours carry the rust, the verdigris and the grime.
+  const hung = (o) => patchScan(new THREE.MeshStandardMaterial({ vertexColors: true, ...o }));
   return {
     rock: patchScan(new THREE.MeshStandardMaterial({ color: 0x8c8780, roughness: 0.95, flatShading: true }), { tri: tri(rockT, rockT, 0.12) }),
     stone: patchScan(new THREE.MeshStandardMaterial({ color: 0x9a948a, roughness: 0.9, flatShading: true }), { tri: tri(rockT, floorT, 0.3) }),
     wood: patchScan(new THREE.MeshStandardMaterial({ color: 0x5a3c26, roughness: 0.85, flatShading: true })),
-    wall: patchScan(new THREE.MeshStandardMaterial({ color: 0x938c84, roughness: 0.93, flatShading: true }), { tri: { ...tri(rockT, rockT, 0.28), twice: !mobile } }),   // twice: a second, shifted sample, so the same cracks do not come back every few metres
-    floor: patchScan(new THREE.MeshStandardMaterial({ color: 0x968a7a, roughness: 0.92 }), { tri: tri(rockT, floorT, 0.32, 1) }),
-    roof: patchScan(new THREE.MeshStandardMaterial({ color: 0x6a645e, roughness: 1, flatShading: true }), { tri: tri(darkT, darkT, 0.3) }),
+    // The walls: cast by the old city (one canvas is a cell wide) or the cave's own rock. What is large on them, the
+    // damp, the runs and the mark the water left, is in the vertices, so nothing comes back every few metres.
+    wall: patchScan(new THREE.MeshStandardMaterial({ color: 0x8896b8, roughness: 0.93, flatShading: true, vertexColors: true }), { tri: tri(castT, castT, 0.25) }),
+    rockwall: patchScan(new THREE.MeshStandardMaterial({ color: 0x8a8884, roughness: 0.95, flatShading: true, vertexColors: true }), { tri: tri(rockT, rockT, 0.3) }),
+    floor: patchScan(new THREE.MeshStandardMaterial({ color: 0x878896, roughness: 0.92 }), { tri: tri(rockT, slabT, 0.25, 1) }),
+    roof: patchScan(new THREE.MeshStandardMaterial({ color: 0x565864, roughness: 1, flatShading: true }), { tri: tri(castT, castT, 0.25) }),
     bars: patchScan(new THREE.MeshStandardMaterial({ color: 0x5a3a2c, metalness: 0.55, roughness: 0.6 })),
     moss: new THREE.MeshStandardMaterial({ color: 0xcfc6ae, roughness: 1, transparent: true, opacity: 0.55, emissive: 0x1c1a16, side: THREE.DoubleSide, depthWrite: false }),
     plate: patchScan(new THREE.MeshStandardMaterial({ color: 0x6a665e, roughness: 0.8 })),
@@ -39,6 +45,9 @@ function makeMaterials() {
     exitFloor: new THREE.MeshStandardMaterial({ color: 0xcfc6ae, roughness: 0.9, emissive: 0x3a3428 }),
     cloth: patchScan(new THREE.MeshStandardMaterial({ color: 0x6a5238, roughness: 1, side: THREE.DoubleSide })),
     mossGreen: patchScan(new THREE.MeshStandardMaterial({ color: PAL.verdigris, roughness: 1 })),
+    metal: hung({ metalness: 0.5, roughness: 0.62 }), dull: hung({ roughness: 0.95 }), glass: hung({ roughness: 0.2 }),
+    motes: new THREE.MeshStandardMaterial({ color: 0xdcd3bc, roughness: 1, transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false }),
+    sign: patchScan(new THREE.MeshStandardMaterial({ alphaMap: signTexture(), vertexColors: true, transparent: true, alphaTest: 0.04, roughness: 1, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 })),
   };
 }
 
@@ -51,15 +60,7 @@ function handGeometry() {
   return new THREE.ShapeGeometry([palm, ...fingers, thumb]).rotateX(-Math.PI / 2);
 }
 
-// 3D value noise for the rock (deterministic, so every player sees the same walls).
-function hash3(x, y, z) { const s = Math.sin(x * 127.1 + y * 311.7 + z * 74.7) * 43758.5453; return s - Math.floor(s); }
-function noise3(x, y, z) {
-  const ix = Math.floor(x), iy = Math.floor(y), iz = Math.floor(z), fx = x - ix, fy = y - iy, fz = z - iz;
-  const u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy), w = fz * fz * (3 - 2 * fz);
-  const L = (a, b, t) => a + (b - a) * t;
-  const c = (dx, dy, dz) => hash3(ix + dx, iy + dy, iz + dz);
-  return L(L(L(c(0, 0, 0), c(1, 0, 0), u), L(c(0, 1, 0), c(1, 1, 0), u), v), L(L(c(0, 0, 1), c(1, 0, 1), u), L(c(0, 1, 1), c(1, 1, 1), u), v), w);
-}
+// How far the rock is pushed in or out at a point (3D noise, so every player sees the same walls).
 const rockPush = (x, y, z) => (noise3(x * 0.55, y * 0.55, z * 0.55) - 0.5) * 0.34 + (noise3(x * 1.9 + 7, y * 1.9, z * 1.9) - 0.5) * 0.16;
 
 const inset = (v, lo, hi, m) => { m = Math.min(m, (hi - lo) / 2); return Math.max(lo + m, Math.min(hi - m, v)); };
@@ -175,14 +176,18 @@ const pitTile = (x, z) => { const t = tileAtPos(x, z); return t === '~' || t ===
 const inPit = (x, z, m) => pitTile(x - m, z) && pitTile(x + m, z) && pitTile(x, z - m) && pitTile(x, z + m);
 
 // One wall of a pit, from the lip down into the dark: rougher than the walls above, and nothing at its two ends, so
-// that it meets its neighbours. Along (x0,z0)-(x1,z1), standing out toward (nx,nz).
+// that it meets its neighbours. Along (x0,z0)-(x1,z1), standing out toward (nx,nz). At the lip it stands flush with
+// the edge you can step off; the first half metre is the old floor seen in section, pale, and the rock begins under it.
 function pitFace(out, x0, z0, x1, z1, nx, nz) {
-  const L = Math.hypot(x1 - x0, z1 - z0), nu = Math.max(2, Math.round(L)), ys = [0, -0.4, -0.9, -1.5, -2.2, -3, -4, -5.2, -6.6, -8.4, -11, -15, -21, -DROP];
+  const L = Math.hypot(x1 - x0, z1 - z0), nu = Math.max(2, Math.round(L)), ys = [0, -0.18, -0.5, -0.9, -1.5, -2.2, -3, -4, -5.2, -6.6, -8.4, -11, -15, -21, -DROP];
   const base = out.pos.length / 3, W = nu + 1;
   for (const y of ys) for (let i = 0; i <= nu; i++) {
-    const u = i / nu, x = x0 + (x1 - x0) * u, z = z0 + (z1 - z0) * u, edge = Math.min(1, i / 2, (nu - i) / 2);
-    const d = 0.03 + (Math.abs(rockPush(x * 1.3, y * 1.3, z * 1.3)) * 2.2 + Math.min(1, -y / 3) * 0.6 * noise3(x * 0.21, y * 0.4, z * 0.21)) * edge;
+    const u = i / nu, x = x0 + (x1 - x0) * u, z = z0 + (z1 - z0) * u, edge = Math.min(1, i / 2, (nu - i) / 2), deep = Math.min(1, -y / 0.9);
+    const slab = y > -0.45 ? 0.1 * noise3(x * 2.3, 7, z * 2.3) - (y < -0.1 ? 0.07 : 0) : 0;   // broken off unevenly, and undercut
+    const d = 0.03 + slab * edge + (Math.abs(rockPush(x * 1.3, y * 1.3, z * 1.3)) * 2.2 + Math.min(1, -y / 3) * 0.6 * noise3(x * 0.21, y * 0.4, z * 0.21)) * edge * deep;
     out.pos.push(x + nx * d, y, z + nz * d);
+    const k = y > -0.45 ? 1.25 - 0.3 * noise3(x * 1.1, 2, z * 1.1) : (0.5 + 0.5 * noise3(x * 0.4, y * 0.3, z * 0.4)) * (0.9 - 0.5 * Math.min(1, -y / 14));   // wet rock, darker the further down
+    out.col.push(k, k * (y > -0.45 ? 1 : 1.04), k * (y > -0.45 ? 0.96 : 1.02));
   }
   // Rows go down and u runs from the first corner to the second: which way round a triangle looks out depends on both.
   const out2 = ((x1 - x0) * nz - (z1 - z0) * nx) > 0;
@@ -192,16 +197,13 @@ function pitFace(out, x0, z0, x1, z1, nx, nz) {
   }
 }
 
-// The bridge rooms (design/bridge.md): the pits, an island where the grid has floor inside one, the plank bridges
-// with their platforms, the high roof, and a lamp at each bridge head. Everything here uses materials that exist:
-// nothing new is built for the graphics card when a room comes into view.
+// The bridge rooms (design/bridge.md): the pits, an island where the grid has floor inside one, the platforms of the
+// plank bridges, the high roof, and a lamp at each bridge head. What is seen of the bridges and of the torn banks
+// is in dressing.js. No material is made here: nothing is built for the graphics card when a room comes into view.
 function buildRooms(group, MAT, lamps, platforms) {
-  const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), S = new THREE.Vector3(), P = new THREE.Vector3(), E = new THREE.Euler();
-  const rnd = mulberry(311), h = BRIDGE_W / 2, k = CELL / 2;
+  const h = BRIDGE_W / 2, k = CELL / 2;
   const add = (x0, x1, y0, y1, z0, z1, mat) => { const m = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0), mat); m.position.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2); group.add(m); return m; };
-  const rock = { pos: [], idx: [] }, boards = [], ropes = [];
-  // a board or a beam: a unit box scaled, turned about y by `yaw`
-  const board = (x, y, z, sx, sy, sz, yaw = 0, roll = 0) => boards.push(M.compose(P.set(x, y, z), Q.setFromEuler(E.set(roll, yaw, 0)), S.set(sx, sy, sz)).clone());
+  const rock = { pos: [], col: [], idx: [] };
   for (const pit of PITS) {
     const xW = cellX(pit.c0) - k, xE = cellX(pit.c1) + k, zN = cellZ(pit.r0) + k, zS = cellZ(pit.r1) - k;
     pitFace(rock, xW, zN, xE, zN, 0, -1); pitFace(rock, xW, zS, xE, zS, 0, 1);
@@ -210,62 +212,35 @@ function buildRooms(group, MAT, lamps, platforms) {
     for (let r = pit.r0; r <= pit.r1; r++) for (let c = pit.c0; c <= pit.c1; c++) {
       const t = tileAt(c, r), cx = cellX(c), cz = cellZ(r);
       if (t === '~' || t === '#') continue;
-      if (t !== '+') {   // an island: a pillar of the old floor left standing
+      if (t !== '+') {   // an island: a pillar of the old floor left standing, rock under it on every side
         add(cx - k, cx + k, -DROP, 0, cz - k, cz + k, MAT.floor);
+        pitFace(rock, cx - k, cz + k, cx + k, cz + k, 0, 1); pitFace(rock, cx - k, cz - k, cx + k, cz - k, 0, -1);
+        pitFace(rock, cx - k, cz - k, cx - k, cz + k, -1, 0); pitFace(rock, cx + k, cz - k, cx + k, cz + k, 1, 0);
         platforms.push({ minX: cx - k, maxX: cx + k, minZ: cz - k, maxZ: cz + k, top: 0 });
         continue;
       }
       for (const [x0, x1, z0, z1] of bridgeDeck(c, r)) platforms.push({ minX: cx + x0, maxX: cx + x1, minZ: cz + z0, maxZ: cz + z1, top: 0, bridge: true, lift: 0.35 });
-      // Boards across the way, beams under their ends, a rope up into the dark at each side.
-      const on = (dc, dr) => { const n = tileAt(c + dc, r + dr); return n !== '~' && n !== '#'; };
-      const E_ = on(1, 0), W_ = on(-1, 0), Sn = on(0, 1), Nn = on(0, -1), alongZ = Sn || Nn;
-      // the run through the middle follows the first way out; the other way gets its arms only
-      const runs = alongZ ? [['z', Nn ? k : h, Sn ? -k : -h], ...(E_ ? [['x', h, k]] : []), ...(W_ ? [['x', -k, -h]] : [])] : [['x', W_ ? -k : -h, E_ ? k : h]];
-      for (const [axis, a, b] of runs) {
-        const lo = Math.min(a, b), hi = Math.max(a, b), n = Math.round((hi - lo) / 0.31), step = (hi - lo) / n;
-        for (let i = 0; i < n; i++) {
-          if (rnd() < 0.055) continue;   // a board gone here and there
-          const at = lo + (i + 0.5) * step + (rnd() - 0.5) * 0.03, len = BRIDGE_W + 0.1 + rnd() * 0.16, yaw = (rnd() - 0.5) * 0.07, y = -0.03 + (rnd() - 0.5) * 0.012;
-          if (axis === 'z') board(cx + (rnd() - 0.5) * 0.05, y, cz + at, len, 0.05, step - 0.035, yaw, (rnd() - 0.5) * 0.03);
-          else board(cx + at, y, cz + (rnd() - 0.5) * 0.05, step - 0.035, 0.05, len, yaw, (rnd() - 0.5) * 0.03);
-        }
-        for (const s of [-1, 1]) {
-          if (axis === 'z') board(cx + s * (h - 0.14), -0.13, cz + (lo + hi) / 2, 0.13, 0.15, hi - lo);
-          else board(cx + (lo + hi) / 2, -0.13, cz + s * (h - 0.14), hi - lo, 0.15, 0.13);
-        }
-      }
-      for (const s of [-1, 1]) ropes.push(alongZ ? [cx + s * (h + 0.02), cz + (rnd() - 0.5) * 1.5] : [cx + (rnd() - 0.5) * 1.5, cz + s * (h + 0.02)]);
-      // Where the planks meet a bank: two posts, and a small oil lamp on one, so each end can be found in the dark.
+      // Where the planks meet a bank: a small oil lamp on one of the two posts, so each end can be found in the dark.
       for (const [dc, dr] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
         const n = tileAt(c + dc, r + dr);
         if (n === '~' || n === '#' || n === '+' || (r + dr >= pit.r0 && r + dr <= pit.r1)) continue;
         const bx = cx + dc * (k + 0.25), bz = cz - dr * (k + 0.25), near = dr < 0;   // near: the bank you come from
-        for (const s of [-1, 1]) board(bx + (dc ? 0 : s * (h + 0.1)), 0.55, bz + (dc ? s * (h + 0.1) : 0), 0.14, 1.1, 0.14, rnd() * 0.3, (rnd() - 0.5) * 0.08);
         lamps.push({ x: bx + (dc ? 0 : h + 0.1), y: 1.24, z: bz + (dc ? h + 0.1 : 0), s: near ? 0.34 : 0.2 });
       }
     }
   }
   if (rock.pos.length) {
     const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(rock.pos, 3)); g.setIndex(rock.idx);
+    g.setAttribute('position', new THREE.Float32BufferAttribute(rock.pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(rock.col, 3)); g.setIndex(rock.idx);
     g.computeVertexNormals(); g.computeBoundingSphere();
-    group.add(new THREE.Mesh(g, MAT.wall));
-  }
-  if (boards.length) {
-    const im = new THREE.InstancedMesh(grime(new THREE.BoxGeometry(1, 1, 1), 0xffffff, { dark: 0.5, seed: 6, scale: 2.2 }), MAT.wood, boards.length);
-    boards.forEach((m, i) => im.setMatrixAt(i, m)); im.frustumCulled = false; group.add(im);
-  }
-  if (ropes.length) {
-    const im = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.016, 0.016, 1, 5).translate(0, 0.5, 0), MAT.cloth, ropes.length);
-    ropes.forEach(([x, z], i) => im.setMatrixAt(i, M.compose(P.set(x, -0.1, z), Q.identity(), S.set(1, ROOM_ROOF + 0.1, 1))));
-    im.frustumCulled = false; group.add(im);
+    group.add(new THREE.Mesh(g, MAT.rockwall));
   }
   for (const room of ROOMS) {
     const zN = cellZ(room.r0) + k, zS = cellZ(room.r1) - k;
     add(HX - 34, HX + 34, ROOM_ROOF, ROOM_ROOF + 0.6, zS, zN, MAT.roof);
     // over each way in and out: the wall goes on up to the room's roof
     for (const r of [room.r0 - 1, room.r1 + 1]) for (let c = 0; c < COLS; c++) {
-      if (tileAt(c, r) !== '#') add(cellX(c) - k, cellX(c) + k, 5, ROOM_ROOF, cellZ(r) - k, cellZ(r) + k, MAT.wall);
+      if (tileAt(c, r) !== '#') plain(add(cellX(c) - k, cellX(c) + k, 5, ROOM_ROOF, cellZ(r) - k, cellZ(r) + k, MAT.wall), 0.62);
     }
     // Cold air standing in the pit: very faint, rising a little over the planks at the far side, so the bridge
     // and what stands on it are dark shapes against it before you step out.
@@ -274,28 +249,39 @@ function buildRooms(group, MAT, lamps, platforms) {
   }
 }
 
-// How far the rock at a point of a wall face stands out into the open cell (c,r) (wall toward dc,dr).
+// A mesh that uses a wall material needs a colour at every corner: one tone all over.
+function plain(mesh, k = 1) {
+  const n = mesh.geometry.attributes.position.count;
+  mesh.geometry.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 3).fill(k), 3)); return mesh;
+}
+
+// How far the wall at a point of a face stands out into the open cell (c,r) (wall toward dc,dr).
 function wallDepth(c, r, dc, dr, along, y) {
   const x = cellX(c) + dc * 2 + (dr ? along : 0), z = cellZ(r) - dr * 2 + (dc ? along : 0), u = along / CELL + 0.5;
   const edge = Math.max(0, Math.min(1, u * 4, (1 - u) * 4));
-  return rockPush(x, y, z) * edge * 1.4;
+  return rockPush(x, y, z) * edge * wallKind(r + dr, r).rough;
 }
 
-// One rock face: a grid on the plane of a wall cell's side, pushed along its normal by 3D noise.
+// One wall face: a grid on the plane of a wall cell's side, pushed along its normal by 3D noise.
 // The push fades to nothing at the side edges, so neighbouring faces always meet without a seam.
-function pushFace(out, cx, cz, nx, nz, h) {
+// kind: { rough, tide, lined } (dressing.js). Two rows of corners lie close together where the water stood, so its
+// mark is a sharp line and not a slow fade.
+function pushFace(out, cx, cz, nx, nz, h, kind) {
   const tx = -nz, tz = nx;                                    // along the face
   const ox = cx + nx * CELL / 2, oz = cz + nz * CELL / 2;      // face centre
-  const nu = 8, rows = [];
+  const nu = 8, rows = [], roof = h < 6 ? 5 : h;
   for (let y = 0; y < Math.min(h, 6); y += 0.5) rows.push(y);
   for (let y = 6; y < h; y += y < 12 ? 1.5 : 4) rows.push(y);
-  rows.push(h);
+  rows.push(h, kind.tide - 0.03, kind.tide + 0.05); rows.sort((a, b) => a - b);
   const base = out.pos.length / 3;
   for (const y of rows) for (let i = 0; i <= nu; i++) {
     const u = i / nu, s = (u - 0.5) * CELL, x = ox + tx * s, z = oz + tz * s;
     const edge = Math.min(1, u * 4, (1 - u) * 4), top = y > 5.2 ? Math.max(0.3, 1 - (y - 5.2) / 6) : 1;
-    const d = rockPush(x, y, z) * edge * top * 1.4;
-    out.pos.push(x + nx * d, y, z + nz * d);
+    const d = rockPush(x, y, z) * edge * top * kind.rough;
+    const mark = Math.abs(y - kind.tide) < 0.06 ? (noise3(x * 0.9, 3, z * 0.9) - 0.5) * 0.09 : 0;   // the water mark wavers a little
+    out.pos.push(x + nx * d, y + mark, z + nz * d);
+    const t = wallTint(x, y + (y > kind.tide ? 0.01 : 0), z, kind.tide, kind.lined, roof);
+    out.col.push(t[0], t[1], t[2]);
   }
   const W = nu + 1;
   for (let j = 0; j < rows.length - 1; j++) for (let i = 0; i < nu; i++) {
@@ -309,7 +295,8 @@ function pushFace(out, cx, cz, nx, nz, h) {
 function buildMaze(group, MAT, rnd, lamps) {
   const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), S = new THREE.Vector3(), P = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), E = new THREE.Euler();
   const open = (c, r) => tileAt(c, r) !== '#';
-  // Only faces that look onto open floor are built, in chunks of 8 rows (so off-screen chunks are culled).
+  // Only faces that look onto open floor are built, one mesh for each part of the maze and each kind of wall
+  // (so what is off screen is culled, and a part that is far away can be hidden whole).
   const chunks = new Map();
   for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
     if (open(c, r)) continue;
@@ -318,17 +305,18 @@ function buildMaze(group, MAT, rnd, lamps) {
       const nc = c + dc, nr = r + dr;
       if (nr < 0 || !open(nc, nr)) continue;
       const hh = roomRow(nr) ? ROOM_ROOF + 0.6 : nr < 6 ? h : Math.min(h, nr === 6 ? 30 : 5.6);
-      const key = Math.floor(r / 8);
-      if (!chunks.has(key)) chunks.set(key, { pos: [], idx: [] });
+      const kind = wallKind(r, nr), key = partOf(nr).i + (kind.lined ? 'wall' : 'rockwall');
+      if (!chunks.has(key)) chunks.set(key, { pos: [], col: [], idx: [], mat: kind.lined ? MAT.wall : MAT.rockwall, part: partOf(nr) });
       // grid row r grows toward -z: a step of +1 row is a step of -CELL in z
-      pushFace(chunks.get(key), cellX(c), cellZ(r), dc, -dr, hh);
+      pushFace(chunks.get(key), cellX(c), cellZ(r), dc, -dr, hh, kind);
     }
   }
-  for (const { pos, idx: ix } of chunks.values()) {
+  const walls = [];
+  for (const { pos, col, idx: ix, mat, part } of chunks.values()) {
     const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(ix);
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(ix);
     g.computeVertexNormals(); g.computeBoundingSphere();
-    group.add(new THREE.Mesh(g, MAT.wall));
+    const mesh = new THREE.Mesh(g, mat); group.add(mesh); walls.push({ mesh, part });
   }
 
   const box = (x0, x1, y0, y1, z0, z1, mat) => {
@@ -338,7 +326,7 @@ function buildMaze(group, MAT, rnd, lamps) {
   // The low roof, in stretches: the bridge rooms have their own, high up.
   const eaves = [cellZ(LOW_ROOF_ROW) + CELL / 2, ...ROOMS.flatMap((m) => [cellZ(m.r0) + CELL / 2, cellZ(m.r1) - CELL / 2]), CLIMB_Z];
   for (let i = 0; i < eaves.length; i += 2) box(HX - 34, HX + 34, 5, 5.6, eaves[i + 1], eaves[i], MAT.roof);
-  box(cellX(8) - 2, cellX(8) + 2, 5, 30, cellZ(6) - 2, cellZ(6) + 2, MAT.wall);   // over the door in the tall wall
+  plain(box(cellX(8) - 2, cellX(8) + 2, 5, 30, cellZ(6) - 2, cellZ(6) + 2, MAT.wall), 0.7);   // over the door in the tall wall
 
   // Under the low roof: roots and short stalactites hanging over the open cells.
   const openCells = [];
@@ -374,31 +362,17 @@ function buildMaze(group, MAT, rnd, lamps) {
   const rubble = new THREE.InstancedMesh(grime(new THREE.DodecahedronGeometry(1, 0), 0xffffff, { dark: 0.4, seed: 4 }), MAT.stone, fallen.length);
   fallen.forEach((m, i) => rubble.setMatrixAt(i, m)); group.add(rubble);
 
-  // Gate frames: timber doorways the objective names, a lantern burning over each so they read from afar.
-  const frames = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), MAT.wood, (GATES.length + 1) * 3);
-  let fi = 0;
-  for (const [c, r] of [...GATES, EXIT]) {
-    for (const s of [-1, 1]) frames.setMatrixAt(fi++, M.compose(P.set(cellX(c) + s * 1.8, 2.3, cellZ(r) + 1.8), Q.identity(), S.set(0.4, 4.6, 0.4)));
-    frames.setMatrixAt(fi++, M.compose(P.set(cellX(c), 4.55, cellZ(r) + 1.8), Q.identity(), S.set(4.2, 0.4, 0.45)));
-    lamps.push({ x: cellX(c), y: 4.1, z: cellZ(r) + 1.4, s: 0.5 });
-  }
-  group.add(frames);
-
-  // Checkpoint plates: a flagstone with a verdigris inlay that warms when it has saved you, and candle stubs.
-  const candles = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.05, 0.06, 1, 6).translate(0, 0.5, 0), MAT.bone, CHECKPOINTS.length * 3);
-  let ci = 0;
+  // Checkpoints: a verdigris ring that warms when it has saved you, and three small flames. The steel cover it lies
+  // on and the tins the flames stand in are in dressing.js.
   const plates = CHECKPOINTS.map(([c, r]) => {
-    box(cellX(c) - 1.2, cellX(c) + 1.2, 0, 0.06, cellZ(r) - 1.2, cellZ(r) + 1.2, MAT.plate);
     const inlay = new THREE.Mesh(new THREE.RingGeometry(0.72, 0.88, 4, 1).rotateX(-Math.PI / 2).rotateY(Math.PI / 4), MAT.inlay.clone());
     inlay.position.set(cellX(c), 0.08, cellZ(r)); group.add(inlay);
     for (let k = 0; k < 3; k++) {
       const a = k * 2.1 + 0.4, h = 0.18 + k * 0.08, x = cellX(c) + Math.cos(a) * 1.05, z = cellZ(r) + Math.sin(a) * 1.05;
-      candles.setMatrixAt(ci++, M.compose(P.set(x, 0.06, z), Q.identity(), S.set(1, h, 1)));
       lamps.push({ x, y: 0.06 + h + 0.06, z, s: 0.13 });
     }
     return { c, r, inlay };
   });
-  group.add(candles);
 
   // The way out, followed cell by cell.
   const route = [];
@@ -421,7 +395,9 @@ function buildMaze(group, MAT, rnd, lamps) {
     for (const [dc, dr] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (!open(c + dc, r + dr)) faces.push([c, r, dc, dr]);
   }
   // A decal flat on a wall face: (c,r) the open cell, (dc,dr) toward the wall; s along the face, y height.
+  const marks = [];   // where the chalk and the scratches are: nothing is hung over them (dressing.js)
   const onWall = (c, r, dc, dr, along, y, scale, roll = 0) => {
+    marks.push({ c, r, dc, dr, along, y, half: scale / 2 });
     const k = 2 - wallDepth(c, r, dc, dr, along, y) - 0.05;
     const x = cellX(c) + dc * k + (dr ? along : 0), z = cellZ(r) - dr * k + (dc ? along : 0);
     const yaw = Math.atan2(-dc, dr);   // plane +z faces back into the cell
@@ -457,9 +433,10 @@ function buildMaze(group, MAT, rnd, lamps) {
 
   // Scratches on the walls (the Stare's territory) and bones at their feet: something has been kept down here.
   const scratch = new THREE.InstancedMesh(new THREE.BoxGeometry(0.035, 0.9, 0.035), MAT.scratch, 120);
-  const bones = new THREE.InstancedMesh(grime(new THREE.CylinderGeometry(0.035, 0.03, 0.5, 5), 0xffffff, { dark: 0.35, seed: 3, scale: 9 }), MAT.bone, 40);
+  const bones = new THREE.InstancedMesh(grime(new THREE.CylinderGeometry(0.035, 0.03, 0.5, 5), 0xffffff, { dark: 0.35, seed: 3, scale: 9 }), MAT.bone, 14);
   for (let i = 0; i < 30; i++) {
     const [c, r, dc, dr] = faces[Math.floor(rnd() * faces.length)], h = 0.9 + rnd() * 2.2, along = (rnd() - 0.5) * 2.4;
+    marks.push({ c, r, dc, dr, along: along + 0.12, y: h, half: 0.55 });
     for (let k = 0; k < 4; k++) {
       const w = 2 - wallDepth(c, r, dc, dr, along + k * 0.08, h) - 0.02;
       const x = cellX(c) + dc * w + (dr ? along + k * 0.08 : 0), z = cellZ(r) - dr * w + (dc ? along + k * 0.08 : 0);
@@ -467,7 +444,7 @@ function buildMaze(group, MAT, rnd, lamps) {
       scratch.setMatrixAt(i * 4 + k, M.compose(P.set(x, h - k * 0.04, z), Q, S.set(1, 1 - k * 0.12, 1)));
     }
   }
-  for (let i = 0; i < 40; i++) {
+  for (let i = 0; i < 14; i++) {
     const [c, r, dc, dr] = faces[Math.floor(rnd() * faces.length)];
     Q.setFromEuler(E.set(Math.PI / 2, rnd() * 6, 0));
     bones.setMatrixAt(i, M.compose(P.set(cellX(c) + dc * 1.5 + (rnd() - 0.5), 0.04, cellZ(r) - dr * 1.5 + (rnd() - 0.5)), Q, S.setScalar(0.6 + rnd() * 0.8)));
@@ -491,35 +468,9 @@ function buildMaze(group, MAT, rnd, lamps) {
   const cords = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.012, 0.02, 1, 4).translate(0, -0.5, 0), MAT.cloth, cordSpots.length);
   cords.instanceMatrix.setUsage(THREE.DynamicDrawUsage); group.add(cords);
 
-  // A row of hanging boots in the last chamber, a child-sized chair facing a dead end, a stopped clock over the door.
-  const odd = new THREE.Group(); group.add(odd);
-  for (let i = 0; i < 5; i++) {
-    const x = cellX(6) + i * 2 + (rnd() - 0.5) * 0.4, z = cellZ(EXIT[1] - 1) + (rnd() - 0.5) * 1.2, l = 1.4 + rnd() * 1.1;
-    const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, l, 3), MAT.cloth); cord.position.set(x, 5 - l / 2, z); odd.add(cord);
-    const boot = new THREE.Group(); boot.position.set(x, 5 - l - 0.18, z); boot.rotation.y = rnd() * 6;
-    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.32, 0.14), MAT.cloth); boot.add(leg);
-    const foot = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.1, 0.28), MAT.cloth); foot.position.set(0, -0.14, -0.07); boot.add(foot);
-    odd.add(boot);
-  }
-  const deadEnds = openCells.filter(([c, r]) => r > 8 && tileAt(c, r) === '.' && [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([dc, dr]) => open(c + dc, r + dr)).length === 1);
-  if (deadEnds.length) {
-    const [c, r] = deadEnds[Math.floor(rnd() * deadEnds.length)];
-    const [dc, dr] = [[1, 0], [-1, 0], [0, 1], [0, -1]].find(([dc, dr]) => !open(c + dc, r + dr) && open(c - dc, r - dr)) || [0, 1];
-    const chair = new THREE.Group(); chair.position.set(cellX(c) + dc * 1.1, 0, cellZ(r) - dr * 1.1); chair.rotation.y = Math.atan2(-dc, dr) + Math.PI;
-    const seat = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.05, 0.4), MAT.wood); seat.position.y = 0.32; chair.add(seat);
-    const back = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.45, 0.05), MAT.wood); back.position.set(0, 0.56, 0.18); chair.add(back);
-    for (const [x, z] of [[-0.18, -0.17], [0.18, -0.17], [-0.18, 0.17], [0.18, 0.17]]) { const l = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.32, 0.04), MAT.wood); l.position.set(x, 0.16, z); chair.add(l); }
-    odd.add(chair);
-  }
-  {
-    const clock = new THREE.Group(); clock.position.set(cellX(8), 8.2, cellZ(6) + 2.06); odd.add(clock);
-    const face = new THREE.Mesh(new THREE.CircleGeometry(1.4, 28), MAT.bone); clock.add(face);
-    const rim = new THREE.Mesh(new THREE.TorusGeometry(1.4, 0.12, 5, 28), MAT.bars); clock.add(rim);
-    for (let k = 0; k < 12; k++) { const t = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.22, 0.02), MAT.scratch); const a = k / 12 * Math.PI * 2; t.position.set(Math.sin(a) * 1.18, Math.cos(a) * 1.18, 0.02); t.rotation.z = -a; clock.add(t); }
-    const hand = (l, a, w) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, l, 0.02), MAT.scratch); m.geometry.translate(0, l / 2, 0); m.rotation.z = -a; m.position.z = 0.04; clock.add(m); };
-    hand(0.7, 2.3, 0.09); hand(1.05, 5.9, 0.05);
-    lamps.push({ x: cellX(8) - 2.4, y: 6.2, z: cellZ(6) + 2.2, s: 0.7 }, { x: cellX(8) + 2.4, y: 6.2, z: cellZ(6) + 2.2, s: 0.7 });
-  }
+  // The two lamps beside the stopped clock over the door (the clock itself, the boots hung in the last chamber and
+  // the child's chair at a dead end are in dressing.js).
+  lamps.push({ x: cellX(8) - 2.4, y: 6.2, z: cellZ(6) + 2.2, s: 0.7 }, { x: cellX(8) + 2.4, y: 6.2, z: cellZ(6) + 2.2, s: 0.7 });
 
   // Hiding niches: the same hung sacking and moss everywhere, so you learn the shape.
   for (const [c, r] of NICHES) {
@@ -535,8 +486,12 @@ function buildMaze(group, MAT, rnd, lamps) {
   // Pale daylight on the floor where the maze opens into the climb shaft.
   box(cellX(EXIT[0]) - 1.6, cellX(EXIT[0]) + 1.6, 0.01, 0.03, CLIMB_Z + 0.2, cellZ(EXIT[1]) - 2, MAT.exitFloor);
 
+  // What the old city left on the walls and under the roof.
+  const dress = dressMaze({ group, MAT, lamps, wallDepth, marks, audit: !!globalThis.auditDressing });
+
   const ctmp = { M: new THREE.Matrix4(), Q: new THREE.Quaternion(), E: new THREE.Euler(), P: new THREE.Vector3(), S: new THREE.Vector3() };
   return {
+    dress,
     bars, plates,
     setCheckpoint(c, r) { for (const p of plates) { const on = p.c === c && p.r === r; p.inlay.material.color.setHex(on ? 0xc08a4a : PAL.verdigris); p.inlay.material.emissive.setHex(on ? 0x3a2410 : 0x0c1410); } },
     // A rattle of the bars at (c,r), seen as a shudder.
@@ -546,6 +501,7 @@ function buildMaze(group, MAT, rnd, lamps) {
       const { M, Q, E, P, S } = ctmp;
       cordSpots.forEach((s, i) => cords.setMatrixAt(i, M.compose(P.set(s.x, 5, s.z), Q.setFromEuler(E.set(Math.sin(t * 0.7 + s.ph) * 0.12, 0, Math.sin(t * 0.53 + s.ph * 1.3) * 0.12)), S.set(1, s.l, 1))));
       cords.instanceMatrix.needsUpdate = true;
+      dress.update(dt, t);
     },
   };
 }
