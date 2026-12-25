@@ -176,7 +176,7 @@ const fresh = (seen = true) => {
   const T = { leave: [3.5], home: [5.5], ring: [7, 8.3, 9.6], drop: [10.6], beam: [13], sky: [14] };
   const card = node('endcard').classList, up = () => card.contains('show'), F = story.finale, sounds = [], calls = [], goal0 = F.goal.clone();
   for (const k of ['shardLeave', 'shardHome', 'ringLock', 'endFall', 'beamLight', 'endTheme', 'chainCreak', 'relic']) audio[k] = (...a) => sounds.push([+(story.last?.t ?? -1).toFixed(1), k, ...a]);
-  let t = -1; F.t = -1;
+  let t = -1; F.look = null;   // the stand-in does not say where the falling thing is
   F.update = (time, whole, dt) => { if (t < 0) return; const was = t; t += dt; for (const k in T) T[k].forEach((at, i) => { if (was < at && t >= at) F.onBeat(k, i, F.goal); }); };
   F.start = (o) => { t = 0; calls.push(['start', o]); }; F.end = () => { t = -1; calls.push(['end']); }; F.reset = () => { t = -1; };
   const begin = ({ beacons = 0, lang = 'en', friends = [] } = {}) => {

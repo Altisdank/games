@@ -128,16 +128,30 @@ const LIN = 'vec3 lin(vec3 c){ return pow(c, vec3(2.2)); }';
 const SKY_NOISE = `float sh(vec2 p){ p = fract(p * vec2(0.1031, 0.103)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
   float sn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(sh(i), sh(i + vec2(1,0)), f.x), mix(sh(i + vec2(0,1)), sh(i + vec2(1,1)), f.x), f.y); }`;
 
+// The mended sky (world.mend, uMend 0..1): the seas draw back from over the Core Anchor and there are stars behind them.
+// At 0 nothing of this is reached, so the day is drawn exactly as it always was.
+const MEND_AT = `vec2(${centerX(-90).toFixed(1)}, -90.0)`;
+const STARS = `float s3(vec3 p){ p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
+  // one engraved star to a cell of the dome: a dot, and for the few great ones four thin strokes. px: the width of a pixel
+  float stars(vec3 d, float cells, float most, float px, float shown){
+    vec3 p = d * cells, id = floor(p); float h = s3(id); if (h > most || h / most > shown) return 0.0;
+    vec3 c = normalize(id + 0.25 + 0.5 * vec3(s3(id + 7.1), s3(id + 13.7), s3(id + 29.3))) - d;
+    vec3 r = normalize(vec3(-d.z, 0.0001, d.x)); vec2 q = vec2(dot(c, r), dot(c, cross(r, d))) / px;
+    float big = s3(id + 41.0), size = 0.6 + 1.1 * big * big, l = length(q);
+    float dot0 = 1.0 - smoothstep(size, size + 0.9, l);
+    float ray = step(0.95, big) * max((1.0 - smoothstep(0.35, 1.0, abs(q.x))) * (1.0 - smoothstep(2.0, 8.0, abs(q.y))), (1.0 - smoothstep(0.35, 1.0, abs(q.y))) * (1.0 - smoothstep(1.5, 5.5, abs(q.x))));
+    return max(dot0 * (0.45 + 0.55 * big), ray); }`;
+
 function buildSky(scene, sunDir) {
   // Four flat painted bands with hard noisy edges, long ink-edged clouds, a flat sun with engraved rays.
   const skyMat = new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, fog: false,
-    uniforms: { uSun: { value: sunDir }, uDim: { value: 1 }, uT: { value: 0 } },
+    uniforms: { uSun: { value: sunDir }, uDim: { value: 1 }, uT: { value: 0 }, uMend: { value: 0 } },
     vertexShader: `varying vec3 vDir; void main(){ vDir = normalize(position); vec4 p = modelViewMatrix * vec4(position,1.0); gl_Position = projectionMatrix * p; gl_Position.z = gl_Position.w; }`,
-    fragmentShader: `uniform vec3 uSun; uniform float uDim; uniform float uT; varying vec3 vDir; ${LIN} ${SKY_NOISE}
+    fragmentShader: `uniform vec3 uSun; uniform float uDim; uniform float uT; uniform float uMend; varying vec3 vDir; ${LIN} ${SKY_NOISE} ${STARS}
       void main(){ vec3 d = normalize(vDir); float h = d.y; float az = atan(d.z, d.x);
         float e = 0.012 * sin(az * 23.0) + 0.008 * sin(az * 61.0 + 1.3) + 0.01 * (sn(vec2(az * 9.0, 1.0)) - 0.5);
-        float hh = h + e, w = fwidth(hh) * 1.5;
+        float hh = h + e, w = fwidth(hh) * 1.5, px = length(fwidth(d)) * 0.7, cloud = 0.0, edge = 0.0;
         vec3 c = lin(vec3(0.86, 0.83, 0.74));                                           // bone horizon
         c = mix(c, lin(vec3(0.85, 0.74, 0.55)), smoothstep(0.025 - w, 0.025 + w, hh));  // pale ochre
         c = mix(c, lin(vec3(0.49, 0.58, 0.63)), smoothstep(0.1 - w, 0.1 + w, hh));      // dusty blue
@@ -155,7 +169,7 @@ function buildSky(scene, sunDir) {
           float fill = smoothstep(0.5 - cw, 0.5 + cw, cl);
           float ink = 1.0 - smoothstep(0.0, cw * 1.5, abs(cl - 0.5));
           vec3 cc = mix(lin(vec3(0.93, 0.9, 0.82)), lin(vec3(0.7, 0.66, 0.6)), (1.0 - smoothstep(0.5, 0.62, cl)) * 0.6);
-          c = mix(c, cc, fill); c *= 1.0 - 0.45 * ink;
+          c = mix(c, cc, fill); c *= 1.0 - 0.45 * ink; cloud = fill; edge = ink;
         }
         // sun: flat disc, ink rim, engraved rays
         float s = dot(d, uSun);
@@ -167,6 +181,22 @@ function buildSky(scene, sunDir) {
         c = mix(c, vec3(3.2, 2.9, 2.4), disc);
         c *= 1.0 - 0.6 * (1.0 - smoothstep(0.0, 0.00012, abs(s - 0.99915)));
         if (h < 0.0) c = mix(c, lin(vec3(0.55, 0.42, 0.3)), smoothstep(0.0, -0.08, h));
+        if (uMend > 0.0) {   // dusk: the same bands and clouds in other inks, and the stars come out one by one
+          vec3 n = lin(vec3(0.83, 0.55, 0.36));
+          n = mix(n, lin(vec3(0.58, 0.42, 0.38)), smoothstep(0.025 - w, 0.025 + w, hh));
+          n = mix(n, lin(vec3(0.35, 0.32, 0.37)), smoothstep(0.1 - w, 0.1 + w, hh));
+          n = mix(n, lin(vec3(0.19, 0.215, 0.29)), smoothstep(0.3 - w, 0.3 + w, hh));
+          n = mix(n, lin(vec3(0.1, 0.115, 0.165)), smoothstep(0.6 - w, 0.6 + w, hh));
+          n *= 1.0 - 0.35 * min(bl, 1.0);
+          n = mix(n, mix(lin(vec3(0.7, 0.5, 0.42)), lin(vec3(0.27, 0.26, 0.36)), smoothstep(0.05, 0.32, h)), cloud * 0.8) * (1.0 - 0.4 * edge);
+          n = mix(n, lin(vec3(1.0, 0.62, 0.32)), ray * 0.35 + disc);
+          if (h < 0.0) n = mix(n, lin(vec3(0.3, 0.22, 0.22)), smoothstep(0.0, -0.08, h));
+          float band = smoothstep(0.34, 0.0, abs(dot(d, normalize(vec3(0.5, -0.42, 0.62))) + 0.05 + 0.12 * (sn(vec2(az * 3.0, h * 5.0)) - 0.5)));   // where the sea hung they lie thickest
+          float shown = clamp((uMend - 0.25) / 0.75, 0.0, 1.0);
+          float st = stars(d, 24.0, 0.3, px * 1.25, shown) + stars(d, 61.0, 0.05 + 0.42 * band, px, shown) * 0.7;
+          n = mix(n, lin(vec3(0.95, 0.91, 0.8)), min(st, 1.0) * smoothstep(0.07, 0.24, h) * (1.0 - cloud) * (1.0 - smoothstep(0.9, 0.97, s)));
+          c = mix(c, n, uMend);
+        }
         gl_FragColor = vec4(c * uDim, 1.0); }`,
   });
   const sky = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 24), skyMat);
@@ -176,12 +206,13 @@ function buildSky(scene, sunDir) {
   // The lifted oceans: heavy sea ink, bone foam on the rim, a slow swell. Normal blending, never additive.
   const waterMat = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false,
-    uniforms: { uT: { value: 0 }, uSun: { value: sunDir }, uDim: { value: 1 } },
-    vertexShader: `uniform float uT; varying vec3 vW; varying vec3 vN;
+    uniforms: { uT: { value: 0 }, uSun: { value: sunDir }, uDim: { value: 1 }, uMend: { value: 0 } },
+    vertexShader: `uniform float uT; uniform float uMend; varying vec3 vW; varying vec3 vN;
       void main(){ vec3 p = position; vec4 w = modelMatrix * vec4(p,1.0);
         w.y += sin(w.x*0.012 + uT*0.35) * 5.0 + sin(w.z*0.016 - uT*0.27) * 5.0;
+        if (uMend > 0.0) { vec2 r = w.xz - ${MEND_AT}; w.xz += r / max(length(r), 60.0) * 210.0 * uMend; }   // drawn outward, like cloth from both sides
         vW = w.xyz; vN = normalize(mat3(modelMatrix) * normal); gl_Position = projectionMatrix * viewMatrix * w; }`,
-    fragmentShader: `uniform float uT; uniform vec3 uSun; uniform float uDim; varying vec3 vW; varying vec3 vN; ${LIN} ${SKY_NOISE}
+    fragmentShader: `uniform float uT; uniform vec3 uSun; uniform float uDim; uniform float uMend; varying vec3 vW; varying vec3 vN; ${LIN} ${SKY_NOISE}
       void main(){ vec3 V = normalize(cameraPosition - vW); vec3 N = normalize(vN);
         float fr = pow(1.0 - abs(dot(N, V)), 2.0);
         float sw = sn(vW.xz * 0.02 + vec2(uT * 0.05, -uT * 0.03)) * 0.6 + sn(vW.xz * 0.07 - uT * 0.08) * 0.4;
@@ -193,7 +224,14 @@ function buildSky(scene, sunDir) {
         float foam = smoothstep(0.55, 0.8, fr + (sn(vW.xz * 0.05 + uT * 0.1) - 0.5) * 0.4);
         c = mix(c, lin(vec3(0.86, 0.83, 0.74)), foam * 0.85);
         c += lin(vec3(1.0, 0.92, 0.78)) * pow(max(dot(reflect(-V, N), uSun), 0.0), 60.0) * 0.6;
-        gl_FragColor = vec4(c * uDim, mix(0.92, 1.0, fr)); }`,
+        float a = mix(0.92, 1.0, fr);
+        if (uMend > 0.0) {   // the rent: a torn shore of foam that runs outward, an ink line behind it, and nothing left inside
+          float shore = distance(vW.xz, ${MEND_AT}) + (sn(vW.xz * 0.011) - 0.5) * 190.0 + (sn(vW.xz * 0.05 + 3.0) - 0.5) * 50.0 - (uMend * 860.0 - 130.0);
+          c = mix(c, lin(vec3(0.86, 0.83, 0.74)), (1.0 - smoothstep(16.0, 24.0, shore)) * 0.9);
+          c *= 1.0 - 0.7 * smoothstep(16.0, 22.0, shore) * (1.0 - smoothstep(28.0, 36.0, shore));
+          c *= mix(vec3(1.0), vec3(0.4, 0.38, 0.5), uMend); a *= smoothstep(0.0, 5.0, shore);
+        }
+        gl_FragColor = vec4(c * uDim, a); }`,
   });
   const oceans = [[-140, 330, -420, 430, 0.1, 320], [260, 300, -60, 260, 0.13, 220], [-420, 380, 120, 300, 0.1, 260], [180, 350, -900, 380, 0.09, 300], [520, 420, -520, 300, 0.1, 280]];
   const sph = new THREE.SphereGeometry(1, 48, 24);
@@ -260,10 +298,11 @@ function buildDepth(scene, mobile, rnd, colliders) {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx);
     return g;
   };
-  const tint = [0x8f6a4a, 0xae9172, 0xc8b496];
+  const tint = [0x8f6a4a, 0xae9172, 0xc8b496], far = [];
   for (const side of [-1, 1]) for (let k = 0; k < 3; k++) {
     const m = new THREE.Mesh(geoStrip(side, 340 + k * 190, 150 + k * 50, 70 + k * 30, 11 + k * 7 + (side > 0 ? 50 : 0)),
       new THREE.MeshBasicMaterial({ color: tint[k], side: THREE.DoubleSide, fog: true }));
+    far.push(m.material);
     m.frustumCulled = false; m.renderOrder = -5 + k; scene.add(m);
   }
 
@@ -312,6 +351,7 @@ function buildDepth(scene, mobile, rnd, colliders) {
   const ribs = new THREE.InstancedMesh(new THREE.TorusGeometry(1, 0.035, 4, 14, Math.PI), rust, 9);
   for (let i = 0; i < 9; i++) ribs.setMatrixAt(i, M.compose(P.set(0, 0, -0.8 + i * 0.2), Q.identity(), S.set(1.02, 1.02, 1)));
   hull.add(ribs); ribs.rotation.z = Math.PI;
+  return far;   // painted flat: no light reaches them, so dusk must be painted on
 }
 
 // Several shapes in one geometry, so they are one draw call.
@@ -343,7 +383,7 @@ export function createWorld(scene, { mobile = false } = {}) {
 
   buildTerrain(scene, mobile);
   const sky = buildSky(scene, sunDir);
-  buildDepth(scene, mobile, mulberry(99), colliders);
+  const mesas = buildDepth(scene, mobile, mulberry(99), colliders);
 
   // Mirror Flats: a sheet of still brine reflecting the sky-oceans.
   const mirror = new THREE.Mesh(new THREE.CircleGeometry(1, 48),
@@ -554,6 +594,17 @@ export function createWorld(scene, { mobile = false } = {}) {
 
   const state = { abyss: 0, time: 0 };
   let frame = 0, camera = null;
+  // The ending (design/ending.md). k: 0 the day as it is, 1 dusk for good: a low sun, the sea drawn apart, stars.
+  let mended = 0; const NOON = sunDir.clone(), LOW = new THREE.Vector3(-0.42, 0.17, -0.68).normalize();
+  const by = (hexes, k) => hexes.map((h) => C(h[0]).lerp(C(h[1]), k)), INKS = [[0xfff0d6, 0xffb184], [0x8a5a36, 0x4a3440], [0xffffff, 0x5a4652]], duskFog = C(0x6a5058), duskAir = C(0x7a82b4);
+  function mend(k) {
+    if ((k = clamp(k, 0, 1)) === mended) return;
+    mended = k;
+    sky.skyMat.uniforms.uMend.value = sky.waterMat.uniforms.uMend.value = k;
+    if (k) sunDir.copy(NOON).lerp(LOW, k).normalize(); else sunDir.copy(NOON);
+    const [light, ground, rock] = by(INKS, k); sun.color.copy(light); hemi.groundColor.copy(ground);
+    mesas.forEach((m, i) => m.color.setHex([0x8f6a4a, 0xae9172, 0xc8b496][i % 3]).multiply(rock));
+  }
   const fogSun = C(0xd9c7a6), fogAbyss = C(0x2c3335);   // mist paler than the stone: the towers stand dark against it
 
   // cave = { fog, density, light } while the camera is inside the Hollow.
@@ -565,6 +616,7 @@ export function createWorld(scene, { mobile = false } = {}) {
     scene.fog.color.copy(fogSun).lerp(fogAbyss, Math.min(1, t * 1.25));
     scene.fog.density = lerp(0.0011, 0.0085, Math.pow(t, 1.6)) - stallFog * 0.0015;
     if (cave) { scene.fog.color.setHex(cave.fog); scene.fog.density = cave.density; }
+    if (mended && !cave) scene.fog.color.lerp(duskFog, mended * (1 - t));
     scene.background = scene.fog.color;
     const day = 1 - t;
     sun.intensity = 3.2 * day * day;
@@ -576,7 +628,12 @@ export function createWorld(scene, { mobile = false } = {}) {
     hemi.intensity = cave ? cave.light : 0.7 * day + 0.6 * t;   // cold glow from far above, so the trench has shapes
     hemi.color.setHex(t > 0.5 ? 0x8a9aa6 : 0xd8e0e6);
     scene.environmentIntensity = day * 0.5;
+    if (mended && !cave) {
+      const low = mended * day; sun.intensity *= 1 - 0.5 * mended; hemi.intensity *= 1 - 0.1 * low; hemi.color.lerp(duskAir, low);
+      scene.environmentIntensity *= 1 - 0.65 * mended; mirror.material.envMapIntensity *= 1 - 0.65 * mended; crystalMat.envMapIntensity *= 1 - 0.65 * mended;
+    }
     sky.skyMat.uniforms.uDim.value = sky.waterMat.uniforms.uDim.value = sky.fallMat.uniforms.uDim.value = day * day;
+    if (mended) sky.fallMat.uniforms.uDim.value *= 1 - mended;   // the sea no longer leaks
     // black oceans and a black dome would hide the mist: gone once they are dark
     sky.skyMat.visible = sky.waterMat.visible = sky.fallMat.visible = day * day > 0.02;
     sky.waterMat.uniforms.uT.value = sky.fallMat.uniforms.uT.value = sky.skyMat.uniforms.uT.value = state.time;
@@ -611,7 +668,7 @@ export function createWorld(scene, { mobile = false } = {}) {
   const api = {
     shadowEvery: 1,
     ...zone, sunDir, deck, gates, crystals, hiddens, relic: relicState, city, colliders, state, sky,
-    terrainHeight, groundAt, wallFactor, wallNormal, resolveCircle, update,
+    terrainHeight, groundAt, wallFactor, wallNormal, resolveCircle, update, mend,
     openDoor() { doorTarget = 1; },
     reveal(h) { if (h.taken) return; h.revealed = true; h.glow = 1; h.mesh.visible = true; h.edges.visible = true; },
     takeHidden(h) { h.taken = true; h.mesh.visible = false; h.edges.visible = false; },

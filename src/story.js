@@ -299,6 +299,7 @@ export class Story {
     const L = this.last, t = L && !L.card ? L.t : 0;
     const up = calm ? +(t > 14.5 && t < 32) : sstep(14, 18, t) * (1 - sstep(31, 35, t)), down = calm ? 0 : sstep(10.6, 11.4, t) * (1 - sstep(12, 13.4, t));
     const want = up * LOOK_UP - down * LOOK_DOWN;
+    if (!calm && t > 10.6 && t < 14 && this.finale.look) return gaze.copy(this.finale.look);   // the scene knows where the falling thing is
     this.lift = calm ? want : damp(this.lift, want, 4, dt);
     return gaze.copy(this.finale.goal).setY(this.finale.goal.y + this.lift);
   }
