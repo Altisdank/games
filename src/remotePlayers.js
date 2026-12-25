@@ -1,13 +1,18 @@
 // Remote players: snapshot buffer + render-in-the-past interpolation (~130 ms),
 // so friends' skiffs and torches move smoothly at any send rate.
 // A friend never brings a light: a light that comes or goes rebuilds every shader in the game (a freeze of
-// seconds). The flame lights the floor round his feet with a painted glow instead.
+// seconds). The flame lights the floor round his feet with a painted glow, and the nearest friend's torch borrows
+// a light that is in every shader already and has nothing to do just then (lend).
 import * as THREE from 'three';
 import { createSkiffMesh, SKIFF_COLORS } from './vehicle.js';
 import { createTorch } from './playerOnFoot.js';
 import { lerp, damp, angleLerp } from './util.js';
 
 const DELAY = 130, STEP = 2.6;   // STEP: metres between footfalls, as for the player (playerOnFoot.js)
+// What a friend's lit torch gives the walls round him. The reach is short and the light falls off fast, so that
+// nothing of it gets through a wall four metres thick. far: beyond this from the player no friend is lit.
+const LAMP = { colour: 0xffa257, power: 36, reach: 8, decay: 2, far: 150 };
+const flame = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
 
 let glowTex = null;   // shared by all friends, never disposed
 function glowTexture() {
@@ -47,6 +52,7 @@ export class RemotePlayers {
     this.scene = scene; this.world = world; this.map = new Map();
     this.onStep = null;               // (position, run): a friend's foot comes down
     this.spare = createAvatar(0);     // kept, never shown: its shaders are built before play (warmup.js) and stay built
+    this.lamp = { light: null, to: null, level: 0 };   // the borrowed light: which one, whose torch has it, how far it is lit
   }
   get count() { return this.map.size; }
 
@@ -54,7 +60,8 @@ export class RemotePlayers {
     let r = this.map.get(id);
     if (!r) {
       const color = SKIFF_COLORS[c % SKIFF_COLORS.length];
-      r = { id, skiff: createSkiffMesh(color, { remote: true }), avatar: createAvatar(color), buf: [], last: null, gates: 0, name: 'Drifter', place: '', paused: false, duck: 0, stride: 0, glow: 0 };
+      r = { id, skiff: createSkiffMesh(color, { remote: true }), avatar: createAvatar(color), buf: [], last: null, gates: 0, name: 'Drifter', place: '', paused: false, duck: 0, stride: 0, glow: 0,
+        told: -99, fell: -99 };   // game time of the last line about him, and of the last beast he said fell (main.js)
       r.skiff.rotation.order = 'YXZ'; r.avatar.visible = false; r.skiff.visible = false;
       this.scene.add(r.skiff, r.avatar); this.map.set(id, r);
     }
@@ -63,6 +70,7 @@ export class RemotePlayers {
   remove(id) {
     const r = this.map.get(id); if (!r) return;
     this.map.delete(id); this.scene.remove(r.skiff, r.avatar); free(r.skiff); free(r.avatar);
+    if (this.lamp.to === r) { this.lamp.to = null; this.lamp.level = 0; }
   }
 
   onState(id, s) {
@@ -101,6 +109,26 @@ export class RemotePlayers {
         r.avatar.userData.torch.userData.update(dt, time + P.x, !!B.t);
       }
     }
+  }
+  // The nearest friend on foot whose torch burns gets `light` at his flame; null: nobody does. Only what a shader
+  // reads as numbers is changed (place, colour, reach, strength), so nothing is rebuilt, and a light that is not
+  // lent is not touched: its owner keeps it dark. eye: where the player is. seen(p): no wall between the player and p.
+  lend(light, dt, eye, seen = () => true) {
+    const L = this.lamp; let best = null, near = LAMP.far;
+    L.light = light;
+    if (light) for (const r of this.map.values()) {
+      const d = r.avatar.visible && r.last?.t ? r.avatar.position.distanceTo(eye) : Infinity;
+      if (d < near && seen(r.avatar.position)) { near = d; best = r; }
+    }
+    if (L.to !== best && L.level < 0.02) L.to = best;   // it changes hands in the dark only
+    L.level = damp(L.level, L.to && L.to === best ? 1 : 0, 7, dt);
+    const r = L.to; if (!light || !r || L.level < 0.005) return;
+    // In front of his chest: never inside him, and never inside a wall he stands against.
+    flame.set(0, 1.6 - 0.42 * r.duck, -0.3).applyAxisAngle(UP, r.avatar.rotation.y).add(r.avatar.position);
+    light.parent.worldToLocal(light.position.copy(flame));
+    const t = performance.now() * 0.001;
+    light.color.setHex(LAMP.colour); light.distance = LAMP.reach; light.decay = LAMP.decay;
+    light.intensity = LAMP.power * L.level * r.glow * (0.88 + 0.07 * Math.sin(t * 17.3) + 0.05 * Math.sin(t * 41.7 + 1.3));
   }
   // Legs that swing with the metres walked, a body that ducks, a footfall every stride (none when sneaking).
   walk(r, s, moved, dt) {

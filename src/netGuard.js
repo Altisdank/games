@@ -7,10 +7,11 @@ const num = (v, lo, hi, d = lo) => (real(v) ? Math.min(hi, Math.max(lo, v)) : d)
 const int = (v, lo, hi) => Math.round(num(v, lo, hi));
 const index = (v) => (Number.isInteger(v) && v >= 0 && v < 1000 ? v : null);
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));   // headings are never wrapped by the sender
-const vec = (a) => (Array.isArray(a) && a.length === 3 && a.every(real) ? a.map((v) => num(v, -LIMIT, LIMIT)) : null);
-const angles = (a) => (Array.isArray(a) && a.length === 3 && a.every(real) ? a.map(wrap) : null);
+const three = (a) => Array.isArray(a) && a.length === 3 && real(a[0]) && real(a[1]) && real(a[2]);   // each one asked for: every() skips a hole
+const vec = (a) => (three(a) ? a.map((v) => num(v, -LIMIT, LIMIT)) : null);
+const angles = (a) => (three(a) ? a.map(wrap) : null);
 const unit = (a) => { const v = vec(a), l = v && Math.hypot(...v); return l > 1e-3 ? v.map((x) => x / l) : null; };
-const list = (a) => (Array.isArray(a) ? [...new Set(a.slice(0, 200).map(index))].filter((v) => v !== null) : []);
+const list = (a) => (Array.isArray(a) ? [...new Set(Array.from(a.slice(0, 200), index))].filter((v) => v !== null) : []);
 const oneOf = (v, all, d) => (typeof v === 'string' && all.includes(v) ? v : d);
 
 export const SOUNDS = ['still', 'sneak', 'walk', 'run', 'rope', 'air'];
@@ -34,7 +35,8 @@ const KINDS = {
   throw: (d) => { const o = vec(d.o); return o && real(d.y) && real(d.p) ? { o, y: wrap(d.y), p: num(d.p, -1.5, 1.5) } : null; },
   shatter: (d) => (index(d.i) === null ? null : { i: d.i }),
   take: (d) => (index(d.i) === null ? null : { i: d.i }),
-  fell: (d) => (typeof d.i === 'string' && /^\w{1,8}$/.test(d.i) ? { i: d.i } : null),   // a beast went over the edge
+  // A beast went over an edge: which one (the ids of maze.js: a letter w or b, small or capital, and a digit), and where, if known.
+  fell: (d) => { const o = d.o == null ? null : vec(d.o); return typeof d.i === 'string' && /^[wbWB]\d$/.test(d.i) && (o || d.o == null) ? (o ? { i: d.i, o } : { i: d.i }) : null; },
   relic: () => ({}), caught: () => ({}), bye: () => ({}), ping: () => ({}), full: () => ({}),
 };
 

@@ -28,9 +28,9 @@ export class Quality {
   // Each frame of play. ms: the real frame time; hold: a chase, a scare, a fade, the first seconds of a chapter.
   frame(ms, hold) {
     if (!this.auto) return;
-    if (hold) { this.clear(); return; }
-    if (ms > HITCH) return;   // one long frame is a hitch, not a slow machine
-    this.frames.push(ms); this.t += ms;
+    if (hold) { this.clear(); this.step = null; return; }   // the next frames show another scene: they cannot judge the last step
+    // One long frame is a hitch, not a slow machine: it fills no window by itself. Eight of them in a row do.
+    this.frames.push(ms); this.t += Math.min(ms, HITCH);
     if (this.t < WINDOW) return;
     const f = this.frames.sort((a, b) => a - b), mid = f[f.length >> 1];
     this.screen = Math.min(this.screen, Math.max(4, f[Math.floor(f.length / 10)]));   // the screen's own interval, as far as we have seen it

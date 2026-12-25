@@ -41,7 +41,8 @@ function shadowSwitches(kinds) {
   return g;
 }
 
-// extras: objects that are not in the scene yet (a friend's figure); variants: [on, off] looks a material can switch to.
+// extras: objects that are not in the scene yet (a friend's figure); variants: [on, off] looks a material can switch to
+// (none today: what changes its look in play swaps to a material of its own, made at load and built here like any other).
 // samples: every edge-smoothing count the scene's own target can have in play (quality.js). A driver prepares its
 // drawing for a kind of target the first time something is drawn into it: with smoothing in play and none here, the
 // first sight of the caves, the maze and the first beast each still cost one long frame (measured in software rendering).
@@ -69,6 +70,7 @@ export function warmup({ renderer, scene, camera, extras = [], variants = [], pa
     for (const t of targets) {
       renderer.setRenderTarget(t);
       renderer.render(scene, camera);
+      if (!variants.length) continue;   // one draw of everything is enough
       for (const [on] of variants) on();
       renderer.render(scene, camera);
       for (const [, off] of variants) off();
