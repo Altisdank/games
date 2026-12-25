@@ -328,6 +328,6 @@ export class Story {
     // Heard, or hunted by ear, is Heard.
     const L = maze.stalkers.list;
     hud.threat(maze.threat, this.inMaze, L.some((e) => e.sees || (e.state === 'chase' && e.kind === 'watcher')), L.some((e) => e.hears || (e.state === 'chase' && e.kind === 'blind')));
-    return { target: this.fade || G.won ? null : target };
+    return { target: this.fade || G.won || (g.key === 'city' && dist < 15) ? null : target };   // near the shard no mark is drawn over it
   }
 }

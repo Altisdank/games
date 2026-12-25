@@ -84,7 +84,7 @@ function resize() {
 addEventListener('resize', resize); resize();
 // Slow machine: less smoothing, less blur, fewer pixels (quality.js). Off in automated browsers; tests set a level by hand.
 const quality = new Quality(levels, (q) => {
-  scenePass.samples = q.samples; S.uBlur.value = q.blur;
+  scenePass.samples = q.samples; S.uBlur.value = q.blur; world.shadowEvery = q.samples ? 1 : 2;
   // A canvas that changes size is wiped, and a step comes after the frame is drawn: draw it again, or the page shows through.
   if (q.ratio !== renderer.getPixelRatio()) { renderer.setPixelRatio(q.ratio); composer.setPixelRatio(q.ratio); composer.render(0); }
   redraw = true;

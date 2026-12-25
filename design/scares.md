@@ -34,7 +34,7 @@ before the bars. Never locks movement or closes a door.
 - Trigger: first step on row 8, always there: from (8,7) and (8,9) a wall hides it. Until then no warning gives it away.
 - It hurls itself at the bars, one shriek, one snap, one rattle. Its face fills the view for 1 s, a hand reaches in and drags
   the player up to the bars. For 0.8 s walking, running and jumping do nothing (looking and pause do); then it lets go.
-- Reduced motion: no turn, no drag, no shake; the face and the hand are there and the hold is the same.
+- Reduced motion: one cut to the cage, no drag, no shake; the face and the hand are there and the hold is the same.
 - After it (`fear.js`), each with room around it: the hand at 0.2 s, his cry, two sobs and a moan; at 4 s one breath from the
   cage, at 5 s a slow wrong chord, at 6.5 s a far thin wail. The breath is the caged one's own, from where it stands, so whoever
   has walked on has it behind him, and his own panting stops while it lasts. It never comes from nowhere: not if that one is

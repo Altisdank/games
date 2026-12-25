@@ -17,7 +17,7 @@
 // its ear it steps into the air ('fall') and is dead. The others within earshot howl, run to that edge and are
 // furious for a while: faster, sharper of hearing, slower to give up. Stillness, silence and darkness work as ever.
 import * as THREE from 'three';
-import { ENEMIES, CELL, COLS, ROWS, BRIDGE_W, cellX, cellZ, colOf, rowOf, idx, idxAt, tileAt, enemyOk, pathCells, sightClear, distanceField, clearAt, floorAt, pitAt, PITS, ROOMS } from './maze.js';
+import { ENEMIES, CELL, COLS, ROWS, BRIDGE_W, cellX, cellZ, colOf, rowOf, idx, idxAt, tileAt, enemyOk, pathCells, sightClear, distanceField, clearAt, floorAt, pitAt, PITS, ROOMS, DROP } from './maze.js';
 import { TUNE } from './tuning.js';
 import { tr } from './i18n.js';
 import { clamp, lerp, angleLerp } from './util.js';
@@ -42,7 +42,7 @@ export class Stalkers {
     this.list = ENEMIES.map((d) => {
       const mesh = d.kind === 'watcher' ? stareBody(d.id.length + d.id.charCodeAt(1)) : listenerBody(d.id.charCodeAt(1)); group.add(mesh);
       group.add(mesh.userData.drool);   // saliva lives in world space
-      const e = { ...d, S: TUNE.maze[d.kind], mesh, pos: new THREE.Vector3(), target: new THREE.Vector3(), path: [] };
+      const e = { ...d, S: TUNE.maze[d.kind], floor: (x, z) => (floorAt(x, z) ? 0 : -DROP), mesh, pos: new THREE.Vector3(), target: new THREE.Vector3(), path: [] };
       mesh.userData.onDrip = (p) => { if (p.distanceTo(this.player) < 4.5) this.soundAt(p, 4.5, (pan, vol) => audio.drool(pan, vol)); };
       return e;
     });
@@ -429,7 +429,7 @@ export class Stalkers {
       // Cannot get there (a niche, or behind bars): lean as far toward it as the walls allow.
       const ax = Math.abs(goal.x - cellX(c)) > Math.abs(goal.z - cellZ(r)), sx = Math.sign(goal.x - cellX(c)), sz = Math.sign(cellZ(r) - goal.z);
       const next = ax ? [c + sx, r] : [c, r + sz], bars = tileAt(...next) === '=';
-      const L = (along) => (tileAt(c, r) === '+' ? 0.5 : bars && along ? 1.75 : 1.4);   // never past its own cell: at bars, right up against them
+      const L = (along) => (tileAt(c, r) === '+' ? 0.5 : bars && along ? 1.1 : 1.4);   // never past its own cell: at bars, right up against them
       wx = cellX(c) + clamp(goal.x - cellX(c), -L(ax), L(ax)); wz = cellZ(r) + clamp(goal.z - cellZ(r), -L(!ax), L(!ax));
       if (bars) e.blocked = next;
     }
