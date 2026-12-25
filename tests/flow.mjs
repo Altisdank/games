@@ -15,7 +15,7 @@ const pixels = new Uint8ClampedArray(1 << 20);
 const any = () => new Proxy(function () {}, { get: (t, k) => (k === Symbol.toPrimitive ? () => 1 : k === 'data' ? pixels : ['width', 'height'].includes(k) ? 64 : any()), apply: () => any(), set: () => true });
 const classes = () => { const set = new Set(); return { add: (c) => set.add(c), remove: (c) => set.delete(c), contains: (c) => set.has(c), toggle(c, on = !set.has(c)) { if (on) set.add(c); else set.delete(c); return on; } }; };
 const nodes = {}, node = (id) => (nodes[id] ||= { id, style: {}, dataset: {}, textContent: '', innerHTML: '', classList: classes(), addEventListener() {}, setAttribute() {}, insertAdjacentHTML() {}, querySelector: () => node(id + '>') });
-globalThis.document = { createElement: () => ({ width: 64, height: 64, style: {}, getContext: () => any() }), getElementById: node, body: node('body'), documentElement: { lang: 'en' } };
+globalThis.document = { createElement: () => ({ width: 64, height: 64, style: {}, getContext: () => any() }), getElementById: node, querySelectorAll: () => [], body: node('body'), documentElement: { lang: 'en' } };
 globalThis.matchMedia = () => ({ matches: false });
 const store = new Map();
 globalThis.localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) };
@@ -24,7 +24,9 @@ const THREE = await import('three');
 const M = await import('../src/maze.js');
 const { TUNE } = await import('../src/tuning.js');
 const { OnFoot } = await import('../src/playerOnFoot.js');
-const { Hud } = await import('../src/hud.js');
+const { Hud, lineTime, RADIO_SCRIPT } = await import('../src/hud.js');
+const { setLang } = await import('../src/i18n.js');
+const { settings } = await import('../src/settings.js');
 const { Story } = await import('../src/story.js');
 const { MAZE_HINTS } = await import('../src/mazeRun.js');
 const { FISSURE_Z } = await import('../src/world.js');
@@ -166,6 +168,85 @@ const fresh = (seen = true) => {
 { // the climb's lesson stays in the caves
   fresh(); story.taught.clear(); story.taught.add('rope'); foot.place(M.HX, 0, M.CLIMB_Z - 20, 0); play(0.5); const below = says(); story.enterSky(); play(0.3);
   check(/reel yourself up/.test(below) && !/reel/.test(says()), `under the open sky nothing is said about the climb ("${below}" -> "${says()}")`);
+}
+
+// ================================================================== the ending
+// The ceremony itself (finale.js) is a stand-in that keeps its times: design/ending.md, "Beats".
+{
+  const T = { leave: [3.5], home: [5.5], ring: [7, 8.3, 9.6], drop: [10.6], beam: [13], sky: [14] };
+  const card = node('endcard').classList, up = () => card.contains('show'), F = story.finale, sounds = [], calls = [], goal0 = F.goal.clone();
+  for (const k of ['shardLeave', 'shardHome', 'ringLock', 'endFall', 'beamLight', 'endTheme', 'chainCreak', 'relic']) audio[k] = (...a) => sounds.push([+(story.last?.t ?? -1).toFixed(1), k, ...a]);
+  let t = -1; F.t = -1;
+  F.update = (time, whole, dt) => { if (t < 0) return; const was = t; t += dt; for (const k in T) T[k].forEach((at, i) => { if (was < at && t >= at) F.onBeat(k, i, F.goal); }); };
+  F.start = (o) => { t = 0; calls.push(['start', o]); }; F.end = () => { t = -1; calls.push(['end']); }; F.reset = () => { t = -1; };
+  const begin = ({ beacons = 0, lang = 'en', friends = [] } = {}) => {
+    setLang(lang); t = -1; card.remove('show'); play(0.1); sounds.length = calls.length = 0; quiet(); hud.promptText = '?'; story.told = false;
+    story.friends = () => friends; Object.assign(G, { phase: 'drive', cam: 'chase', chapter: 3, won: false, beacons, startTime: G.time - 754 }); story.caughtCount = 3;
+    skiff.flight = true; skiff.pos.copy(F.goal).add(new THREE.Vector3(3, -4, 25)); story.finish();
+  };
+  // Until the card: every line as [from, to, text], in seconds after finish().
+  const watch = (max = 90) => { const lines = []; let on = '', at = 0; play(max, keys(), () => { if (up()) { if (on) { lines.push([at, story.last.cardT, on]); on = ''; } return; } const now = box(), s = story.last?.t; if (now !== on) { if (on) lines.push([at, s, on]); on = now; at = s; } }); return lines; };
+  const close = () => { card.remove('show'); play(0.2); };
+
+  for (const lang of ['en', 'sv']) for (const beacons of [0, 4]) {
+    begin({ beacons, lang }); const lines = watch(), who = lines.map((l) => l[2]), at = story.last.cardT, name = `${lang}, ${beacons} beacons`;
+    const want = (lang === 'en' ? [/^It is home/, /climbed all the way/, /stars behind the sea/, /what year/, /fell asleep.*clock/, /stopped that winter.*walked on.*runs again/] : [/^Den är hemma/, /hela vägen upp/, /stjärnor bakom havet/, /vilket år/, /somnade.*klocka/, /stannade den vintern.*gick vidare.*går tiden/]).concat(beacons === 4 ? [/2480/, lang === 'en' ? /Lamplighter.*never came up/ : /Lykttändaren.*aldrig upp/] : []);
+    check(who.length === want.length && want.every((r, i) => r.test(who[i])), `the last words in order (${name}): ${lines.map((l) => `${l[0].toFixed(1)} ${l[2]}`).join(' | ')}`);
+    check(lines.every(([a, b, l]) => b - a > lineTime(l) - 0.1), `each stands long enough to be read (${name}: ${lines.map(([a, b]) => (b - a).toFixed(1)).join(', ')} s)`);
+    check(lines[0][0] >= 5.5 && !lines.some(([a, b]) => a < 13 && b > 10.65), `nobody speaks before the shard is home, nor while the thing in the chains falls (${name})`);
+    check(beacons === 4 ? at < 62 : at >= 36 && at <= 44.5, `the card comes when the last line has been read (${name}: ${at.toFixed(1)} s)`);
+    const dark = node('end-dark').textContent;
+    check(node('end-time').textContent === '12:34' && String(node('end-caught').textContent) === '3' && /^[04] (of|av) 4$/.test(node('end-beacons').textContent) && (beacons ? /All four.*lit|Alla fyra.*lyser/ : /still dark|fortfarande släckta/).test(dark), `the card tells how it went (${node('end-time').textContent}, ${node('end-caught').textContent}, ${node('end-beacons').textContent}: "${dark}")`);
+    close();
+  }
+  { // the sounds, and what is left when the card is closed
+    begin(); const start = calls[0]; watch(60); const got = sounds.map(([s, k, a]) => `${k}${k === 'ringLock' ? a : ''}`).join(), last = sounds.find(([, k]) => k === 'endTheme');
+    check(got === 'shardLeave,shardHome,ringLock0,ringLock1,ringLock2,endFall,beamLight,endTheme' && last[2] === true, `every moment has its sound (${sounds.map(([s, k]) => `${s} ${k}`).join(', ')})`);
+    check(start[0] === 'start' && start[1].calm === settings.calm && start[1].from.distanceTo(F.goal) < 27, `the shard leaves from the nose of the skiff at its berth (${start[1].from.distanceTo(F.goal).toFixed(1)} m from the anchor)`);
+    const held = !!story.ending; close();
+    check(held && !story.last && !story.ending && sounds.at(-1).slice(1).join() === 'endTheme,false' && !box() && !says(), 'the card closed: the theme ends, the skiff is yours, no words are left');
+    play(3); check(!up() && !story.ending && F.goal.equals(goal0), 'and it does not come back');
+  }
+  { // the theme is ended also when it never began, or the music of the flight would stay silent
+    begin(); t = -1; watch(60); const began = sounds.some(([, k]) => k === 'endTheme'); close();
+    check(!began && sounds.filter(([, k]) => k === 'endTheme').map(([, , on]) => on).join() === 'false', 'a card that comes without the ceremony still ends the theme when it closes');
+    check(!sounds.some(([, k]) => k === 'relic'), 'the old chord does not lie over the held note');
+  }
+  { // skipping, from every moment
+    begin(); play(2.5); story.skip(); play(0.1); const early = says(); story.skip(); play(0.1); check(!early && !up(), 'in the first three seconds nothing can be skipped');
+    const bad = [];
+    for (let s = 3.2; s < 43; s += 1.3) {
+      begin(); play(s); story.skip(); play(0.2); const asked = says(), still = !up(); story.skip(); const fresh = story.cardFresh; play(0.6);
+      const rest = [box(), says(), hud.queue.length].join(''); play(0.5);
+      if (!(/^Press again to skip$/.test(asked) && still && up() && fresh && !story.cardFresh && rest === '0' && calls.at(-1)[0] === 'end' && sounds.at(-1).slice(1).join() === 'endTheme,true')) bad.push(`${s.toFixed(1)}: ${JSON.stringify([asked, still, up(), fresh, rest, calls.at(-1), sounds.at(-1)])}`);
+      close(); if (story.last || story.ending || sounds.at(-1).slice(1).join() !== 'endTheme,false') bad.push(`${s.toFixed(1)}: not over`);
+    }
+    check(!bad.length, `two presses go to the card from any moment, with nothing left on the screen ${bad.slice(0, 3).join(' | ')}`);
+    begin(); play(15); story.skip(); play(3.4); const gone = says(); story.skip(); play(0.2);
+    check(!gone && !up() && /again/.test(says()), 'a second press after more than three seconds only asks again'); story.skip(); close();
+    begin(); play(15); story.mobile = true; story.skip(); play(0.1); check(says() === 'Tap again to skip', `on a phone: "${says()}"`); story.mobile = false; story.skip(); close();
+  }
+  { // the eye: down after the fall, up as the sky opens, back for the card. Reduced motion: cuts
+    const path = (calm) => { begin(); const ys = []; play(44, keys(), () => ys.push([story.last?.t ?? 0, story.gazeAt(1 / FPS, calm).y - F.goal.y])); close(); const y = (s) => ys.find(([a]) => a >= s)[1]; return { start: y(5), fall: Math.min(...ys.map((v) => v[1])), sky: y(24), card: y(40), step: Math.max(...ys.map((v, i) => (i ? Math.abs(v[1] - ys[i - 1][1]) : 0))), stops: new Set(ys.map((v) => v[1])).size }; };
+    const a = path(false), b = path(true);
+    check(!a.start && a.fall < -4 && a.sky > 20 && Math.abs(a.card) < 0.5 && a.step < 1 && F.goal.equals(goal0), `the eye follows the fall and the sky and comes back (${JSON.stringify(a)})`);
+    check(b.fall === 0 && b.sky > 20 && b.card === 0 && b.stops === 2, `with reduced motion it cuts, and does not lean (${JSON.stringify(b)})`);
+  }
+  { // a friend already lies at the berth
+    begin(); const one = story.ending.berth.clone(); close(); begin({ friends: [one] }); const two = story.ending.berth.clone(); close();
+    check(one.distanceTo(two) >= 9 && Math.abs(two.distanceTo(F.goal) - one.distanceTo(F.goal)) < 0.1, `a friend at the berth: yours is beside it, as near the anchor (${one.distanceTo(two).toFixed(1)} m apart)`);
+  }
+  { // the fourth beacon found after the end is not for nothing, and is told once
+    begin({ beacons: 3 }); watch(60); const dark = node('end-dark').textContent; close(); G.beacons = 4; const said = []; play(20, keys(), () => { if (box() && said.at(-1) !== box()) said.push(box()); });
+    check(/^One memory beacon is still dark/.test(dark) && said.length === 2 && /2480/.test(said[0]) && /Lamplighter/.test(said[1]), `three beacons: "${dark}"; the fourth found afterwards: ${said.join(' | ')}`);
+  }
+  { // before it: the chains, and the thread through the other lines
+    G.won = false; Object.assign(G, { phase: 'drive', chapter: 3 }); Object.assign(story, { last: null, ending: null, way: 1, creaks: 0, creakT: 1.5 }); skiff.pos.copy(F.goal).setZ(F.goal.z - 300); sounds.length = 0; play(8); const before = sounds.length; story.way = 2; play(30);
+    check(!before && sounds.length === 2 && sounds.every(([, k, pan, vol]) => k === 'chainCreak' && Math.abs(pan) <= 1 && vol === 1), `from the second ring the chains creak, twice (${sounds.length})`);
+    const all = Object.values(RADIO_SCRIPT).flat(), vesper = all.filter(([w]) => w === 'VESPER').map((l) => l.slice(1).join(' ')).join(' ');
+    check(!/first key|första nyckeln/i.test(vesper) && /missing/.test(RADIO_SCRIPT.relic[0][2]) && !/2480|forty|fyrtio|winters|vintrar/i.test(vesper), 'the shard is the missing piece, and Vesper never knows how long it has been');
+  }
+  setLang('en');
 }
 
 console.log(failed ? `\n${failed} FAILED` : '\none thing at a time');

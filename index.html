@@ -146,13 +146,21 @@
   </div>
 </div></div>
 
-<div id="endcard">
+<div id="endcard" role="dialog" aria-labelledby="end-title">
   <div>
-    <h1 data-sv="Kärnankaret är helt" data-en="The Core Anchor is whole">The Core Anchor is whole</h1>
-    <p id="end-stats"></p>
+    <h1 id="end-title" data-sv="Slut" data-en="The end">The end</h1>
+    <h2 data-sv="Kärnankaret är helt, och tiden går igen" data-en="The Core Anchor is whole, and time runs again">The Core Anchor is whole, and time runs again</h2>
+    <p data-sv="Du hittade skärvan, tog dig genom mörkret och bar hem den." data-en="You found the shard, came through the dark and carried it home.">You found the shard, came through the dark and carried it home.</p>
+    <dl id="end-stats">
+      <div><dt data-sv="Tid" data-en="Time">Time</dt><dd id="end-time"></dd></div>
+      <div><dt data-sv="Gånger tagen" data-en="Times caught">Times caught</dt><dd id="end-caught"></dd></div>
+      <div><dt data-sv="Minnesfyrar" data-en="Memory beacons">Memory beacons</dt><dd id="end-beacons"></dd></div>
+    </dl>
+    <p id="end-dark"></p>
     <button id="again" class="go" data-sv="Spela igen från början" data-en="Play again from the start">Play again from the start</button>
     <small class="inroom" data-sv="Då lämnar du rummet. Är det ditt rum stängs det." data-en="That leaves the room. If it is yours, it closes.">That leaves the room. If it is yours, it closes.</small>
-    <small data-sv="Klicka eller tryck Enter för att fortsätta utforska" data-en="Tap or press Enter to keep exploring">Tap or press Enter to keep exploring</small>
+    <small data-sv="Klicka eller tryck Enter för att flyga vidare" data-en="Tap or press Enter to fly on">Tap or press Enter to fly on</small>
+    <div id="end-thanks"><span data-sv="Tack för att du spelade." data-en="Thank you for playing.">Thank you for playing.</span> <button id="end-credits" data-sv="Alla som har bidragit" data-en="Credits">Credits</button></div>
   </div>
 </div>
 

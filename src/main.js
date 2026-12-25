@@ -98,6 +98,8 @@ const hud = new Hud(audio);
 // The optional microphone (off until the player turns it on in its panel). Opening the panel in play pauses (solo).
 const mic = new Mic(audio);
 const micUI = initMicUI(mic, { onOpen: () => { if (G.phase !== 'lobby') { setPaused(true); if (document.pointerLockElement) document.exitPointerLock(); } } });
+// A press that skipped the ending, or came a moment late, does not close the card it brought (nor press a button on it).
+for (const type of ['keydown', 'click']) addEventListener(type, (e) => { if (story.cardFresh && (type === 'click' || /^(Enter|NumpadEnter|Escape|Space)$/.test(e.code))) { e.stopImmediatePropagation(); e.preventDefault(); } }, true);
 const comfort = initComfort({ audio, hud });   // settings, credits, the end card's keys
 const myColor = Math.floor(Math.random() * SKIFF_COLORS.length);
 const skiff = new Skiff(world, SKIFF_COLORS[myColor]);
@@ -137,6 +139,8 @@ const warm = warmup({
 let shake = 0, netT = 0, lastHit = 0, throwHeld = false, tunnel = TUNE.maze.tunnel.clear, darkT = 0, grainT = 0;
 let calm = settings.calm; settings.onChange((s) => { calm = s.calm; audio.setVolume?.(s.volume); });
 const HANDS_OFF = { x: 0, y: 0, boost: false, drift: false, crouch: false };   // the ending flies the skiff
+story.onJolt = (k) => { shake = Math.max(shake, k); };
+story.friends = () => [...remotes.map.values()].filter((r) => r.last && r.last.m === 0).map((r) => r.skiff.position);
 let gaze = 0;   // 0..1: how far the view has turned from the skiff's nose to the Core Anchor
 let settle = 0, lastPlace = '', lastCaught = 0, lobbyFrames = 0;
 
@@ -386,6 +390,9 @@ function takeRelic(mine) {
   if (mine) net.send({ k: 'relic' });
 }
 $('endcard').onclick = () => $('endcard').classList.remove('show');
+$('again').addEventListener('click', () => audio.endTheme?.(false));
+$('end-credits').onclick = (e) => { e.stopPropagation(); e.currentTarget.blur(); $('credits-open').click(); };   // blurred: Enter and Esc are the card's again when the credits close
+canvas.addEventListener('click', () => { if (!paused) story.skip(); });   // the ending: a tap or a click
 
 // ------------------------------------------------------------------ main loop
 // A friend's marker: like the beacon's, with his name above.
@@ -431,7 +438,7 @@ $('pausebtn').addEventListener('click', () => setPaused(true));
 // Pause: P, or Esc where the browser lets the page see it. Resume: a click, Enter or P.
 addEventListener('keydown', (e) => {
   if (e.repeat || e.ctrlKey || e.altKey || e.metaKey || /^(INPUT|TEXTAREA)$/.test(e.target?.tagName)) return;
-  if (!paused) { if (e.code === 'KeyP' || e.code === 'Escape') setPaused(true); return; }
+  if (!paused) { if (e.code === 'KeyP' || e.code === 'Escape') setPaused(true); else if (/^(Enter|NumpadEnter)$/.test(e.code) && e.target?.tagName !== 'BUTTON') story.skip(); return; }
   if (e.code === 'KeyP' || (e.code === 'Enter' && e.target?.tagName !== 'BUTTON')) resume();
 });
 window.__pause = setPaused;
@@ -476,7 +483,7 @@ function frame() {
         });
         if (best >= 0) flipSwitch(best);
       }
-    } else {
+    } else if (!story.ending) {   // the ending has the skiff and the view
       if (input.consume('exit')) G.phase === 'drive' ? (G.cam === 'chase' && exitSkiff()) : (G.chapter === 2 && story.maze.pickUp()) || boardSkiff();
       if (input.consume('scan')) doScan();
       let fire = input.consume('sonic');
@@ -556,7 +563,7 @@ function frame() {
     camera.position.copy(camPos);
     const sk = calm ? 0 : shake * 0.35 + skiff.boostT * 0.04;
     camera.position.x += (Math.random() - 0.5) * sk; camera.position.y += (Math.random() - 0.5) * sk;
-    camera.lookAt(v2.copy(skiff.pos).addScaledVector(f, 9).setY(skiff.pos.y + 1.1).lerp(story.finale.goal, sstep(0, 1, gaze)));
+    camera.lookAt(v2.copy(skiff.pos).addScaledVector(f, 9).setY(skiff.pos.y + 1.1).lerp(story.gazeAt(dt, calm), sstep(0, 1, gaze)));
     camera.fov = damp(camera.fov, wide(62) + skiff.speed * 0.24 + (calm ? 0 : skiff.boostT * 10), 4, dt); camera.updateProjectionMatrix();
   }
 
@@ -608,6 +615,8 @@ function frame() {
   const close = G.chapter === 2 && !!story.maze.shot.e;
   if (close) story.cutLesson();
   document.body.classList.toggle('hush', G.chapter === 2 && story.maze.hushT > 0);
+  // The ending: only the voices are left on the screen (once the last line of the flight has gone), and under the card nothing.
+  document.body.classList.toggle('ending', !!story.last && story.last.t > 2.2); document.body.classList.toggle('ended', !!story.last?.card);
   document.body.classList.toggle('notools', story.inMaze && tools.scanCd <= 0 && tools.sonicCd <= 0);
   // A second, smaller marker on the nearest revealed beacon still to be picked up.
   let beacon = null, near = 90;

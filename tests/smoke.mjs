@@ -422,18 +422,39 @@ section('sky', async () => {
     }, () => { for (const c of ['KeyA', 'KeyD', 'Space', 'KeyC']) key('keyup', c); });
   });
   await page.keyboard.up('w');
-  // The last voices come first; the card covers the view when they are done (32 s of game time at most).
+  // The ending: the voices, a pause in the middle that holds it, then the card (44 s of game time at most).
+  const seen = await ev(page, () => {
+    const a = __aetheris, line = document.getElementById('radio-text'), box = document.getElementById('radio').classList, t0 = a.G.time, lines = window.__lines = new Set(); window.__t0 = t0;
+    return __frames(() => { if (line.textContent && box.contains('show')) lines.add(line.textContent); if (a.G.time - t0 > 16) return { ending: document.body.classList.contains('ending'), hidden: getComputedStyle(document.getElementById('vitals')).visibility }; });
+  });
+  check(seen.ending && seen.hidden === 'hidden', `the ending has the screen: speed and marks are gone (${JSON.stringify(seen)})`);
+  await shot(page, '24-ending-sky');
+  await ev(page, () => { window.__allowPause = true; }); await page.keyboard.press('p');
+  const held = await ev(page, () => __aetheris.story.last.t); await page.waitForTimeout(1500);
+  check(await isPaused(page) && await ev(page, () => __aetheris.story.last.t) === held, 'a pause holds the ending');
+  await page.keyboard.press('Enter'); await W(page, 200);
+  check(!(await isPaused(page)) && !(await text(page, 'prompt')).includes('again') && !(await shown(page, 'endcard') && await ev(page, () => document.getElementById('endcard').classList.contains('show'))), 'the Enter that goes on does not count as a skip');
   const end = await ev(page, () => {
-    const a = __aetheris, card = document.getElementById('endcard'), line = document.getElementById('radio-text'), lines = new Set(), t0 = a.G.time, early = card.classList.contains('show');
+    const a = __aetheris, card = document.getElementById('endcard'), line = document.getElementById('radio-text'), box = document.getElementById('radio').classList, lines = window.__lines;
     return __frames(() => {
-      if (line.textContent) lines.add(line.textContent);
-      if (card.classList.contains('show') || a.G.time - t0 > 45) return { won: a.G.won, card: card.classList.contains('show'), early, secs: +(a.G.time - t0).toFixed(1), lines: [...lines] };
+      if (line.textContent && box.contains('show')) lines.add(line.textContent);
+      if (card.classList.contains('show') || a.G.time - window.__t0 > 60) return { won: a.G.won, card: card.classList.contains('show'), secs: +(a.G.time - window.__t0).toFixed(1), lines: [...lines] };
     });
   });
-  const last = ['stars through the sea', 'what year it is', 'the winter you fell asleep', 'now they run again'].filter((t) => end.lines.some((l) => l.includes(t)));
-  check(end.won && end.card && !end.early && end.secs <= 33 && last.length === 4, `reached the Core Anchor: the four last lines, then the ending card (${last.length} of 4 lines heard, card after ${end.secs} s)`);
+  const last = ['It is home', 'climbed all the way up', 'stars behind the sea', 'what year it is', 'My clock just moved', 'Now time runs again'].filter((t) => end.lines.some((l) => l.includes(t)));
+  check(end.won && end.card && end.secs >= 36 && end.secs <= 45.5 && last.length === 6, `reached the Core Anchor: the last words, then the card (${last.length} of 6 lines heard, card after ${end.secs} s)`);
+  await W(page, 1800);
   await shot(page, '24-ending');
-  console.log('  ending:', await text(page, 'end-stats'));
+  console.log('  ending:', (await text(page, 'end-stats')).replace(/\s+/g, ' '));
+  // the credits lie over the card and give it back; a press closes it, and the skiff flies on with nothing left behind
+  await page.click('#end-credits'); const thanks = await ev(page, () => document.getElementById('credits').classList.contains('show'));
+  const card = () => ev(page, () => document.getElementById('endcard').classList.contains('show'));
+  await page.keyboard.press('Escape'); await W(page, 300); const back = await card(); await page.keyboard.press('Enter'); await W(page, 300);
+  check(thanks && back && !(await card()), 'the credits open from the card and close back to it; Enter closes the card');
+  await page.keyboard.down('w'); await W(page, 1500); await page.keyboard.up('w');
+  const on = await ev(page, () => ({ kmh: Math.round(__aetheris.skiff.speed * 3.6), left: document.body.classList.contains('ending') || document.body.classList.contains('ended') || !!__aetheris.story.last, vitals: getComputedStyle(document.getElementById('vitals')).visibility, whole: document.getElementById('objective').textContent }));
+  check(on.kmh > 20 && !on.left && on.vitals === 'visible' && /whole/.test(on.whole), `and you fly on (${JSON.stringify(on)})`);
+  await W(page, 1500); await shot(page, '24-after');
 });
 
 // The rooms of design/bridge.md. The rules asserted here are the ones agreed there.
@@ -596,6 +617,16 @@ section('coop', async () => {
   check(await ev(guest, () => __aetheris.world.crystals.filter((c) => !c.alive).length) >= 1, 'host sonic shatter replicates to guest');
   await ev(guest, () => { const a = __aetheris; [0, 1, 2].forEach(a.flipSwitch); a.warp(-168); });   // behind the host, looking his way
   await W(guest, 700); await shot(guest, '25-multiplayer-guest-view');
+  // The ending is each one's own: the host's runs while the guest plays on, then the guest's, beside the host's skiff.
+  const arrive = (p) => ev(p, () => { const a = __aetheris, g = a.story.finale.goal; a.world.takeRelic(); a.story.enterSky(); a.foot.leave(); a.skiff.occupied = true; a.G.phase = 'drive'; a.G.cam = 'chase'; a.story.boarded(); a.skiff.pos.set(g.x, g.y - 4, g.z - 30); a.skiff.alt = g.y - 4; a.skiff.vel.set(0, 0, 25); });
+  await arrive(host); await until(host, () => __aetheris.G.won, null, 5, 'raf'); await W(host, 5000); await W(guest, 500);
+  const alone = await ev(guest, () => ({ won: __aetheris.G.won, last: !!__aetheris.story.last }));
+  await arrive(guest); await until(guest, () => __aetheris.G.won, null, 5, 'raf'); await W(guest, 5000);
+  const two = await ev(guest, () => { const a = __aetheris, r = [...a.remotes.map.values()][0], g = a.story.finale.goal; return { apart: +r.skiff.position.distanceTo(a.skiff.pos).toFixed(1), mine: +a.skiff.pos.distanceTo(g).toFixed(1), marker: getComputedStyle(document.getElementById('marker3')).visibility }; });
+  check(!alone.won && !alone.last && two.apart > 6 && two.mine < 35 && two.marker === 'hidden', `each has his own ending, the skiffs side by side (${JSON.stringify(two)})`);
+  await shot(guest, '25-ending-together');
+  for (const p of [host, guest]) { await p.bringToFront(); await p.keyboard.press('Enter'); await W(p, 200); await p.keyboard.press('Enter'); await W(p, 1500); }
+  check(await ev(guest, () => document.getElementById('endcard').classList.contains('show') && getComputedStyle(document.querySelector('#endcard .inroom')).display === 'block') && await ev(host, () => document.getElementById('endcard').classList.contains('show')), 'both skip to their cards, and in a room the card says what Play again does');
 });
 
 section('coopmaze', async () => {
