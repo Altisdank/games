@@ -12,7 +12,7 @@ const here = path.dirname(fileURLToPath(import.meta.url)), file = (n) => path.jo
 const list = spawnSync(process.execPath, [file('smoke.mjs'), '--list'], { encoding: 'utf8' });
 if (list.status) { console.log(list.stdout + list.stderr); process.exit(1); }
 const CH1 = ['drive', 'trench', 'fissure', 'relic'];   // left out by SMOKE_QUICK
-const own = ['rules', 'movement', 'shaders', 'hostile', 'net', 'sound-levels'].filter((n) => fs.existsSync(file(n + '.mjs')));
+const own = ['rules', 'movement', 'shaders', 'hostile', 'net', 'sound'].filter((n) => fs.existsSync(file(n + '.mjs')));
 const smoke = list.stdout.trim().split('\n');
 const want = process.argv.slice(2), unknown = want.filter((n) => !own.includes(n) && !smoke.includes(n));
 if (unknown.length) { console.log(`No such test: ${unknown.join(', ')}. There are: ${[...own, ...smoke].join(', ')}`); process.exit(2); }
@@ -32,7 +32,7 @@ const run = (job) => new Promise((end) => {
   p.stdout.on('data', (d) => { text += d; }); p.stderr.on('data', (d) => { text += d; });
   p.on('close', (code) => {
     clearTimeout(timer); running.delete(p);
-    const checks = (text.match(/^ {2}ok {3}/gm) || []).length, fails = (text.match(/^ {2}FAIL /gm) || []).length;
+    const checks = (text.match(/^ *ok /gm) || []).length, fails = (text.match(/^ *FAIL /gm) || []).length;
     done.push({ name: job.name, ok: code === 0 && !late, secs: Math.round((Date.now() - start) / 1000), checks, fails, skipped: /^\s*skipped/m.test(text) && !checks, text, why: late ? `stopped after ${limit / 1000} s` : '' });
     console.log(`\n######## ${job.name}\n${text.trimEnd()}`); end();
   });
@@ -46,6 +46,6 @@ await Promise.all(Array.from({ length: Math.max(1, +process.env.JOBS || 2) }, as
 console.log('\n================ summary');
 for (const j of jobs) { const d = done.find((x) => x.name === j.name); console.log(`${d.ok ? (d.skipped ? 'skip' : ' ok ') : 'FAIL'}  ${j.name.padEnd(13)} ${String(d.checks + d.fails).padStart(3)} checks ${String(d.secs).padStart(4)} s  ${d.why}`); }
 const bad = done.filter((d) => !d.ok), sum = done.reduce((n, d) => n + d.checks + d.fails, 0);
-for (const d of bad) for (const l of d.text.split('\n').filter((l) => /^\[|^(ASSERT|STOPPED|pageerror|console\.)|^ {2}FAIL|Error:/.test(l))) console.log(`  ${d.name}: ${l.trim()}`);
+for (const d of bad) for (const l of d.text.split('\n').filter((l) => /^\[|^(ASSERT|STOPPED|pageerror|console\.)|^ *FAIL |Error:/.test(l))) console.log(`  ${d.name}: ${l.trim()}`);
 console.log(`${done.length} tests, ${sum} checks, ${bad.length} failed, ${Math.round((Date.now() - t0) / 1000)} s`);
 process.exit(bad.length ? 1 : 0);
