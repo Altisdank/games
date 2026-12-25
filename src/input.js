@@ -29,7 +29,7 @@ export const input = {
     this.rope = k('KeyR') || mouseRope || this.touch.rope;
     // Sneak: hold C. Ctrl too, but only while the browser has handed us the keyboard: otherwise Ctrl+W closes the tab.
     // Or a tap switches it (the player's choice), on foot only: in the air C is held to sink.
-    if (!this.onFoot) sneak = false;
+    if (!this.onFoot || !settings.sneakToggle) sneak = false;
     this.crouch = (this.onFoot && settings.sneakToggle ? sneak : sneakKeys.some((c) => k(c) && canSneak(c))) || this.touch.crouch;
     this.throwHeld = k('KeyG') || mouseThrow || this.touch.throw;
     this.lookX = this._mx; this.lookY = this._my; this._mx = this._my = 0;
@@ -37,7 +37,8 @@ export const input = {
   endFrame() { this._pressed.clear(); this.click = null; },
   addLook(dx, dy) { this._mx += dx * settings.look; this._my += dy * settings.look; },
   // Let go of everything held (focus or the mouse was lost, or the game resumes): nothing goes on by itself.
-  release() { keys.clear(); mouseRope = mouseThrow = sneak = false; this.touch.throw = false; },
+  // The sneak switch is not held, so it stays as it is. A look gathered meanwhile is dropped: the view must not jump.
+  release() { keys.clear(); mouseRope = mouseThrow = false; this.touch.throw = false; this._mx = this._my = 0; },
 };
 
 export function initInput(canvas) {
@@ -47,7 +48,7 @@ export function initInput(canvas) {
     if (input.playing && e.ctrlKey && CTRL_GUARD.includes(e.code)) e.preventDefault();   // Ctrl held to sneak must not reload, save or bookmark
     if (input.playing && !e.repeat && (e.code === 'ControlLeft' || e.code === 'ControlRight') && !safety.locked) input.onWarn?.();
     if (!e.repeat && KEY_ACTIONS[e.code]) input.press(KEY_ACTIONS[e.code]);
-    if (!e.repeat && input.onFoot && canSneak(e.code)) sneak = !sneak;
+    if (!e.repeat && input.onFoot && canSneak(e.code) && !document.body.classList.contains('paused')) sneak = !sneak;   // not from the pause screen
     if (e.code.startsWith('Shift')) sneak = false;   // running wins over a sneak left on
     keys.add(e.code);
     if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
@@ -72,7 +73,7 @@ export function initInput(canvas) {
 // Ctrl+W closes a browser tab and cannot be blocked in a normal window. On the click that starts play:
 // go fullscreen and lock W and Ctrl where the browser allows it; while playing, leaving asks first.
 export const safety = {
-  locked: false, wanted: false,   // wanted: play has been in fullscreen, so go back to it after a pause
+  locked: false, wanted: false,   // wanted: play is in fullscreen until the player leaves it, so go back to it after a pause
   start() {
     const el = document.documentElement;
     const lock = () => { safety.wanted = true; navigator.keyboard?.lock?.(['KeyW', 'ControlLeft', 'ControlRight']).then(() => { safety.locked = !!document.fullscreenElement; }, () => {}); };
@@ -81,8 +82,13 @@ export const safety = {
   },
   // On a click or key press, after asking for the mouse (fullscreen uses the click up, the mouse does not).
   restore() { if (safety.wanted && !document.fullscreenElement) safety.start(); },
+  // The player's own switch (the pause screen): into fullscreen, or out of it.
+  get can() { return !!document.documentElement.requestFullscreen; },
+  toggle() { if (document.fullscreenElement) document.exitFullscreen?.()?.catch?.(() => {}); else safety.start(); },
 };
 addEventListener('beforeunload', (e) => { if (input.playing) { e.preventDefault(); e.returnValue = ''; } });
 document.addEventListener('fullscreenchange', () => {
-  if (!document.fullscreenElement) safety.locked = false;
+  if (document.fullscreenElement) return;
+  safety.locked = false;
+  if (document.hasFocus()) safety.wanted = false;   // left on purpose (Esc, F11, the switch): a window it is, until the player asks
 });

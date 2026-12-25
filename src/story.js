@@ -323,7 +323,7 @@ export class Story {
     // A stone within reach goes before any lesson, and is said loud.
     const reach = this.inMaze && !maze.chasing && maze.reach, now = reach || (this.inMaze && maze.learning);
     hud.prompt(!playing ? '' : !now && this.teachT > 0 && G.phase === 'foot' ? this.teachText : this.context(g), reach);
-    hud.warn(warn);
+    hud.warn(warn, !!maze.stalkers.closest);
     // Seen: a Watcher has your light in its eyes, or hunts you until it gives up (the warning says "break its sight" all that time).
     // Heard, or hunted by ear, is Heard.
     const L = maze.stalkers.list;

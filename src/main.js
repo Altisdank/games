@@ -120,16 +120,12 @@ const net = new Net();
 net.hello = () => ({ c: myColor, n: G.name });
 initInput(canvas);
 input.onWarn = () => story.maze.ctrlWarning();
-let touch = mobile ? initTouchControls(canvas, $('touch')) : null;
+// The buttons and the touch texts follow the last input used (touchControls.js): a laptop with a touch screen starts
+// with the mouse controls, a touch brings the buttons, a key press or a move of the captured mouse takes them away.
+const touch = initTouchControls(canvas, $('touch'), { on: mobile, onMode: (on) => { story.mobile = story.maze.mobile = on; }, onCancel: () => cancelAim() });
 
 const G = { phase: 'lobby', cam: 'cockpit', mode: 'solo', chapter: 1, time: 0, startTime: 0, gates: 0, beacons: 0, won: false, name: 'Drifter' };
 const story = new Story({ G, scene, world, foot, skiff, hud, audio, mobile });
-// A laptop with a touch screen starts with the mouse controls; the first real touch brings the buttons and their texts.
-if (!touch) addEventListener('pointerdown', function first(e) {
-  if (e.pointerType !== 'touch') return;
-  removeEventListener('pointerdown', first, true);
-  touch = initTouchControls(canvas, $('touch')); story.mobile = story.maze.mobile = true;
-}, true);
 const camPos = new THREE.Vector3(), v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), v3 = new THREE.Vector3();
 const ray = new THREE.Raycaster();
 let tunnelBlack = TUNE.maze.tunnel.black;
@@ -408,7 +404,7 @@ function setPaused(on, asked = true) {
 function resume() {
   if (!paused) return;
   setPaused(false); cancelAim(); input.endFrame();   // the key that resumes does nothing else
-  if (G.phase === 'foot' && usesMouse) capture();
+  if (G.phase === 'foot' && usesMouse && !story.mobile) capture();
   safety.restore();
 }
 addEventListener('blur', () => { cancelAim(); setPaused(true, false); });
@@ -506,7 +502,7 @@ function frame() {
   if (G.phase === 'foot') foot.update(dt, G.time, input);
   if (G.phase === 'foot' && foot.fell === 'drop') story.maze.playerFell?.(foot.fellAt);   // into a pit of the maze: the maze answers
   else if (G.phase === 'foot' && foot.fell) hud.toast(foot.fell !== 'fissure' ? tr('Du föll. Tillbaka till senaste säkra plats.', 'You fell. Back to the last safe spot.')
-    : mobile ? tr('Klyftan är för bred att springa över. Skanna för att se bron, hoppa i fart eller svinga över med Rep.', 'Too wide to run across. Scan to see the bridge, take a running Jump, or swing over with Rope.')
+    : story.mobile ? tr('Klyftan är för bred att springa över. Skanna för att se bron, hoppa i fart eller svinga över med Rep.', 'Too wide to run across. Scan to see the bridge, take a running Jump, or swing over with Rope.')
       : tr('Klyftan är för bred att springa över. Tryck Q för att se bron, hoppa i fart eller svinga över med R.', 'Too wide to run across. Press Q to see the bridge, take a running jump (space), or swing over with R.'));
 
   // ---- gates / pickups / story triggers
@@ -634,9 +630,9 @@ function frame() {
     scanCd: tools.scanCd / 3.5, sonicCd: tools.sonicCd / 0.9, frost: G.phase === 'lobby' ? 1 : 1 - skiff.ignition / 3, phase: G.phase,
     room: roomText(), stats,
   });
-  if (touch) touch.setPhase(G.phase, {
+  if (touch.on) touch.setPhase(G.phase, {
     nearSkiff: G.phase === 'foot' && foot.pos.distanceTo(skiff.pos) < 7, rope: G.phase === 'foot' && (foot.zone.ropeOk?.(foot.pos) ?? true) && foot.zone.anchors.some((a) => a.distanceTo(foot.pos) < 80),
-    pickup: G.phase === 'foot' && G.chapter === 2 && story.maze.stones.canPick(foot.pos), throwable: G.phase === 'foot' && story.inMaze && story.maze.stones.carried > 0, maze: G.phase === 'foot' && story.inMaze,
+    pickup: G.phase === 'foot' && G.chapter === 2 && story.maze.stones.canPick(foot.pos), throwable: G.phase === 'foot' && story.inMaze && story.maze.stones.carried > 0, maze: G.phase === 'foot' && story.inMaze, hollow: G.chapter === 2,
     stones: G.chapter === 2 ? story.maze.stones.carried : 0, onRope: G.phase === 'foot' && !!foot.rope,
     call: G.phase === 'foot' && story.openSky && foot.pos.distanceTo(skiff.pos) > 12, flying: G.phase === 'drive' && skiff.flight,
   });

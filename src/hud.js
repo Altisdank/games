@@ -18,9 +18,10 @@ export const RADIO_SCRIPT = {
   gate: [['VESPER', 'Resonansportar. Flyg igenom dem så börjar svävaren sjunga. Vi kallar det flöde. Spara det tills vägen är fri.', 'Resonance gates. Thread them and the skiff starts to sing. We call that Flow. Spend it when the road opens.']],
   crystal: [['VESPER', 'Klyvningsglas i vägen. Skjut sönder det med ljudkanonen.', 'Sunder-glass on the path. Your Sonic Cannon will win that argument.']],
   salt: [['VESPER', 'Spegelslätten, en gammal havsbotten. Var försiktig, här ute ser upp och ner likadant ut.', 'The Mirror Flats. Old seabed. Careful, up and down look the same out here.']],
-  // the scanner first: at full speed the trench cuts off whatever comes second
-  descent: [['VESPER', 'Signalen blir svagare. Radion når knappt ner hit. Använd skannern, med ljud ser du det som ljuset missar.', 'Signal is thinning. The trench drinks radio. Use the scanner. Sound sees what light can\'t.'], ['LAMPLIGHTER', '… svara henne inte. Var tyst. Något där nere i mörkret lyssnar.', '… don\'t answer her. Kill your noise. The dark below is listening.']],
-  trench: [['LAMPLIGHTER', 'De flesta här nere har inga ögon. Men de har tålamod. Var så tyst du kan.', 'Most of them have no eyes down here. They have patience. Stay as quiet as you can.']],
+  // the scanner first: at full speed the trench cuts off whatever comes second. Nothing in the trench listens yet,
+  // so the unknown voice tells what waits farther down and asks for no silence here.
+  descent: [['VESPER', 'Signalen blir svagare. Radion når knappt ner hit. Använd skannern, med ljud ser du det som ljuset missar.', 'Signal is thinning. The trench drinks radio. Use the scanner. Sound sees what light can\'t.'], ['LAMPLIGHTER', '… svara henne inte. Längre ner lyssnar mörkret.', '… don\'t answer her. Farther down, the dark listens.']],
+  trench: [['LAMPLIGHTER', 'De flesta här nere har inga ögon. Men de har tålamod. De väntar under staden.', 'Most of them have no eyes down here. They have patience. They wait under the city.']],
   stall: [['VESPER', 'Magnetdimma, motorn är död. Härifrån får du gå. Ta facklan.', 'EM fog, the drive is dead. On foot from here. Take the torch.'], ['LAMPLIGHTER', 'Eld är tyst. Men den syns.', 'Fire is quiet. But it can be seen.']],
   fissure: [['LAMPLIGHTER', 'Vägen finns kvar, den syns bara inte. Skicka ut ett ljud, så svarar den.', 'The road is still there. It just forgot how to be seen. Ask it with sound.']],
   relic: [['VESPER', 'Där är den. Ankarskärvan, den första nyckeln till kärnankaret. Ta med den hem, så …', 'That\'s it. The Anchor Shard, first key to the Core Anchor. Bring it home and …'], ['LAMPLIGHTER', 'Fråga henne vilket år hon tror att det är, flygare.', 'Ask her what year she thinks it is, Drifter.']],
@@ -68,7 +69,12 @@ export class Hud {
     e.firstElementChild.style.transform = off ? `rotate(${Math.atan2(x * innerWidth, y * innerHeight)}rad)` : '';
     setText(e.lastElementChild, Math.round(dist) + ' m');
   }
-  warn(t) { if (t !== this.warnText) { this.warnText = t; setText($('warn'), t); $('warn').classList.toggle('show', !!t); } }
+  // close: one of them is at your face. Unless the caller says, every warning counts as that. On a touch screen the
+  // lesson then stands under the warning, off the lower half of the picture, where the open mouth is (style.css).
+  warn(t, close = true) {
+    if (t !== this.warnText) { this.warnText = t; setText($('warn'), t); $('warn').classList.toggle('show', !!t); }
+    if ((close = !!t && !!close) !== this.warnClose) { this.warnClose = close; $('warn').classList.toggle('close', close); }
+  }
   // The state mark (art.md 9): closed eye = hidden, a slit = one is near but has not noticed you,
   // half open with sound arcs = heard, wide open = seen.
   threat(v01, on, seen = false, heard = false) {
@@ -112,9 +118,10 @@ export class Hud {
     if (!settings.captions || document.body.classList.contains('hush')) return;
     const id = side === 'left' || side === 'right' ? 'cap-' + side : 'cap-mid', e = $(id);
     setText(e, side === 'left' ? '← ' + text : side === 'right' ? text + ' →' : side === 'behind' ? text + tr(', bakom dig', ', behind you') : text);
-    e.classList.add('show'); this.cues[id] = 2;
+    e.classList.add('show'); this.cues[id] = 2; $('caps').classList.add('on');
   }
-  toast(t) { const e = $('toast'); e.textContent = t; e.classList.remove('show'); void e.offsetWidth; e.classList.add('show'); }
+  // secs: a long line asks for more time.
+  toast(t, secs = 4.5) { const e = $('toast'); e.textContent = t; e.style.animationDuration = secs + 's'; e.classList.remove('show'); void e.offsetWidth; e.classList.add('show'); }
   objective(t) { if (t !== this.objectiveText) { this.objectiveText = t; setText($('objective'), t); } }
 
   update(dt, s) {
@@ -130,15 +137,19 @@ export class Hud {
         this.audio.voice(who, text.length); this.radioT = 2.2 + text.length * 0.055;
       } else if (this.radioT < -0.5) $('radio').classList.remove('show');
     }
-    for (const id in this.cues) if ((this.cues[id] -= dt) <= 0) { $(id).classList.remove('show'); delete this.cues[id]; }
+    for (const id in this.cues) if ((this.cues[id] -= dt) <= 0) {
+      $(id).classList.remove('show'); delete this.cues[id];
+      $('caps').classList.toggle('on', Object.keys(this.cues).length > 0);   // empty, the row gives its place back (touch)
+    }
     setText($('speed'), Math.round(s.speed * 3.6));
     $('flow-fill').style.width = (s.flow * 100).toFixed(1) + '%';
     $('flow').classList.toggle('boost', s.boost > 0.3);
     $('cd-scan').style.transform = `scaleX(${1 - s.scanCd})`;
     $('cd-sonic').style.transform = `scaleX(${1 - s.sonicCd})`;
     $('frost').style.opacity = s.frost;
-    $('vitals').style.opacity = s.phase === 'foot' ? 0.25 : 1;
-    setText($('room'), s.room || '');
+    // body.inroom: the pause screen and the end card have a line of their own for whoever is in a room
+    const room = s.room || '';
+    if (room !== this.roomText) { this.roomText = room; setText($('room'), room); document.body.classList.toggle('inroom', !!room); }
     setText($('stats'), s.stats);
   }
 }

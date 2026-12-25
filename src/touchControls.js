@@ -5,11 +5,15 @@ import { input } from './input.js';
 import { tr, getLang } from './i18n.js';
 import { setText } from './hud.js';
 
-// The main pointer decides: a laptop with a touch screen still has a mouse. Its first touch turns the buttons on (main.js).
+// The main pointer decides how the game starts: a laptop with a touch screen still has a mouse. Its first touch turns
+// the buttons on (use, below).
 export const isTouchDevice = () => new URLSearchParams(location.search).has('touch') || matchMedia('(pointer: coarse)').matches;
 
-export function initTouchControls(canvas, root) {
-  document.body.classList.add('touch');
+// on: the buttons are the controls in use from the start (a phone). onMode(on): they came into use or went out of it.
+// onCancel(): the system took a finger off Throw (a call, the notification bar); the aim is to be dropped, not thrown.
+export function initTouchControls(canvas, root, { on = true, onMode, onCancel } = {}) {
+  // body.touch is the style sheet's phone layout: the buttons, and the messages in one column.
+  document.body.classList.toggle('touch', on);
   // Every button has its own place in the grid (style.css), so one that hides never moves another.
   root.innerHTML = `
     <div id="stick"><div id="knob"></div></div>
@@ -64,14 +68,16 @@ export function initTouchControls(canvas, root) {
       let dx = e.clientX - sx, dy = e.clientY - sy; const l = Math.hypot(dx, dy);
       if (l > R) { dx *= R / l; dy *= R / l; }
       knob.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
-      const dead = (v) => (Math.abs(v) < 0.12 ? 0 : v);
+      // A thumb at rest is no step: with a beast at your face the smallest step is heard (playerOnFoot.js: a creep is a sneak).
+      const dead = (v) => (Math.abs(v) < 0.2 ? 0 : v);
       input.touch.x = dead(dx / R); input.touch.y = dead(-dy / R);
     } else if (e.pointerId === lookId) {
       input.addLook((e.clientX - lx) * 0.0052, (e.clientY - ly) * 0.0052); lx = e.clientX; ly = e.clientY;
     }
   });
   const end = (e) => {
-    if (held.delete(e.pointerId)) sync();
+    const f = held.get(e.pointerId);
+    if (f) { held.delete(e.pointerId); if (e.type === 'pointercancel' && f.hold === 'throw') onCancel?.(); sync(); }
     else if (e.pointerId === stickId) { stickId = null; input.touch.x = input.touch.y = 0; stick.style.display = 'none'; }
     else if (e.pointerId === lookId) {
       lookId = null;
@@ -98,15 +104,24 @@ export function initTouchControls(canvas, root) {
     const lift = () => { if (toggle) { if (b.dataset.fly) unsneak(); } else if (!hold) b.classList.remove('on'); };
     for (const t of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(t, lift);
   }
-  addEventListener('contextmenu', (e) => e.preventDefault());
+  addEventListener('contextmenu', (e) => { if (on) e.preventDefault(); });   // a long press; with the mouse in use the menu is the browser's
+  // The controls in use follow the last input: a touch brings the buttons, a key press or a move of the captured mouse
+  // takes them away. A phone has no keys and no mouse to capture, so there they stay. Typing a name is not playing.
+  // Out of use, a Sneak left on goes with its button: the keys have their own.
+  const use = (now) => { if (now === on) return; on = now; document.body.classList.toggle('touch', on); if (!on) unsneak(); onMode?.(on); };
+  addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch') use(true); }, true);
+  addEventListener('keydown', (e) => { if (!e.repeat && !/^text/.test(e.target?.type)) use(false); }, true);
+  addEventListener('mousemove', (e) => { if (document.pointerLockElement === canvas && (e.movementX || e.movementY)) use(false); }, true);
 
   const show = (b, on) => { b.style.display = on ? '' : 'none'; };
   let last = '';
   // Relabel buttons to match what the player is doing. Nothing on the page is touched unless something changed.
   return {
-    setPhase(phase, { nearSkiff, rope, call, flying, pickup, throwable, maze, stones = 0, onRope = false }) {
+    get on() { return on; },
+    // hollow: under the city, where the skiff cannot be. maze: the part of it with the beasts.
+    setPhase(phase, { nearSkiff, rope, call, flying, pickup, throwable, maze, hollow = maze, stones = 0, onRope = false }) {
       roping = onRope;
-      const key = [phase, nearSkiff, rope, call, flying, pickup, throwable, maze, stones, onRope, getLang()].join();
+      const key = [phase, nearSkiff, rope, call, flying, pickup, throwable, maze, hollow, stones, onRope, getLang()].join();
       if (key === last) return;
       last = key;
       const foot = phase === 'foot';
@@ -119,7 +134,7 @@ export function initTouchControls(canvas, root) {
       setText(B.drift, onRope ? tr('Klättra', 'Climb') : foot ? tr('Hoppa', 'Jump') : flying ? tr('Upp', 'Up') : tr('Drifta', 'Drift'));
       setText(B.boost, foot ? tr('Spring', 'Run') : tr('Flöde', 'Flow'));
       // In the maze there is no skiff and no cannon: Pick up and Throw have the thumb's own places, side by side.
-      setText(B.exit, foot ? tr('Ombord', 'Board') : tr('Kliv ut', 'Exit')); show(B.exit, !maze);
+      setText(B.exit, foot ? tr('Ombord', 'Board') : tr('Kliv ut', 'Exit')); show(B.exit, !hollow);
       B.exit.style.opacity = foot && !nearSkiff ? 0.35 : 1;
       setText(B.call, tr('Kalla', 'Call')); show(B.call, call);
       setText(B.sonic, tr('Ljudstöt', 'Sonic')); show(B.sonic, !maze);
