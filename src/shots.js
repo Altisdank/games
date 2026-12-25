@@ -1,26 +1,45 @@
 // The two close-ups (design/critic-round4.md): the first scare at the bars and being caught. Visual only.
 // The creature is borrowed for a moment and drawn with its face in front of the eyes (e.shot, read by
-// stalkers.animate and creatures.js); a clawed hand on the camera does the grab. With reduced motion
-// there is no view turn, no shake and no movement: the face and hand are simply there.
+// stalkers.animate and creatures.js); a clawed hand on the camera does the grab. The torch sinks and a low
+// light from the side takes over, so skin and teeth have shape. With reduced motion there is no view turn,
+// no shake and no movement: the face and hand are simply there.
 import * as THREE from 'three';
 import { grabHand } from './creatures.js';
-import { lerp, sstep, angleLerp } from './util.js';
+import { settings } from './settings.js';
+import { tileAt, colOf, rowOf, cellX, cellZ } from './maze.js';
+import { clamp, lerp, sstep, angleLerp } from './util.js';
 
-const SCARE = 1.05;                                  // seconds; the catch stays until the respawn
-const IN = new THREE.Vector3(0.37, -0.12, -0.56), OUT = new THREE.Vector3(1.05, -0.55, -0.55);
-const fwd = new THREE.Vector3();
+const SCARE = 1.05, BACK = 0.8;                      // seconds; from BACK on the beast slides home. The catch stays until the respawn
+const IN = new THREE.Vector3(0.3, -0.09, -0.54), OUT = new THREE.Vector3(1.05, -0.55, -0.55);
+const KEY = new THREE.Vector3(-0.62, -0.18, -0.3);   // the side light in a close-up: low, and well off to the left of the eye
+const BARS = 1.85;                                   // the rods stand this far from the middle of their cell, toward the cage (hollow.js)
+const fwd = new THREE.Vector3(), face = new THREE.Vector3();
+
+// The bars between the player and a caged beast: { axis, at, side }, side pointing in toward the cage. Null if there are none.
+function barsBetween(e, pos) {
+  const c = colOf(e.pos.x), r = rowOf(e.pos.z), dc = colOf(pos.x) - c, dr = rowOf(pos.z) - r, x = Math.abs(dc) >= Math.abs(dr);
+  const sc = x ? Math.sign(dc) : 0, sr = x ? 0 : Math.sign(dr);
+  if (!sc && !sr) return null;
+  for (let k = 1; k <= 3; k++) if (tileAt(c + sc * k, r + sr * k) === '=') {
+    const side = x ? -sc : sr;   // rows run down -z
+    return { axis: x ? 'x' : 'z', at: (x ? cellX(c + sc * k) : cellZ(r + sr * k)) + side * BARS, side };
+  }
+  return null;
+}
 
 export class CloseShot {
-  constructor(foot, stalkers, calm) {
-    Object.assign(this, { foot, stalkers, calm, e: null, kind: '', t: 0, shake: 0 });
+  constructor(foot, stalkers) {
+    Object.assign(this, { foot, stalkers, e: null, kind: '', t: 0, shake: 0, bars: null });
     this.hand = grabHand(); this.hand.visible = false; foot.camera.add(this.hand);
     this.dimHome = foot.dim.position.clone();
   }
+  get calm() { return settings.calm; }
   start(kind, e) {
     this.stop();
-    const f = this.foot, yaw = this.calm ? f.yaw : Math.atan2(-(e.pos.x - f.pos.x), -(e.pos.z - f.pos.z));
-    Object.assign(this, { e, kind, t: 0, yaw, yaw0: f.yaw, pitch0: f.pitch, hold: f.pos.clone() });
-    e.shot = { pos: new THREE.Vector3(), yaw: yaw + Math.PI, face: { pos: new THREE.Vector3(), look: new THREE.Vector3(), jaw: 0.6 } };
+    // The scare faces the cage for everybody, or "It cannot get out" would not be true; with reduced motion that is one cut.
+    const f = this.foot, there = Math.atan2(-(e.pos.x - f.pos.x), -(e.pos.z - f.pos.z)), scare = kind === 'scare';
+    Object.assign(this, { e, kind, t: 0, yaw: this.calm && !scare ? f.yaw : there, yaw0: f.yaw, pitch0: f.pitch, pitch: 0, hold: f.pos.clone(), bars: scare ? barsBetween(e, f.pos) : null, cut: this.calm && scare });
+    e.shot = { pos: new THREE.Vector3(), yaw: this.yaw + Math.PI, face: { pos: new THREE.Vector3(), look: new THREE.Vector3(), jaw: 0.6 } };
     this.place();
   }
   stop() {
@@ -37,38 +56,62 @@ export class CloseShot {
   // Where the face is now, in front of the eyes.
   place() {
     const { e, t, calm, foot } = this, s = e.shot, F = s.face, eye = foot.camera.position, tall = e.kind === 'watcher';
-    fwd.set(-Math.sin(this.yaw), 0, -Math.cos(this.yaw));
     let d, up, aim;
     if (this.kind === 'scare') {
-      const k = calm ? 1 : sstep(0, 0.16, t), back = calm ? 0 : sstep(0.78, SCARE, t);
-      d = lerp(tall ? 2.6 : 2.2, tall ? 1.42 : 1.15, k) + back * 1.2;
-      up = tall ? 0.02 : 0.05; aim = -0.08; F.jaw = lerp(0.35, 0.8, k);
+      const k = calm ? 1 : sstep(0, 0.16, t);
+      d = lerp(tall ? 2.6 : 2.2, tall ? 1.3 : 1.1, k);
+      up = tall ? 0.04 : 0.05; aim = -0.05; F.jaw = lerp(0.35, 0.85, k);
     } else {
       const k = calm ? 1 : sstep(0, 0.4, t), press = calm ? 0 : Math.max(0, t - 0.5) * 0.1;
-      d = lerp(tall ? 1.9 : 1.4, tall ? 1.2 : 0.8, k) - press;
-      up = tall ? 0.24 : 0.2; aim = 0.12; F.jaw = lerp(0.5, 1.3, k); F.wide = lerp(1.2, 1.75, k);
+      d = lerp(tall ? 1.9 : 1.4, tall ? 1.16 : 0.84, k) - press;
+      up = tall ? 0.1 : 0.12; aim = 0; F.jaw = lerp(0.5, 1.22, k); F.wide = lerp(1.05, tall ? 1.35 : 1.5, k);
+      // Nobody turns his view with reduced motion: the face comes to where he looks, as far up or down as a neck can.
+      if (calm) { this.yaw = foot.yaw; this.pitch = clamp(foot.pitch, -0.35, 0.35); s.yaw = this.yaw + Math.PI; }
     }
+    fwd.set(-Math.sin(this.yaw) * Math.cos(this.pitch), Math.sin(this.pitch), -Math.cos(this.yaw) * Math.cos(this.pitch));
     F.pos.copy(eye).addScaledVector(fwd, d); F.pos.y += up;
     F.look.copy(eye); F.look.y += aim;
-    s.pos.copy(foot.pos).addScaledVector(fwd, d + (tall ? 1.45 : 1.5)); s.pos.y = 0;
+    const reach = d + (tall ? 1.45 : 1.5);
+    s.pos.set(foot.pos.x - Math.sin(this.yaw) * reach, 0, foot.pos.z - Math.cos(this.yaw) * reach);
+    if (this.kind !== 'scare') return;
+    const B = this.bars;
+    if (B) {   // the chest is at the bars and no further: only the neck, the head and an arm come through
+      const o = B.axis === 'x' ? 'z' : 'x', least = B.at + B.side * (tall ? 0.6 : 1.0);
+      if ((s.pos[B.axis] - least) * B.side < 0) { s.pos[B.axis] = least; s.pos[o] = lerp(s.pos[o], e.pos[o], 0.6); }
+    }
+    // Let go: it slides back to where it really stands, so nothing jumps when the shot ends.
+    const home = calm ? 0 : sstep(BACK, SCARE - 0.03, t);
+    if (home > 0) {
+      s.pos.lerp(e.pos, home); s.yaw = angleLerp(this.yaw + Math.PI, e.yaw, home);
+      face.set(e.pos.x - Math.sin(e.yaw) * (tall ? 1.3 : 1.9), tall ? 2.7 : 0.8, e.pos.z - Math.cos(e.yaw) * (tall ? 1.3 : 1.9));
+      F.pos.lerp(face, home); F.jaw = lerp(F.jaw, 0.9, home);
+    }
   }
   // After the game camera is set: turn it to the face, move the hand, light them.
   camera(camera) {
     if (!this.e) return;
     const { t, calm, foot } = this, scare = this.kind === 'scare';
     this.shake = calm ? 0 : scare ? (t < 0.8 ? 1.8 : 0.6) : (t > 0.2 ? 1.8 : 0.8);
+    if (this.cut) { this.cut = false; foot.yaw = camera.rotation.y = this.yaw; foot.pitch = camera.rotation.x = 0; }
     if (!calm) {
       const k = sstep(0, 0.11, t);
       foot.yaw = camera.rotation.y = angleLerp(this.yaw0, this.yaw, k);
       foot.pitch = camera.rotation.x = lerp(this.pitch0, 0, k);
-      if (scare) { const rip = sstep(0.68, 0.8, t); camera.position.x += Math.sin(this.yaw) * 0.25 * rip; camera.position.z += Math.cos(this.yaw) * 0.25 * rip; }
+      if (scare) { const rip = 0.25 * sstep(0.68, 0.8, t) * (1 - sstep(0.84, SCARE - 0.03, t)); camera.position.x += Math.sin(this.yaw) * rip; camera.position.z += Math.cos(this.yaw) * rip; }
     }
     this.hand.visible = scare && t > 0.16 && t < 0.92;
     if (this.hand.visible) {
       const k = calm ? 1 : sstep(0.16, 0.3, t) * (1 - sstep(0.76, 0.92, t));
-      this.hand.position.lerpVectors(OUT, IN, k); this.hand.position.x *= Math.min(1, camera.aspect / 1.78);
-      this.hand.userData.clench(calm ? 0.5 : sstep(0.3, 0.55, t));
+      // on a narrow screen a smaller hand, nearer the edge: it must not cover the face
+      const wide = clamp((camera.aspect - 0.46) / 1.04, 0, 1);
+      this.hand.scale.setScalar(lerp(0.55, 1, wide));
+      this.hand.position.lerpVectors(OUT, IN, k); this.hand.position.x *= lerp(0.55, 1, wide);
+      this.hand.userData.clench(calm ? 0.6 : sstep(0.26, 0.55, t));
     }
-    foot.dim.position.set(-0.3, 0.35, -0.15); foot.dim.distance = 7; foot.dim.intensity = this.kind === 'catch' ? (foot.torchOn ? 1 : 4) : foot.torchOn ? 3 : 7;
+    // The torch gutters down and the light comes from the side. Only the picture: torchOn, which they see, is untouched.
+    const on = scare ? 1 - sstep(BACK, SCARE, t) : 1;
+    foot.light.intensity *= lerp(1, 0.14, on);
+    foot.dim.position.lerpVectors(this.dimHome, KEY, on); foot.dim.distance = 7;
+    foot.dim.intensity = lerp(foot.dim.intensity, foot.torchOn ? 13 : 8, on);
   }
 }
