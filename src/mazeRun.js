@@ -305,11 +305,12 @@ export class MazeRun {
     // The bridge rooms: what the planks do, and what a stone down the drop does.
     const room = ROOMS.find((m) => r >= m.r0 && r <= m.r1);
     if (room && r < room.pit.r0) {
+      const C = settings.sneakToggle ? { sv: 'tryck <b>C</b>', en: 'tap <b>C</b>' } : { sv: 'håll <b>C</b>', en: 'hold <b>C</b>' };
       if (this.stones.carried > 0) teach('drop',
-        tr('Varje steg på plankorna hörs långt bort: håll <b>C</b> och smyg. Eller kasta ner en sten i mörkret bredvid och lyssna.', 'The planks carry every step: hold <b>C</b> and sneak. Or: Drop a stone into the dark beside them, and listen.'),
-        tr('Varje steg på plankorna hörs långt bort: tryck <b>Smyg</b>. Eller kasta ner en sten i mörkret bredvid och lyssna.', 'The planks carry every step: tap <b>Sneak</b>. Or: Drop a stone into the dark beside them, and listen.'), 9, true);
+        tr(`Varje steg på plankorna hörs långt bort: ${C.sv} och smyg. Eller kasta ner en sten i mörkret bredvid och lyssna.`, `The planks carry every step: ${C.en} and sneak. Or drop a stone into the dark beside them, and listen.`),
+        tr('Varje steg på plankorna hörs långt bort: tryck <b>Smyg</b>. Eller kasta ner en sten i mörkret bredvid och lyssna.', 'The planks carry every step: tap <b>Sneak</b>. Or drop a stone into the dark beside them, and listen.'), 9, true);
       else teach('planks',
-        tr('Varje steg på plankorna hörs långt bort. Håll <b>C</b> och smyg över.', 'The planks carry every step. Hold <b>C</b> and sneak across.'),
+        tr(`Varje steg på plankorna hörs långt bort. ${C.sv[0].toUpperCase() + C.sv.slice(1)} och smyg över.`, `The planks carry every step. ${C.en[0].toUpperCase() + C.en.slice(1)} and sneak across.`),
         tr('Varje steg på plankorna hörs långt bort. Tryck på <b>Smyg</b> och gå över.', 'The planks carry every step. Tap <b>Sneak</b> and cross.'), 9);
     }
     if (r >= 14 && r <= 15 && this.stones.carried > 0) teach('aim',

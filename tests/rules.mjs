@@ -216,6 +216,17 @@ for (const [id, c, r] of [['W1', 8, 24], ['W2', 4, DEEP + 4], ['B2', 14, 22], ['
   assert(!res.by && near / met < 0.6 && long < 45, `${id}, still in the corridor at ${c},${r}: near ${(100 * near / met).toFixed(0)} % of the time, at most ${long.toFixed(0)} s in a row`);
 }
 
+// Still and dark on every corner of every round: whoever finds you in the way turns round, it does not stand in your face.
+{
+  let worst = 0, at = '', n = 0;
+  for (const d of M.ENEMIES) if (d.route.length > 1) for (const [c, r] of d.route) for (const [dx, dz] of [[0, 0], [0.5, 0], [-0.5, 0.5]]) {
+    if ('+~C'.includes(M.tileAt(c, r))) continue;   // the bridge rooms have their own check (bridge.mjs)
+    const st = stage(d.id), e = st.by(d.id); let face = 0; n++;
+    run(st, V(c, r, dx, dz), 150, () => { face = e.d < 2.2 ? face + DT : 0; if (face > worst) { worst = face; at = `${d.id} at ${c},${r}`; } return {}; });
+  }
+  assert(worst < 30, `still in the dark on a corner of its round (${n} places): the longest one stands in your face is ${worst.toFixed(0)} s${worst < 30 ? '' : ` (${at})`}`);
+}
+
 // You at the mouth of a niche, one squeezing past: it is never pushed in there.
 {
   let inside = 0;

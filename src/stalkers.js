@@ -281,8 +281,8 @@ export class Stalkers {
     e.rush = Math.max(0, e.rush - dt);
     if (!this.walk(e, goal, speed, dt)) {
       // You are standing in its way and it has already smelled you: it walks its round the other way.
-      if (patrolling && e.stuckT > 1 && !this.wayHome(e)) this.backOff(e);
-      else if (patrolling && e.stuckT > 2.5 && e.route.length > 1) { e.dir = -e.dir; this.nextLeg(e, true); e.stuckT = 0; }
+      if (patrolling && e.stuckT > 1 && !this.wayHome(e) && this.backOff(e)) return;   // no such place in a plain corridor: the next line turns it round
+      if (patrolling && e.stuckT > 2.5 && e.route.length > 1) { e.dir = -e.dir; this.nextLeg(e, true); e.stuckT = 0; }
       else if (e.state === 'investigate' && e.stuckT > 1) this.go(e, 'search');   // the sound came from right behind you
       return;
     }
@@ -380,7 +380,8 @@ export class Stalkers {
   backOff(e) {
     const from = distanceField(...this.side(e), enemyOk, false), pc = colOf(this.player.x), pr = rowOf(this.player.z); let best = null, bd = 0;
     for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) { const d = from[idx(c, r)]; if (!(d < 36) || '+C'.includes(tileAt(c, r))) continue; const away = Math.hypot(c - pc, r - pr); if (away > bd && this.clear(e, [c, r])) { bd = away; best = [c, r]; } }
-    if (!best) return; this.go(e, 'investigate', new THREE.Vector3(cellX(best[0]), 0, cellZ(best[1]))); e.lured = true; e.slideT = 0; e.stuckT = 0;
+    if (!best) return false;
+    this.go(e, 'investigate', new THREE.Vector3(cellX(best[0]), 0, cellZ(best[1]))); e.lured = true; e.slideT = 0; e.stuckT = 0; return true;
   }
 
   // around: skip the points it can only reach through the cell you stand in.

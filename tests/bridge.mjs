@@ -346,7 +346,7 @@ const down = (c, r) => new THREE.Vector3(cellX(c), -1.1, cellZ(r));   // where a
   // the first bank teaches the planks, and with a stone in the hand, the drop
   at(8, near1); story.taught.clear(); story.teachT = 0; maze.stones.carried = 0; tick(0.2);
   const first = story.teachText; story.teachT = 0; maze.stones.carried = 1; tick(0.2);
-  check(/planks/i.test(first) && /Drop a stone into the dark/.test(story.teachText), `at the first bank: "${first.replace(/<[^>]+>/g, '')}", then with a stone "${story.teachText}"`);
+  check(/planks/i.test(first) && /drop a stone into the dark/.test(story.teachText), `at the first bank: "${first.replace(/<[^>]+>/g, '')}", then with a stone "${story.teachText}"`);
 
   // walking on the planks creaks, sneaking does not
   at(b1c, b1r); sounds.length = 0; tick(4, keys({ y: 1 })); const walked = heardN('boardCreak');
