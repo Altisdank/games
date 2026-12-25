@@ -1,6 +1,6 @@
 # Bridge rooms (owner's wishes 12 to 14)
 
-Big dark rooms where you cannot see the far side, a narrow bridge over a drop, sneak or be taken. A stone thrown down the drop lures a Listener over the edge to its death; the others hear it and hunt you harder. Written 2026-12-23, before the code. Numbers go in `TUNE.maze.bridge` and `TUNE.maze.fury`.
+Big dark rooms where you cannot see the far side, a narrow bridge over a drop, sneak or be taken. A stone thrown down the drop lures a Listener over the edge to its death; the others hear it and hunt you harder. Written 2026-12-23, before the code; built 2026-12-25 (see "As built" at the end, which wins where the two differ). Numbers are in `TUNE.maze.bridge` and `TUNE.maze.fury`.
 
 ## New tiles (`src/maze.js`)
 | Tile | Means | Player | Enemy body | Sight and sound |
@@ -75,3 +75,19 @@ The player must understand it without a manual: the howl, a line on the screen (
 
 ## Tests
 Grid checks; the bridge is wide enough to walk and narrow enough to fall from; a fall returns to the bank; a stone over the drop makes noise and disappears; the room 1 Listener hears it, reaches the edge and dies; the others get furious and calm down after 45 s; furious, but the player still and dark: not caught; sneaking the whole bridge: not caught; walking it: chased; caught afterwards: the dead stay dead, no fury left. Counts: the rooms add no lights and no new shader programs after the maze has been shown once.
+
+## As built (2026-12-25)
+Where: `src/maze.js` (grid, tiles, `PITS`, `ROOMS`, `bridgeDeck`, `floorAt`), `src/hollow.js` (`buildRooms`: floor in stretches, pits, island, planks, platforms, roofs; the fall), `src/stones.js` (a stone over the edge), `src/stalkers.js` (`edgeFor`, the states `reach` and `fall`, `enrage`, `rage`), `src/mazeRun.js` (texts, `stoneFell`, `fell`, `friendFell`, `playerFell`, `planks`), `src/tuning.js`. Tests: `tests/bridge.mjs` (plain Node) and the smoke section `bridge`.
+
+What differs from the text above, or was not decided there:
+- **The grid has 63 rows.** Room 1 is rows 26 to 34 (pit 28 to 32), room 2 rows 48 to 58 (pit 50 to 56). `CLIMB_Z` follows the number of rows. Six gates: door, sleeper, galleries, bridge, last door, chasm.
+- **A stone down a pit is heard by everyone in that room, wherever they stand** (and by others within the ordinary 28 m). Without that, a throw while the Listener was at the far end of its walk did nothing, and the stone was gone. Each goes to the edge nearest itself, so one from the galleries behind you comes to your own bank.
+- **The Listener of room 1 paces the edge row itself**, so it is at the lip within a second or two: lean 1.2 s, cry, and the body lands 2.5 s after it stepped out. The whole thing takes 4 to 5 s. Running or walking near it while it leans turns it on you instead.
+- **A fall ends 6 m down**, not at the bottom: a scream, black, and you stand on the bank (or the island) you last stood on. Below the floor only the pit is open, so nobody drifts in under a bank. The scream is heard at 30 m by Listeners and 18 m by Stares; they come to look at where you fell, they do not chase.
+- **A beast is `dead`, never `off`.** A retry keeps the dead dead and ends the fury; a new run brings everyone back. A continued run (Continue on the start screen) does not remember the dead yet.
+- **Fury**: 60 m along the floor from the edge, howls from 1 s after the body lands and 0.4 to 1.2 s apart (four voices at most), 1.5 s standing, then a run to the edge (each its own cell along the bank), 45 s from the howl. Chase 1.12 times faster, a walk or a run heard 1.3 times further, a lost trail kept twice as long, 7 s of searching. A sleeper leaves its door for it and goes back afterwards. The screen says "They know. Hide." for the first six seconds.
+- **Planks**: 1.6 m wide, boards across with a gap here and there, a beam under each side, a rope up into the dark at each cell, two posts and a small oil lamp where they meet a bank. A walk or a run on them is heard twice as far and creaks; a sneak does not.
+- **With a friend**: his stone down a pit is heard by your beasts too. When one of his falls, yours hear the cry and are furious; your own copy of it is removed only if it is far from you (over 30 m along the floor and not after you), otherwise each keeps his own.
+- **Not built**: the cold light is only a faint haze standing in the pit (nobody has judged it on a real screen); the "dying lamp" gives no light of its own (no light may be added: only its flame is seen); the Stare of room 2 paces, it does not stand and look out.
+
+Not verified by anybody: whether the rooms frighten, whether 45 s of fury is too long or too short, how the falling cry and the howls sound, and the look on a real graphics card. All numbers are first guesses and want a playtest by the owner.
