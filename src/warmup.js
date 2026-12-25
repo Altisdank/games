@@ -1,7 +1,7 @@
 // Every shader is built before play. A shader that is first built when something comes into view stops the game
 // for a moment, and those moments were the worst ones: stepping out, the maze, the first creature, the first scan.
 //   start()   behind the start screen: hands every material to the graphics driver, which works in parallel.
-//   finish()  draws everything once, hidden or not, into a tiny picture: that also builds the shadow shaders,
+//   finish()  draws everything once, hidden or not, into tiny pictures of each kind play draws into: that also builds the shadow shaders,
 //             and sends the models and pictures of all chapters to the graphics card.
 // It only holds while the number and kind of lights never change (see tests/shaders.mjs).
 import * as THREE from 'three';
@@ -42,8 +42,12 @@ function shadowSwitches(kinds) {
 }
 
 // extras: objects that are not in the scene yet (a friend's figure); variants: [on, off] looks a material can switch to.
-export function warmup({ renderer, scene, camera, extras = [], variants = [], passes = () => {} }) {
-  const tiny = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType });   // shaders differ by target: never the screen
+// samples: every edge-smoothing count the scene's own target can have in play (quality.js). A driver prepares its
+// drawing for a kind of target the first time something is drawn into it: with smoothing in play and none here, the
+// first sight of the caves, the maze and the first beast each still cost one long frame (measured in software rendering).
+export function warmup({ renderer, scene, camera, extras = [], variants = [], passes = () => {}, samples = [0] }) {
+  // shaders differ by target: never the screen
+  const targets = [...new Set(samples)].map((n) => new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: n, resolveDepthBuffer: false })), tiny = targets[0];
   let state = 'idle';
   const compile = () => {
     const old = renderer.getRenderTarget();
@@ -62,11 +66,13 @@ export function warmup({ renderer, scene, camera, extras = [], variants = [], pa
       o.visible = !o.isLight || lit.has(o); o.frustumCulled = false;
       if (o.isLight && o.castShadow && o.shadow) o.shadow.needsUpdate = true;
     });
-    renderer.setRenderTarget(tiny);
-    renderer.render(scene, camera);
-    for (const [on] of variants) on();
-    renderer.render(scene, camera);
-    for (const [, off] of variants) off();
+    for (const t of targets) {
+      renderer.setRenderTarget(t);
+      renderer.render(scene, camera);
+      for (const [on] of variants) on();
+      renderer.render(scene, camera);
+      for (const [, off] of variants) off();
+    }
     renderer.setRenderTarget(old);
     for (const [o, v, c] of was) { o.visible = v; o.frustumCulled = c; }
     scene.remove(...extras, sides); sides.userData.free();
@@ -87,7 +93,7 @@ export function warmup({ renderer, scene, camera, extras = [], variants = [], pa
     finish() {
       if (state === 'done') return;
       state = 'done';
-      drawAll(); passes(); tiny.dispose();
+      drawAll(); passes(); targets.forEach((t) => t.dispose());
     },
   };
   return w;

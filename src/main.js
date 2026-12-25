@@ -125,7 +125,7 @@ const ray = new THREE.Raycaster();
 let tunnelBlack = TUNE.maze.tunnel.black;
 // Shaders are built behind the start screen, for everything that can come into view later.
 const warm = warmup({
-  renderer, scene, camera, extras: [remotes.spare],
+  renderer, scene, camera, extras: [remotes.spare], samples: levels.map((l) => l.samples),
   variants: Object.entries(creatures.BODY_MATS || {}).map(([kind, mats]) => {   // the scan's look through walls
     const glow = mats.map((m) => m.emissive.clone());
     return [() => creatures.setXray(kind, 1), () => { creatures.setXray(kind, 0); mats.forEach((m, i) => m.emissive.copy(glow[i])); }];
