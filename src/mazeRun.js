@@ -358,6 +358,7 @@ export class MazeRun {
     this.stones.carried = Math.max(1, this.stones.carried);
     this.stalkers.reset(TUNE.maze.grace, r);
     this.jolt = 0; this.yank = null; this.shot.stop(); this.hushT = 0; this.foot.held = false; this.relight = true; this.furyT = 0;
+    Object.assign(this.fear, { panic: Math.min(this.fear.panic, 0.15), throb: 0, pulse: 0 });   // he still pants, but the red at the edges of his eyes stays behind in the black
   }
   // The eye has had the whole black to get used to the dark: the room can be made out as soon as the picture is back.
   darkEye() { const f = this.foot, M = TUNE.maze; f.darkT = M.adaptDelay + M.adaptTime; f.adapt = 1; f.dim.intensity = M.dimLight; }

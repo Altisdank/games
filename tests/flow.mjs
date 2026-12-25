@@ -108,6 +108,10 @@ const fresh = (seen = true) => {
   const [one] = M.ROOMS; fresh(); st.reset(0); story.alone = 5.6; at(8, one.pit.r0 + 1); play(5); const early = says(); play(1.5);
   check(!/planks/.test(early) && /planks/.test(says()), `on the planks when the verdict goes: "${says()}"`);
 }
+{ // the red at the edges of the eyes belongs to the catch, not to the try after it
+  fresh(); at(9, 21); st.reset(0); maze.fear.scare(0.85); play(1); const was = maze.look.throb; maze.respawn(); play(0.5);
+  check(was > 0.4 && maze.look.throb < 0.2, `a retry starts without the red veins (${was.toFixed(2)} -> ${maze.look.throb.toFixed(2)})`);
+}
 { // a bridge room has nothing to hide in, and the lesson about the planks agrees with what is said there
   const [, two] = M.ROOMS; fresh(); at(8, two.r0); st.reset(0); only('B6'); foot.torchOn = false; const e = foe('B6'); play(0.1);
   const near = (c, r) => { at(c, r); e.pos.set(cellX(c) + 8, 0, cellZ(r) + 0.1); st.go(e, 'search', foot.pos); e.sus = 0.2; Object.defineProperty(e, 'pathDist', { configurable: true, get: () => 8, set() {} }); story.taught.clear(); story.teachT = 0; const t = [maze.warning(), (play(1 / FPS), says())]; delete e.pathDist; e.pathDist = 8; return t; };
