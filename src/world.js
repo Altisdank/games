@@ -7,6 +7,7 @@
 import * as THREE from 'three';
 import { clamp, lerp, sstep, fbm, mulberry } from './util.js';
 import { patchLook, scanUniforms, flames, rockTexture, plateTexture, grime, PAL, beamMaterial } from './look.js';
+import { buildCity, CITY_FLOOR } from './city.js';
 
 export { scanUniforms };
 
@@ -82,7 +83,7 @@ export function buildAnchors(parent, list) {
 const C = (hex) => new THREE.Color(hex);
 
 function buildTerrain(scene, mobile) {
-  const mat = patchLook(new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.96, metalness: 0 }), { strata: true });
+  const mat = patchLook(new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.96, metalness: 0 }), { strata: true, ground: CITY_FLOOR });
   const cell = mobile ? 5 : 4, X0 = -280, X1 = 280, Z0 = 130, Z1 = -1220, chunkLen = 150;
   const sand = C(0xc9a676), dune = C(0xa98458), salt = C(0xe6e0cf), rock = C(0xb27a48), rust = C(0x8e4f2c),
     gold = C(0xc9a35c), slate = C(0x4a4f5c), deep = C(0x3a3e4a), soot = C(PAL.soot), col = C(0);
@@ -413,8 +414,8 @@ export function createWorld(scene, { mobile = false } = {}) {
   }
   scene.add(flames(lanterns));
 
-  // ------------------------------------------------ Sunder-glass crystals: cloudy salt-glass, not lit from within
-  const crystalMat = patchLook(new THREE.MeshStandardMaterial({ color: 0xd4e0da, metalness: 0.05, roughness: 0.22, flatShading: true, transparent: true, opacity: 0.9, envMapIntensity: 1.4 }), { ink: false });
+  // ------------------------------------------------ Sunder-glass crystals: salt-glass full of breaks, not lit from within
+  const crystalMat = patchLook(new THREE.MeshStandardMaterial({ color: 0x9dc2b8, metalness: 0.05, roughness: 0.12, flatShading: true, transparent: true, envMapIntensity: 1.4 }), { ink: false, glass: { cap: 0.42, clear: 0.34, size: 2.6 } });
   const shardGeo = new THREE.OctahedronGeometry(1, 0);
   const addCrystal = (x, z, r) => {
     const g = new THREE.Group(); const y = terrainHeight(x, z);
@@ -436,7 +437,8 @@ export function createWorld(scene, { mobile = false } = {}) {
 
   // ------------------------------------------------ the drowned city
   const winTex = windowTexture();
-  const ruinMat = patchLook(new THREE.MeshStandardMaterial({ color: 0xb0a898, roughness: 0.88, metalness: 0.05 }), { tri: { side: winTex, top: rockTexture(33, { size: 256, strata: 0.09 }), scale: 1 / 24 } });
+  const cityStone = rockTexture(33, { size: 256, strata: 0.09 });
+  const ruinMat = patchLook(new THREE.MeshStandardMaterial({ color: 0xb0a898, roughness: 0.88, metalness: 0.05 }), { tri: { side: winTex, top: cityStone, scale: 1 / 24 } });
   const ruins = [];
   for (let i = 0; i < 26; i++) {
     const z = -915 - rnd() * 200, side = rnd() < 0.5 ? -1 : 1;
@@ -456,14 +458,6 @@ export function createWorld(scene, { mobile = false } = {}) {
   });
   ruinMesh.castShadow = ruinMesh.receiveShadow = true; ruinMesh.frustumCulled = false;
   scene.add(ruinMesh);
-  // Old street lamps that somebody still keeps burning: small fires along the way to the pillar.
-  scene.add(flames([-930, -955, -980, -1030, -1050, -1072].map((z, i) => { const x = centerX(z) + (i % 2 ? 9 : -9); return { x, y: terrainHeight(x, z) + 2.6, z, s: 0.9 }; })));
-  {
-    const posts = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.12, 0.16, 2.4, 5), hoopMat, 6);
-    [-930, -955, -980, -1030, -1050, -1072].forEach((z, i) => { const x = centerX(z) + (i % 2 ? 9 : -9); posts.setMatrixAt(i, M.makeTranslation(x, terrainHeight(x, z) + 1.2, z)); });
-    scene.add(posts);
-  }
-
   // Rope hooks only exist inside the cavern of the drowned city (z below -860). Open sky and the trench have none.
   const anchors = [];
   for (let i = 3, z = -872; z >= -1136; i++, z -= 24) {
@@ -500,6 +494,12 @@ export function createWorld(scene, { mobile = false } = {}) {
     addHidden(b, 'beacon');
   }
 
+  // The street itself (city.js). Left open: the beacons, the ground under the hooks' landing, the shrine and the way down behind it.
+  const hatchZ = -1103, city = buildCity(scene, {
+    ground: terrainHeight, fissureZ, walkable: (x, z) => wallFactor(x, z) < 0.1, ruins, stone: cityStone, colliders, platforms, mobile,
+    keep: [...hiddens.filter((h) => h.kind === 'beacon').map((h) => [h.mesh.position.x, h.mesh.position.z, 1.2]), [centerX(-1085), -1085, 5], [centerX(hatchZ), hatchZ, 6.5]],
+  });
+
   // The Anchor Shard — objective of the slice: a bone-white splinter on a carved plinth, braziers either side.
   const rz = -1085, rx = centerX(rz), ry = terrainHeight(rx, rz);
   const relic = new THREE.Group(); relic.position.set(rx, ry, rz); scene.add(relic);
@@ -507,18 +507,19 @@ export function createWorld(scene, { mobile = false } = {}) {
   const ped = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 2.2, 1.4, 6), plinth); ped.position.y = 0.7; ped.castShadow = ped.receiveShadow = true; relic.add(ped);
   for (const s of [-1, 1]) { const b = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.25, 1.4, 6), hoopMat); b.position.set(s * 4, 0.7, 0); relic.add(b); }
   relic.add(flames([{ x: -4, y: 1.9, z: 0, s: 1.6 }, { x: 4, y: 1.9, z: 0, s: 1.6 }]));
-  // four long splinters of one broken thing, bone-white and just barely lit from within
-  const splinter = (r0, h, sides, x, z, lean, turn, y) => new THREE.CylinderGeometry(0.02, r0, h, sides, 2).translate(0, h / 2, 0).applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(lean, turn, lean * 0.6))).translate(x, y, z).toNonIndexed();
+  // one long splinter of clear stone and the shorter ones that broke with it: cut faces, sharp at both ends
+  const splinter = (r0, h, sides, x, z, lean, turn, y) => fuse([new THREE.CylinderGeometry(r0 * 0.74, r0, h * 0.62, sides).translate(0, h * 0.31, 0), new THREE.CylinderGeometry(0, r0 * 0.74, h * 0.38, sides).translate(0, h * 0.81, 0), new THREE.CylinderGeometry(r0, 0, h * 0.3, sides).translate(0, -h * 0.15, 0)])
+    .applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(lean, turn, lean * 0.6))).translate(x, y, z);
   const shard = new THREE.Mesh(fuse([
-    splinter(0.42, 3.0, 5, 0, 0, 0.05, 0.3, -1.1), splinter(0.27, 2.2, 4, 0.24, 0.1, -0.09, 1.1, -1.0), splinter(0.22, 1.7, 5, -0.22, 0.14, 0.1, 2.4, -1.05), splinter(0.2, 1.3, 4, 0.05, -0.26, -0.13, 0.2, -0.95),
-    splinter(0.4, 1.0, 5, 0, 0, Math.PI, 0.3, -1.05)]), new THREE.MeshStandardMaterial({ color: 0x8d8472, emissive: 0xc9b48a, emissiveIntensity: 0.07, roughness: 0.3, metalness: 0.05, flatShading: true }));
+    splinter(0.36, 2.9, 6, 0, 0, 0.05, 0.3, -0.75), splinter(0.21, 1.8, 5, 0.36, 0.12, -0.2, 1.1, -0.7), splinter(0.18, 1.45, 5, -0.34, 0.16, 0.26, 2.4, -0.72), splinter(0.15, 1.05, 4, 0.06, -0.36, -0.36, 0.2, -0.7)]),
+  patchLook(new THREE.MeshStandardMaterial({ color: 0xe9dfc4, emissive: 0xc98a45, emissiveIntensity: 0.1, roughness: 0.16, metalness: 0.05, flatShading: true }), { ink: false, scan: false, glass: { cap: 0.8, clear: 1, size: 0.5, lit: 0.95 } }));
   shard.position.y = 3.4; relic.add(shard);
   const relicLight = new THREE.PointLight(0xffb36b, 30, 40, 2); relicLight.position.set(-3.6, 6.4, 3.4); relic.add(relicLight);   // to one side and above, so the splinters get a light and a dark side
   const halo = new THREE.Mesh(new THREE.TorusGeometry(2.2, 0.07, 6, 40), new THREE.MeshStandardMaterial({ color: 0xb9823f, metalness: 0.8, roughness: 0.35 }));
   halo.position.y = 3.4; relic.add(halo);
   // a shaft of daylight falling through a crack far above
   const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 2.2, 120, 12, 1, true),
-    beamMaterial(0xdcd3bc, 0.45, { fadeBottom: false }));
+    beamMaterial(0xdcd3bc, 0.45, { fadeBottom: false, lift: [0.05, 0.17, 16, 48] }));
   beam.position.y = 60; beam.visible = false; relic.add(beam);
   const relicState = { pos: new THREE.Vector3(rx, ry + 2, rz), taken: false };
 
@@ -552,7 +553,7 @@ export function createWorld(scene, { mobile = false } = {}) {
   }
 
   const state = { abyss: 0, time: 0 };
-  let frame = 0;
+  let frame = 0, camera = null;
   const fogSun = C(0xd9c7a6), fogAbyss = C(0x2c3335);   // mist paler than the stone: the towers stand dark against it
 
   // cave = { fog, density, light } while the camera is inside the Hollow.
@@ -602,12 +603,14 @@ export function createWorld(scene, { mobile = false } = {}) {
     beam.visible = !relicState.taken && t > 0.5;
     shard.rotation.y += dt * 0.7; halo.rotation.x = state.time * 0.6; halo.rotation.y = state.time * 0.4;
     shard.position.y = 3.4 + Math.sin(state.time * 1.3) * 0.15;
+    if (relicState.taken || cave) city.dread.end();
+    else city.update(dt, camera ||= scene.children.find((o) => o.isCamera));
     relicLight.intensity = relicState.taken ? 0 : 30 + Math.sin(state.time * 3) * 6;
   }
 
   const api = {
     shadowEvery: 1,
-    ...zone, sunDir, deck, gates, crystals, hiddens, relic: relicState, colliders, state, sky,
+    ...zone, sunDir, deck, gates, crystals, hiddens, relic: relicState, city, colliders, state, sky,
     terrainHeight, groundAt, wallFactor, wallNormal, resolveCircle, update,
     openDoor() { doorTarget = 1; },
     reveal(h) { if (h.taken) return; h.revealed = true; h.glow = 1; h.mesh.visible = true; h.edges.visible = true; },
