@@ -1,7 +1,7 @@
 // One run through the Hollow maze: checkpoints, gates and guidance, stones, the things in the dark,
 // warnings, lessons, ambience and the scan route. story.js owns the chapters and hands the maze over to this.
 import * as THREE from 'three';
-import { GATES, EXIT, ENEMIES, CHECKPOINTS, CELL, ROWS, EXIT_FIELD, ROOMS, cellX, cellZ, colOf, rowOf, tileAt, idx, stepToExit, blocksBody, tileAtPos, HALL_Z, CLIMB_Z } from './maze.js';
+import { GATES, EXIT, ENEMIES, CHECKPOINTS, CELL, ROWS, EXIT_FIELD, ROOMS, cellX, cellZ, colOf, rowOf, tileAt, idx, stepToExit, blocksBody, tileAtPos, HALL_Z, CLIMB_Z, atPit } from './maze.js';
 import { Stalkers } from './stalkers.js';
 import { Stones } from './stones.js';
 import { Fear } from './fear.js';
@@ -397,6 +397,7 @@ export class MazeRun {
     const st = this.stalkers, e = st.list.find((e) => e.id === id);
     if (!e || e.dead || e.sealed || e.kind !== 'blind' || !this.foot.inMaze) return;   // only what can fall, and only for who is down here
     const spot = at || e.pos.clone();
+    if (!atPit(spot.x, spot.z)) return;   // nothing falls where there is no drop: a friend's word cannot call them to your feet
     const near = Math.hypot(spot.x - this.foot.pos.x, spot.z - this.foot.pos.z) < TUNE.maze.fury.range;
     if (near) this.soundAt(spot, (pan, vol) => this.audio.fallCry?.(pan, vol * 0.6, true));
     if (st.enrage(spot) && this.hunted) this.furyT = 6;

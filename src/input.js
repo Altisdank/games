@@ -51,6 +51,7 @@ export function initInput(canvas) {
     if (!e.repeat && input.onFoot && canSneak(e.code) && !document.body.classList.contains('paused')) sneak = !sneak;   // not from the pause screen
     if (e.code.startsWith('Shift')) sneak = false;   // running wins over a sneak left on
     keys.add(e.code);
+    if (e.code === 'Space' && e.target.tagName === 'BUTTON') return;   // Space presses a focused button
     if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
   });
   addEventListener('keyup', (e) => keys.delete(e.code));

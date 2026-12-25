@@ -60,6 +60,7 @@ function rooted(body) {
 const stare = stareBody(1), listener = listenerBody(2), hand = grabHand();
 for (const [name, body] of [['the Stare', stare], ['the Listener', listener], ['the grabbing hand', hand]]) {
   body.updateMatrixWorld(true);
+  named(body, 'lid').forEach((l) => l.removeFromParent());   // a cap over the eyeball: open by design
   const t = torn(body); assert(t.bad.length === 0 && t.meshes >= 3, `${name}: no seam is torn open (${t.meshes} shapes${t.bad.length ? ', open edges: ' + t.bad.join('; ') : ''})`);
 }
 for (const [name, body] of [['the Stare', stare], ['the Listener', listener]]) {

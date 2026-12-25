@@ -664,11 +664,15 @@ section('hostleft', async () => {
   await answer(page); await W(page, 300);
   g = await link(page);
   check(/Back in contact/i.test(g.toast) && !g.retrying && g.connected && g.others === 1 && await ev(page, () => __conn.sent.some((d) => d.k === 'hello')), `the host answers again: back in the room (${JSON.stringify(g)})`);
+  // He has a game of his own saved, further on than this one, and came by the invitation link.
+  await ev(page, () => { localStorage.setItem('aetheris-run', JSON.stringify({ v: 1, chapter: 3, cp: null, beacons: 4, gates: 12, caught: 0, elapsed: 900 })); history.replaceState(null, '', location.search + (location.search ? '&' : '?') + 'room=ABCD'); });
   // A host who says goodbye is gone at once, with no tries.
   await ev(page, () => __conn.emit('data', { k: 'bye', id: 'host' })); await W(page, 300);
   g = await link(page);
   check(/host left/i.test(g.toast) && !g.room && !g.retrying && !g.others && !g.connected && g.chapter === 2, `the host leaves: you are told and play on where you were (${JSON.stringify(g)})`);
   check(await blur(page), 'and the game can pause again');
+  const kept = await ev(page, () => [JSON.parse(localStorage.getItem('aetheris-run')).gates, new URL(location.href).searchParams.get('room')].join());
+  check(kept === '12,', `his own saved game, further on, is still there, and the dead invitation is out of the address (${kept})`);
   // A link that never comes back: every try fails (about half a minute), then you are on your own and can pause.
   const lone = await open(); await ev(lone, standIn);
   await lone.fill('#code', 'ABCD'); await joinIn(lone);
@@ -677,6 +681,7 @@ section('hostleft', async () => {
   await lone.waitForFunction(() => !__aetheris.net.retrying && !__aetheris.net.room, null, { timeout: 90000, polling: 200 }).catch(() => {});
   g = await link(lone);
   check(/Could not get back/i.test(g.toast) && !g.room && !g.retrying && !g.connected && g.chapter === 2 && await blur(lone), `a link that never comes back: after the tries you are on your own, and can pause (${JSON.stringify(g)})`);
+  check(await ev(lone, () => JSON.parse(localStorage.getItem('aetheris-run') || '{}').chapter) === 2, 'and with nothing saved before, this game is saved like one of your own');
 });
 
 // ================================================================== phone

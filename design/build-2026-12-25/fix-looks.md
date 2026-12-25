@@ -175,3 +175,8 @@ SEEN IN OTHER PEOPLE'S FILES, not touched:
 - `src/playerOnFoot.js`: the torch's sparks are orange squares in every picture (audit 5).
 - `src/vehicle.js`: on foot beside the skiff its hull is one flat bright orange plate in the torchlight (`city-on-foot-right`).
 - `tests/maze-shots.mjs`, group `chase`: the picture shows a dark passage and one eye glint; the Stare is 9 m off and has not begun to run.
+
+## after the merge (by the lead)
+The Stare's eyes read as a cartoon's surprise: a small iris in clean white. Now a wide animal iris, a white gone yellow
+and bloodshot, and a slanting upper lid of its own hide (`LID`, one small mesh per eye, the skull's material). Seen in the scare
+and the catch, torch on and out. `e.floor` is set by `stalkers.js`; the wiring above is applied where it still held.

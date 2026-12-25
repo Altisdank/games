@@ -384,6 +384,7 @@ const down = (c, r) => new THREE.Vector3(cellX(c), -1.1, cellZ(r));   // where a
   walker.place(cellX(8), 0, cellZ(pit2.r0 - 1), 0); tick(0.2);
   const mine = st.list.find((e) => e.id === L2), other = st.list.find((e) => e.id === S2), edge = new THREE.Vector3(cellX(8), 0, cellZ(pit2.r1 + 1) + 1.5);
   const far = mine.pathDist; maze.friendFell(L2, edge); const gone = mine.dead; tick(3);
+  { const was = st.list.map((e) => e.fury); maze.friendFell(L1, new THREE.Vector3(cellX(8), 0, cellZ(20))); check(st.list.every((e, i) => e.fury <= was[i]) && !st.list.find((e) => e.id === L1).dead, 'a friend says it fell where there is no drop: nobody comes'); }
   maze.friendFell('w0', edge); maze.friendFell('W1', edge); maze.friendFell('nobody', edge);
   check(far > 30 && !gone && other.furyT > 0 && !st.list.find((e) => e.id === 'w0').dead && !st.list.find((e) => e.id === 'W1').dead, `a friend's Listener fell: yours lives on (${far.toFixed(0)} m off), and the Stare is furious; nothing that cannot fall is ever removed`);
   maze.reset(); Object.assign(maze, { entered: true, scared: true, visited: true, sinceEnter: 99 }); st.reset(0);

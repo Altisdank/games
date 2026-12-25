@@ -246,7 +246,9 @@ function friendMoved(r, was) {
   net.onLost = () => { farewell(); hud.toast(tr('Tappade kontakten. Försöker igen …', 'Lost contact. Trying again …')); };
   net.onBack = () => hud.toast(tr('Kontakten är tillbaka', 'Back in contact'));
   net.onClosed = (why) => {
-    farewell(); G.mode = 'solo'; saveRun(story);   // alone from here on: a solo game, saved like one
+    farewell(); G.mode = 'solo'; story.left = true; saveRun(story);   // alone from here on: a solo game, saved like one
+    // The invitation is dead: without it in the address a reload offers Continue.
+    const here = new URL(location.href); here.searchParams.delete('room'); history.replaceState(history.state, '', here);
     hud.toast(why === 'left' ? tr('Värden gick. Du är ensam nu.', 'The host left. You are on your own now.') : tr('Fick inte tillbaka kontakten. Du är ensam nu.', 'Could not get back in contact. You are on your own now.'));
   };
   // Every message has been through netGuard.js: known kind, known fields, sane numbers.

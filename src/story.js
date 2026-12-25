@@ -54,10 +54,15 @@ const readTime = (text) => Math.min(9, Math.max(4.5, 1.5 + 0.35 * text.split(/\s
 const SAVE = 'aetheris-run';
 const count = (v, max) => (Number.isFinite(v) ? Math.max(0, Math.min(max, Math.floor(v))) : 0);
 // Written on the way down, at every checkpoint and under the open sky. cp: null = still in the swing cave.
+// left: alone since the host went. A game of your own saved earlier is then written over only by one that got further.
+const depth = (s) => (s.chapter === 3 ? 1e6 : 0) + (s.cp ? CHECKPOINTS.findIndex(([c, r]) => c === s.cp[0] && r === s.cp[1]) + 1 : 0);
 export function saveRun(story) {
   const { G, maze } = story;
   if (G.mode !== 'solo' || G.chapter < 2 || G.won) return;
   const run = { v: 1, rows: ROWS, chapter: G.chapter, cp: G.chapter === 2 && maze.entered ? maze.cp : null, beacons: G.beacons, gates: G.gates, caught: story.caughtCount, elapsed: Math.round(G.time - G.startTime) };
+  const own = story.left && !story.leftSaved ? loadRun() : null;
+  if (own && depth(own) >= depth(run)) return;
+  story.leftSaved = !!story.left;
   try { localStorage.setItem(SAVE, JSON.stringify(run)); } catch (e) { /* storage blocked: no saving */ }
 }
 export function clearRun() { try { localStorage.removeItem(SAVE); } catch (e) { /* storage blocked */ } }
@@ -190,7 +195,7 @@ export class Story {
   }
 
   finish() {
-    this.G.won = true; this.audio.relic(); if (this.G.mode === 'solo') clearRun();
+    this.G.won = true; this.audio.relic(); if (this.G.mode === 'solo' && (!this.left || this.leftSaved)) clearRun();
     const G = this.G, min = Math.floor((G.time - G.startTime) / 60), sec = String(Math.floor((G.time - G.startTime) % 60)).padStart(2, '0');
     $('end-stats').textContent = tr(
       `Skärvan bärgad, labyrinten överlistad, himlen läkt. Tid ${min}:${sec}, fyrar ${G.beacons} av 4, gånger tagen: ${this.caughtCount}.`,

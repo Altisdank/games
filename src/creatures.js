@@ -549,15 +549,15 @@ const EYE_GLOW = PAINT && (() => {
   g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 })();
-// The eyeball, painted from the pupil (top row) backward: pinprick, a small iris, dark rim, and white all round it,
-// bloodshot: an eye held far too wide open. [colour, glow]
+// The eyeball, painted from the pupil (top row) backward: pinprick, a wide animal iris, dark rim, and round it a white
+// gone yellow and bloodshot. Clean white all round a small iris read as a cartoon's surprise. [colour, glow]
 const EYE_MAPS = PAINT ? (() => {
   const make = (draw) => { const c = document.createElement('canvas'); c.width = 256; c.height = 128; draw(c.getContext('2d')); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping; t.anisotropy = 4; return t; };
-  const P = 2.6, I = 11;   // rows: edge of the pupil, edge of the iris
+  const P = 3.2, I = 25;   // rows: edge of the pupil, edge of the iris
   const iris = (g, r) => { for (let x = 0; x < 256; x++) { const k = 0.55 + 0.45 * r(); const gr = g.createLinearGradient(0, P, 0, I); gr.addColorStop(0, `rgb(${225 * k},${196 * k},${120 * k})`); gr.addColorStop(0.6, `rgb(${170 * k},${122 * k},${50 * k})`); gr.addColorStop(1, `rgb(${90 * k},${36 * k},${12 * k})`); g.fillStyle = gr; g.fillRect(x, P, 1, I - P); } };
   const color = make((g) => {
-    const r = rand(17), bg = g.createLinearGradient(0, I, 0, 60);   // the white goes raw and then dark where it turns into the socket
-    bg.addColorStop(0, '#d3d6cc'); bg.addColorStop(0.32, '#bdb6a8'); bg.addColorStop(0.58, '#8a554c'); bg.addColorStop(0.8, '#3a1210'); bg.addColorStop(1, '#0a0303'); g.fillStyle = bg; g.fillRect(0, 0, 256, 128);
+    const r = rand(17), bg = g.createLinearGradient(0, I, 0, 64);   // the white goes raw and then dark where it turns into the socket
+    bg.addColorStop(0, '#9c8a62'); bg.addColorStop(0.32, '#7d5f42'); bg.addColorStop(0.58, '#5e2a20'); bg.addColorStop(0.8, '#3a1210'); bg.addColorStop(1, '#0a0303'); g.fillStyle = bg; g.fillRect(0, 0, 256, 128);
     for (let i = 0; i < 70; i++) {   // burst vessels, reaching for the iris
       let x = r() * 256, y = 60, w = 0.5 + r() * 1.5; g.strokeStyle = `rgba(${120 + r() * 50},${12 + r() * 14},10,${0.35 + r() * 0.45})`;
       const end = I + 2 + r() * r() * 34;
@@ -574,6 +574,8 @@ const EYE_MAPS = PAINT ? (() => {
   return [color, glow];
 })() : [null, null];
 const EYEBALL = new THREE.SphereGeometry(1, 24, 20).rotateX(Math.PI / 2);   // the pupil looks along +z
+// The upper lid: a cap of hide over the ball, lower toward the snout (turned over for the other side), so it glares.
+const LID = (() => { const g = new THREE.SphereGeometry(1, 20, 8, 0, Math.PI * 2, 0, 1.02), n = g.attributes.position.count, c = new Float32Array(n * 3); for (let i = 0; i < n; i++) { const k = 0.7 + 0.3 * g.attributes.position.getY(i); c.set([0.26 * k, 0.21 * k, 0.18 * k], i * 3); } g.setAttribute('color', new THREE.BufferAttribute(c, 3)); return g; })();
 
 // The skull, from the back of the head to the lip: half-width, crown and underside at each step along the snout.
 const profile = (rows) => (z) => {
@@ -633,6 +635,7 @@ export function stareBody(seed = 1) {
   const eyes = [-1, 1].map((s) => {
     const socket = new THREE.Group(); socket.position.set(s * ex, ey, ez); head.add(socket);
     const ball = new THREE.Mesh(EYEBALL, wet); ball.name = 'eye'; ball.scale.setScalar(0.019); socket.add(ball);
+    const lid = new THREE.Mesh(LID, STARE.face); lid.name = 'lid'; lid.scale.setScalar(0.0212); lid.rotation.set(0.2, 0, s * 0.42); socket.add(lid);
     const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: EYE_GLOW || null, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, fog: false }));
     halo.name = 'glow'; halo.position.set(0, 0, 0.055); socket.add(halo);
     return { s, socket, ball, halo };
@@ -711,7 +714,7 @@ export function stareBody(seed = 1) {
     if (ctx.face) { root.position.y = 0; root.rotation.set(0, 0, 0); } else root.position.y -= 0.22 * stoop;
     if (fury > 0 && !ctx.face) root.rotation.z += (Math.random() - 0.5) * 0.05 * fury;
     hs && apply();
-    // the eyes hold you: each ball turns to your face, trembling, with no lids to close
+    // the eyes hold you: each ball turns to your face, trembling under a lid that never closes
     head.updateWorldMatrix(true, false);
     const flinch = Math.random() < 0.12 ? 0.05 : 0.012;
     for (const E of eyes) {

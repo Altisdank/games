@@ -161,7 +161,7 @@ export class Net {
       const t0 = now();
       await wait(i ? RETRY_MS : 1000);
       if (turn !== this._turn) return;
-      try { await this._open(code, false, TRY_MS); this.retrying = false; this.onBack(); return; } catch { this.room = code; }
+      try { await this._open(code, false, TRY_MS); this.retrying = false; this.onBack(); return; } catch { if (turn === this._turn) this.room = code; }   // a goodbye may have ended it meanwhile
       left -= Math.min(now() - t0, RETRY_MS + TRY_MS + 500);
     }
     if (turn === this._turn) this._closed('lost');

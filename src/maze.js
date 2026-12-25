@@ -162,6 +162,8 @@ export const PITS = (() => {
 })();
 const wide = (r) => r >= 0 && r < GRID.length && !/[~+]/.test(GRID[r]) && (GRID[r].match(/#/g) || []).length <= 4;   // an open bank row
 export const ROOMS = PITS.map((p) => { let r0 = p.r0, r1 = p.r1; while (wide(r0 - 1)) r0--; while (wide(r1 + 1)) r1++; return { r0, r1, c0: p.c0, c1: p.c1, pit: p }; });
+// At a drop: in it, or within two cells of one, where whatever goes over its edge stands before it does.
+export const atPit = (x, z) => { const c = colOf(x), r = rowOf(z); return PITS.some((p) => r >= p.r0 - 2 && r <= p.r1 + 2 && c >= p.c0 - 2 && c <= p.c1 + 2); };
 export const pitAt = (c, r) => PITS.findIndex((p) => r >= p.r0 && r <= p.r1 && c >= p.c0 && c <= p.c1);
 
 function find(ch) {
