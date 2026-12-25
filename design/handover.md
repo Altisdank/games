@@ -15,10 +15,10 @@ The second cloud session took over at commit `7d5d167`. What it has done is push
 | Two new picture prompts for the owner; the first (the maze corridor) was given to him in the chat | `design/chatgpt-prompts.md` |
 
 **In the air when this was written (not pushed: it lives in worktrees on the cloud machine and is lost if that machine goes)**
-Seven builders, each with its own files, mending what the audits found: SOUND-FIX, CORE-FIX, UI-FIX, TEST-FIX, MAZE-FIX, LOOKS-FIX (the creatures judged from pictures for the first time), and ART-MAZE (the maze made to look like the cellars of a drowned city in 2480, inside the rules of `design/art.md`). If their work is not in the git log after this commit, it was lost: the defects are still listed in `design/audit-2026-12-25/*.md` under "defects", and each builder's files are the package's files in the review's table.
+Six builders, each with its own files, mending what the audits found (a seventh, MAZE-FIX, is merged): SOUND-FIX, CORE-FIX, UI-FIX, TEST-FIX, LOOKS-FIX (the creatures judged from pictures for the first time), and ART-MAZE (the maze made to look like the cellars of a drowned city in 2480, inside the rules of `design/art.md`). If their work is not in the git log after this commit, it was lost: the defects are still listed in `design/audit-2026-12-25/*.md` under "defects", and each builder's files are the package's files in the review's table.
 
 **Known to be broken at this commit**
-- `tests/rules.mjs` (23 checks) and `tests/movement.mjs` (3 checks) fail, and the smoke sections that name maze cells below row 25 are expected to: the grid grew from 41 to 63 rows and those tests still use the old row numbers. That this explains every one of them is likely but not proved: a review of the bridge rooms is checking it. `tests/bridge.mjs` (63 checks) and the smoke section `bridge` pass. Mending this is part of merging MAZE-FIX and TEST-FIX.
+- Nothing that is known to fail in the tests: MAZE-FIX is merged, and `rules` (118), `movement` (88), `bridge` (63) and the ten smoke sections that play the maze pass on the 63-row grid. The rest of the suite has not been run since the merge.
 - `PREFIX` in `src/network.js` has not been raised yet, although the maze has changed: do it before anything is published.
 - A continued run (Continue on the start screen) does not remember which beasts are dead.
 
