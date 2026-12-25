@@ -329,9 +329,9 @@ await part('a saved run, and on foot alone', async () => {
   await ev(down); await page.mouse.click(120, 60); await ev(() => window.wait(0.2));
   check(!errors.some((e) => /refused the mouse/.test(e)), `a click the browser will not give the mouse for is no page error (${errors.filter((e) => /refused/.test(e)).length})`);
   const fall = await ev(async () => {
-    const a = __aetheris, zone = a.foot.zone, real = zone.fallen, toast = document.getElementById('toast'), got = [];
-    a.story.maze.playerFell = (at) => got.push(at);
-    const drop = async (kind) => { toast.textContent = ''; let once = true; zone.fallen = (...x) => (once ? (once = false, kind) : real.apply(zone, x)); a.foot.fellAt = 'the edge'; await window.wait(0.15); return toast.textContent; };
+    const a = __aetheris, zone = a.foot.zone, real = zone.fallen, toast = document.getElementById('toast'), got = [], was = a.foot.pos.clone();
+    a.story.maze.playerFell = (at) => got.push(at.distanceTo(was) < 3 ? 'the edge' : 'elsewhere');
+    const drop = async (kind) => { toast.textContent = ''; let once = true; zone.fallen = (...x) => (once ? (once = false, kind) : real.apply(zone, x)); was.copy(a.foot.pos); await window.wait(0.15); return toast.textContent; };
     const other = await drop('deep'), over = await drop('drop'); zone.fallen = real;
     return { other, over, got: got.join() };
   });
