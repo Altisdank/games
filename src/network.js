@@ -56,7 +56,7 @@ export class Net {
       this.chan = new BroadcastChannel(PREFIX + code);
       this.chan.onmessage = ({ data }) => {
         if (data?.to && data.to !== this.id) return;
-        const d = this._take(data, data?.id); if (!d || d.k === 'ping' || d.k === 'full') return;
+        const d = /^(host|p)-/.test(data?.id) && this._take(data, data.id); if (!d || d.k === 'ping' || d.k === 'full') return;
         if (d.k === 'bye' && this.fromHost(d.id) && !this.isHost) return this._closed('left');
         if (d.k === 'welcome' && (this.isHost || !this.fromHost(d.id))) return;
         this.onMessage(d);

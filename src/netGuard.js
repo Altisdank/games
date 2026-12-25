@@ -18,7 +18,7 @@ export const PLACES = ['canyon', 'city', 'caves', 'maze', 'climb', 'sky', 'won']
 
 // A name: 14 letters, no control or direction characters, no towers of accents.
 export const cleanName = (n) => (typeof n !== 'string' ? '' : [...n.slice(0, 200).replace(/\p{C}/gu, '').replace(/(\p{M}\p{M})\p{M}+/gu, '$1').trim()].slice(0, 14).join(''));
-export const cleanId = (id) => (typeof id === 'string' && /^[\w-]{1,64}$/.test(id) ? id : null);
+export const cleanId = (id) => (typeof id === 'string' && /^[a-z0-9][\w-]{0,63}$/i.test(id) ? id : null);
 
 const KINDS = {
   hello: (d) => ({ re: d.re ? 1 : 0, c: int(d.c, 0, 99), n: cleanName(d.n) }),

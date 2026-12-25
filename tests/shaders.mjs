@@ -66,10 +66,10 @@ await page.click('#create'); await page.waitForFunction(() => __aetheris.G.phase
 await ev(() => { const a = __aetheris; [0, 1, 2].forEach(a.flipSwitch); a.warp(-150); a.G.cam = 'chase'; }); await W(0.5); await stage('flight');
 await ev(() => { __aetheris.doSonic(); __aetheris.doScan(); }); await W(1.6); await stage('sonic pulse and scan');
 await ev(() => { __aetheris.tools.sonicCd = 0; __aetheris.doSonic(); }); await W(0.3); await stage('second sonic pulse');
-await friend('Ada', {}); await W(0.6); await stage('a friend joins');
+await friend('p-Ada', {}); await W(0.6); await stage('a friend joins');
 await ev(() => __aetheris.warp(-700)); await W(0.4); await ev(() => __aetheris.warp(-800)); await W(0.4); await stage('down into the dark trench');
 await ev(() => { const a = __aetheris; a.warp(-940); a.skiff.vel.set(0, 0, 0); a.skiff.speed = 0; a.exitSkiff(); }); await W(0.5); await stage('stepping out');
-await friend('Ada', { foot: true }); await W(0.5); await stage('the friend steps out');
+await friend('p-Ada', { foot: true }); await W(0.5); await stage('the friend steps out');
 await ev(() => { const a = __aetheris; a.foot.place(a.skiff.pos.x + 3, a.skiff.pos.y, a.skiff.pos.z); a.boardSkiff(); }); await W(0.4); await stage('back into the skiff');
 await ev(() => { const a = __aetheris; a.skiff.speed = 0; a.exitSkiff(); const h = a.world.anchors[3]; a.foot.place(h.x, a.world.terrainHeight(h.x, h.z + 18), h.z + 18, 0); a.world.hiddens.forEach((x) => a.world.reveal(x)); }); await W(0.2);
 await page.keyboard.down('r'); await W(0.4); await page.keyboard.up('r'); await stage('the city, rope, revealed things');
@@ -87,8 +87,8 @@ await ev(() => { __aetheris.story.enterSky(); }); await W(0.5); await stage('day
 await ev(() => { const a = __aetheris; a.foot.torchOn = false; a.story.callSkiff(); a.skiff.summon = null; a.skiff.pos.copy(a.foot.pos); a.boardSkiff(); }); await W(0.4);
 await ev(() => { const a = __aetheris, g = a.story.finale.goal; a.skiff.pos.copy(g).x -= 60; }); await W(0.4); await stage('the last flight');
 await ev(() => { __aetheris.story.finish(); }); await W(0.4); const base = await stage('the end');
-await friend('Ada', null); await W(0.4); const one = await stage('the friend leaves');
-for (let i = 0; i < 5; i++) { await friend('Bo' + i, { foot: true }); await W(0.25); await friend('Bo' + i, null); await W(0.15); }
+await friend('p-Ada', null); await W(0.4); const one = await stage('the friend leaves');
+for (let i = 0; i < 5; i++) { await friend('p-Bo' + i, { foot: true }); await W(0.25); await friend('p-Bo' + i, null); await W(0.15); }
 const five = await stage('five friends came and went');
 if (!process.env.COUNT_ONLY) {
   check(new Set(rows.map((r) => r.lights)).size === 1, `the same lights all the way (${[...new Set(rows.map((r) => r.lights))].join(' | ')})`);
