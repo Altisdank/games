@@ -18,7 +18,7 @@ The second cloud session took over at commit `7d5d167`. What it has done is push
 Seven builders, each with its own files, mending what the audits found: SOUND-FIX, CORE-FIX, UI-FIX, TEST-FIX, MAZE-FIX, LOOKS-FIX (the creatures judged from pictures for the first time), and ART-MAZE (the maze made to look like the cellars of a drowned city in 2480, inside the rules of `design/art.md`). If their work is not in the git log after this commit, it was lost: the defects are still listed in `design/audit-2026-12-25/*.md` under "defects", and each builder's files are the package's files in the review's table.
 
 **Known to be broken at this commit**
-- `tests/rules.mjs` (15 checks) and `tests/movement.mjs` (2 checks) fail, and so do the smoke sections that name maze cells below row 25: the grid grew from 41 to 63 rows and those tests still use the old row numbers. `tests/bridge.mjs` and the smoke section `bridge` pass. Mending this is part of merging MAZE-FIX and TEST-FIX.
+- `tests/rules.mjs` (23 checks) and `tests/movement.mjs` (3 checks) fail, and the smoke sections that name maze cells below row 25 are expected to: the grid grew from 41 to 63 rows and those tests still use the old row numbers. That this explains every one of them is likely but not proved: a review of the bridge rooms is checking it. `tests/bridge.mjs` (63 checks) and the smoke section `bridge` pass. Mending this is part of merging MAZE-FIX and TEST-FIX.
 - `PREFIX` in `src/network.js` has not been raised yet, although the maze has changed: do it before anything is published.
 - A continued run (Continue on the start screen) does not remember which beasts are dead.
 
