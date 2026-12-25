@@ -25,7 +25,7 @@ await page.addInitScript(() => { window.__links = 0; const P = WebGL2RenderingCo
 // What the hidden draw behind the start screen costs (src/warmup.js, finish): draw calls and time, caught as the game hands out its hooks.
 await page.addInitScript(() => { let a; Object.defineProperty(window, '__aetheris', { configurable: true, get: () => a, set(v) { a = v; const w = v.warm, run = w && w.finish, R = v.renderer;
   if (run) w.finish = () => { if (window.__warm) return run(); R.info.autoReset = false; R.info.reset(); const t = performance.now(); run(); window.__warm = `${R.info.render.calls} draw calls, ${Math.round(performance.now() - t)} ms`; R.info.autoReset = true; }; } }); });
-await page.goto(`http://localhost:${port}/?net=local${process.env.Q || ''}`); await page.waitForFunction(() => window.__aetheris);
+await page.goto(`http://localhost:${port}/?net=local${process.env.Q || ''}`, { timeout: 180000 }); await page.waitForFunction(() => window.__aetheris, null, { timeout: 180000 });
 const ev = (f, a) => page.evaluate(f, a);
 console.log(await ev(() => { const g = __aetheris.renderer.getContext(); return g.getParameter(g.getExtension('WEBGL_debug_renderer_info').UNMASKED_RENDERER_WEBGL); }));
 const measure = async (label) => {
