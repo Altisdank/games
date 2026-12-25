@@ -23,19 +23,38 @@ export const TUNE = {
     torchRange: 18, torchPower: 34, torchDecay: 1.35, fog: 0.07, ambient: 0.04, dimLight: 7, dimRange: 7, adaptDelay: 0.8, adaptTime: 3.5,   // torch out: the eye adapts and the near stone comes back   // walls are close: a softer flame
     // scent: path metres at which one that does not perceive you still comes to smell you (near miss).
     // voiceEar: how well it hears your voice (microphone), times the voice radius below.
-    watcher: { sight: 28, cone: 110, near: 6, fillNear: 0.6, fillFar: 1.2, hear: { stone: 28, run: 8 }, patrol: 1.6, investigate: 2.4, chase: 6.2, lose: 0.5, scent: 4, voiceEar: 0.7, sniffStop: 2.6, keepOff: 1.6 },
-    blind: { hear: { sneak: 2.5, walk: 14, run: 24, stone: 28, land: 14, scan: 60, sonic: 120 }, patrol: 1.8, investigate: 2.6, chase: 5.4, lose: 3, scent: 6, voiceEar: 1, sniffStop: 2.5, keepOff: 1.9 },
+    watcher: { sight: 28, cone: 110, near: 6, fillNear: 0.6, fillFar: 1.2, hear: { stone: 28, run: 8, fall: 18 }, patrol: 1.6, investigate: 2.4, chase: 6.2, lose: 0.5, scent: 4, voiceEar: 0.7, sniffStop: 2.6, keepOff: 1.4 },
+    blind: { hear: { sneak: 2.5, walk: 14, run: 24, air: 14, stone: 28, land: 14, fall: 30, scan: 60, sonic: 120 }, patrol: 1.8, investigate: 2.6, chase: 5.4, lose: 3, scent: 6, voiceEar: 1, sniffStop: 2.5, keepOff: 1.4 },
     investigateAt: 0.35, decay: 0.35, search: 4, spill: 4, spillCap: 0.9,
     catchLit: 1.3, catchAlways: 0.9, nicheMuffle: 0.3,
     // Near misses (per kind above, body centre to you): it stops sniffStop from you and lingers, the neck
     // brings the face the rest of the way; it never steps closer than keepOff unless chasing.
     // A sound or light within sniffSnap while it sniffs: caught. holdDist: you hold your breath.
+    // faceWarn: seconds it stands close before any movement counts; then faceMove seconds of it and it snaps.
+    // For snapTime after that it hears everything within snapHear. sniffRest: no smelling just after a retry.
+    faceWarn: 0.8, faceMove: 0.35, snapTime: 2.2, snapHear: 4.5, sniffRest: 6, faceMin: 1.9,
+    // freeze: silent this long and a charge stops at your face. rush: seconds it runs on to where it lost you.
+    freeze: 0.3, rush: 4,
+    // Lit or loud in a niche with it right outside (path metres) for this long: the arm reaches in.
+    nicheReach: 4.5, nicheHold: 1.2,
     sniffSnap: 3, sniffLinger: 4, sniffMax: 14, visitMax: 30, sniffCooldown: 14, holdDist: 3.2, breathDist: 14,
     voice: { near: 4, far: 30 },                                     // metres heard: just over the threshold .. shouting
-    blackout: 0.7, grace: 3,
+    blackout: 0.7, grace: 3, graceWait: 12,   // graceWait: how long the grace waits for your first step or light
     warnDist: 16, threatDist: 24,
     stone: { carry: 2, pickup: 1.8, speed: 20, up: 5, gravity: 18, regrow: 20 },
     scanAhead: 12, scanShow: 2.5,
+    // The bridge rooms (design/bridge.md). fall: metres below the floor at which a fall ends (black, back on the bank).
+    // boards: walking or running on the planks is heard this many times further (sneaking is not).
+    // reach: seconds it gropes over the edge before it steps out. claw: seconds it hangs on at the lip.
+    // plunge: seconds from the step into the air to the hit far below. Your own scream as you fall: hear.fall above.
+    bridge: { fall: 6, boards: 2, reach: 1.2, claw: 0.6, plunge: 2.5 },
+    // Fury, when one of them has died: within `range` metres along the floor they howl for `howl` seconds, run to
+    // the edge where it went, and for `time` seconds chase `speed` times faster (still slower than your run), hear
+    // walking and running `hear` times further, keep a lost trail `lose` times longer and search `search` seconds.
+    // And they smell you: `scent` metres along the floor, round corners and in the dark, once they have been at the edge.
+    // They come right up to you at `nose` times their chase speed, again and again. Still and silent you are not taken:
+    // that rule never breaks.
+    fury: { range: 60, howl: 1.5, time: 45, speed: 1.12, hear: 1.3, lose: 2, search: 7, sniffCooldown: 7, scent: 24, nose: 0.7 },
   },
   hintAfter: 25,
   flight: { climb: 24, ceiling: 170 },

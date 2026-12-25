@@ -1,7 +1,28 @@
 // The start screen's painted title plate (design/art.md section 9): an engraving coloured by hand.
-// A canyon under a floating sea, the mouth of the Hollow at its foot, one torch, and two shapes
-// barely visible inside. Drawn once on a canvas (and again on resize); no image files.
+// A canyon under a floating sea, the mouth of the Hollow at its foot, one torch, and in it the
+// two that live there. Drawn once on a canvas (and again on resize); no image files.
 import { mulberry } from './util.js';
+import { getLang, tr, onLang } from './i18n.js';
+const $ = (id) => document.getElementById(id);
+
+// Once, before applyLang(). code: the room from an invite link, already cleaned; then joining is the main thing.
+export function setupLobby(code) {
+  $('code').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.repeat) $('join').click(); });   // held down, it would join and cancel in turns
+  // While a room is being opened or joined every other start button is locked and the pressed one cancels (main.js).
+  // A new language puts every label back, so say it again.
+  onLang(() => { if ($('solo').disabled) for (const id of ['create', 'join']) if (!$(id).disabled) $(id).textContent = tr('Avbryt', 'Cancel'); });
+  // The desktop and phone builds have no page of games to go back to, and no tab that Ctrl+W could close.
+  if (location.protocol === 'file:' || window.Capacitor) { $('back')?.remove(); $('cf-fullnote')?.remove(); }
+  if (!code) return;
+  $('code').value = code;
+  const plain = { ...$('join').dataset }, named = { sv: `Gå med i rum ${code}`, en: `Join room ${code}` };
+  Object.assign($('join').dataset, named);
+  $('code').addEventListener('input', () => {   // another code: the button must not name the old room
+    Object.assign($('join').dataset, $('code').value.trim().toUpperCase() === code ? named : plain); $('join').textContent = $('join').dataset[getLang()];
+  });
+  $('join').classList.add('primary'); $('solo').classList.remove('primary');
+  $('solo').before($('joinrow')); $('joinrow').classList.add('invited');
+}
 
 export function paintTitlePlate(canvas) {
   if (!canvas) return;
@@ -126,27 +147,7 @@ function paint(g, W, H) {
   const depth = g.createRadialGradient(mx, my + mh * 0.2, mw * 0.2, mx, my + mh * 0.1, mw * 1.2);
   depth.addColorStop(0, 'rgba(0,0,0,0)'); depth.addColorStop(1, 'rgba(60,40,28,.35)');
   g.save(); g.clip(); g.fillStyle = depth; g.fillRect(mx - mw * 1.2, my - mh * 1.2, mw * 2.4, mh * 2);
-  // the two shapes, barely there: pale where the torch reaches, nothing else
-  const tx = mx - mw * 0.38, ty = my + mh * 0.45;   // the Stare: a broken plate on a long neck, stilt legs
-  g.strokeStyle = 'rgba(46,40,36,.95)'; g.lineWidth = 4 * S; g.lineCap = 'round';
-  g.beginPath(); g.moveTo(tx, ty - mh * 0.95); g.lineTo(tx + 2 * S, ty - mh * 0.45);
-  g.moveTo(tx + 2 * S, ty - mh * 0.45); g.lineTo(tx - 18 * S, ty - mh * 0.25); g.lineTo(tx - 8 * S, ty);
-  g.moveTo(tx + 2 * S, ty - mh * 0.45); g.lineTo(tx + 18 * S, ty - mh * 0.27); g.lineTo(tx + 12 * S, ty);
-  g.moveTo(tx - 2 * S, ty - mh * 0.8); g.lineTo(tx - 20 * S, ty - mh * 0.5); g.lineTo(tx - 24 * S, ty - mh * 0.18);
-  g.stroke();
-  const hx = tx + 4 * S, hy = ty - mh * 1.02;
-  const face = g.createLinearGradient(hx - 20 * S, 0, hx + 20 * S, 0); face.addColorStop(0, 'rgba(120,108,92,.5)'); face.addColorStop(1, 'rgba(214,196,160,.9)');
-  g.fillStyle = face; g.beginPath(); g.ellipse(hx, hy, 17 * S, 28 * S, 0.12, 0, 7); g.fill();
-  g.fillStyle = '#0b0a0e'; g.beginPath(); g.moveTo(hx - 17 * S, hy + 10 * S); g.lineTo(hx - 8 * S, hy + 6 * S); g.lineTo(hx - 12 * S, hy + 22 * S); g.fill();
-  g.beginPath(); g.ellipse(hx + 1 * S, hy - 3 * S, 6 * S, 8 * S, 0, 0, 7); g.fill();
-  g.fillStyle = 'rgba(255,214,160,.95)'; g.beginPath(); g.arc(hx + 3 * S, hy - 6 * S, 1.6 * S, 0, 7); g.fill();
-  g.strokeStyle = 'rgba(14,11,10,.8)'; g.lineWidth = 1 * S; for (let k = 0; k < 5; k++) { const a = r() * 7; g.beginPath(); g.moveTo(hx + Math.cos(a) * 7 * S, hy - 3 * S + Math.sin(a) * 9 * S); g.lineTo(hx + Math.cos(a) * 16 * S, hy - 3 * S + Math.sin(a) * 24 * S); g.stroke(); }
-  const lx = mx + mw * 0.42, ly = my + mh * 0.48;   // the Listener: low, wide, two torn fans turned toward you
-  g.fillStyle = 'rgba(150,128,100,.55)';
-  for (const s of [-1, 1]) { g.beginPath(); g.moveTo(lx + s * 6 * S, ly - 14 * S); for (let k = 0; k <= 8; k++) { const a = (s < 0 ? Math.PI * 0.95 : Math.PI * 2.05) - s * k / 8 * Math.PI * 0.5, rr = (k % 2 ? 26 : 34) * S; g.lineTo(lx + s * 6 * S + Math.cos(a) * rr, ly - 14 * S + Math.sin(a) * rr); } g.closePath(); g.fill(); }
-  g.fillStyle = 'rgba(110,96,80,.6)'; g.beginPath(); g.ellipse(lx, ly - 9 * S, 28 * S, 9 * S, 0, 0, 7); g.fill();
-  g.strokeStyle = 'rgba(110,96,80,.7)'; g.lineWidth = 2.5 * S;
-  for (const s of [-1, 1]) for (const k of [0, 1]) { g.beginPath(); g.moveTo(lx + s * 14 * S, ly - 9 * S); g.lineTo(lx + s * (36 + k * 12) * S, ly - 30 * S); g.lineTo(lx + s * (46 + k * 14) * S, ly); g.stroke(); }
+  beasts(g, r, (x, y) => [mx + x * mw, my + y * mh], S);
   g.restore();
   // stone teeth hanging from the lip
   g.fillStyle = '#3a271c';
@@ -170,6 +171,50 @@ function paint(g, W, H) {
   // paper grain and a plate border
   for (let k = 0; k < W * H / 220; k++) { g.fillStyle = r() < 0.5 ? `rgba(20,16,14,${r() * 0.14})` : `rgba(220,211,188,${r() * 0.06})`; g.fillRect(r() * W, r() * H, 1.5, 1.5); }
   g.strokeStyle = 'rgba(220,211,188,.28)'; g.lineWidth = 1.5 * S; g.strokeRect(12 * S, 12 * S, W - 24 * S, H - 24 * S);
+}
+
+// The two of them in the mouth of the cave, as they are in play: the dark keeps nearly all of it. The torch reaches
+// the edge of a long snout, two rows of needles and one eye; lower down, an elbow and more teeth. at(x, y): in half-widths and heights of the mouth.
+const SKULL = [[-0.5, -0.34], [-0.58, -0.56], [-0.3, -0.61], [-0.12, -0.62], [0.0, -0.53], [0.34, -0.47], [0.74, -0.35], [0.82, -0.31], [0.74, -0.27], [0.2, -0.25], [-0.2, -0.28], [-0.4, -0.28], [-0.5, -0.34]];
+function beasts(g, r, at, S) {
+  const path = (pts) => { g.beginPath(); g.moveTo(...at(...pts[0])); for (let i = 1; i + 1 < pts.length; i += 2) g.quadraticCurveTo(...at(...pts[i]), ...at(...pts[i + 1])); };
+  const lit = (x0, x1, dark, light) => { const c = g.createLinearGradient(at(x0, 0)[0], 0, at(x1, 0)[0], 0); c.addColorStop(0, dark); c.addColorStop(1, light); return c; };
+  // needles from one point to another along a line, leaning a little, uneven
+  const teeth = (x0, y0, x1, y1, n, len, lean, col) => {
+    g.fillStyle = col;
+    for (let i = 0; i < n; i++) {
+      const t = (i + 0.3 + r() * 0.4) / n, [x, y] = at(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t), l = len * (0.45 + r() * 0.65) * (0.65 + 0.35 * t) * S, w = (1.5 + r() * 1.3) * S;
+      g.beginPath(); g.moveTo(x - w, y); g.lineTo(x + w, y); g.quadraticCurveTo(x + w * 0.6, y + l * 0.5, x + lean * l, y + l); g.quadraticCurveTo(x - w * 0.9, y + l * 0.5, x - w, y); g.fill();
+    }
+  };
+  // ---- the Listener, low behind: elbows above its back, a dome with no eyes
+  g.lineCap = 'round'; g.lineJoin = 'round';
+  g.strokeStyle = 'rgba(52,44,38,.8)';
+  for (const [w, ...leg] of [[4.5, [-0.55, 0.26], [-0.84, -0.14], [-0.93, 0.5]]]) { g.lineWidth = w * S; g.beginPath(); g.moveTo(...at(...leg[0])); g.lineTo(...at(...leg[1])); g.lineTo(...at(...leg[2])); g.stroke(); }
+  teeth(-0.62, 0.3, -0.2, 0.33, 15, 26, 0.05, 'rgba(150,130,100,.42)');
+  // ---- the Stare: neck out of the dark, the skull across the mouth toward the light
+  g.strokeStyle = lit(-0.8, -0.1, 'rgba(14,11,12,1)', 'rgba(26,21,20,1)'); g.lineWidth = 11 * S;
+  g.beginPath(); g.moveTo(...at(-0.72, 0.1)); g.quadraticCurveTo(...at(-0.74, -0.34), ...at(-0.38, -0.44)); g.stroke();
+  // lower jaw and what is in it
+  path([[-0.42, -0.34], [-0.2, 0.06], [0.42, 0.34], [0.47, 0.37], [0.42, 0.39], [-0.1, 0.22], [-0.47, -0.24], [-0.47, -0.34], [-0.42, -0.34]]);
+  g.fillStyle = lit(-0.2, 0.5, '#0f0c0d', '#4d3a2c'); g.fill();
+  path([[-0.3, -0.26], [0.02, -0.1], [0.3, 0.24], [-0.06, 0.1], [-0.3, -0.26]]); g.fillStyle = lit(-0.25, 0.35, '#100809', '#4a1a17'); g.fill();
+  teeth(-0.2, 0.02, 0.43, 0.345, 18, -40, -0.1, lit(-0.25, 0.45, '#241d1a', '#cdb88c'));
+  // the skull
+  path(SKULL);
+  g.fillStyle = lit(0.0, 0.85, '#100d0e', '#4a382b'); g.fill();
+  g.save(); g.clip(); g.strokeStyle = 'rgba(6,5,5,.6)'; g.lineWidth = 1.1 * S;   // folds in the hide, along the snout
+  for (let k = 0; k < 26; k++) { const x = -0.45 + r() * 1.05, y = -0.64 + r() * 0.36; g.beginPath(); g.moveTo(...at(x, y)); g.quadraticCurveTo(...at(x + 0.06, y + (r() - 0.5) * 0.06), ...at(x + 0.08 + r() * 0.1, y + 0.02 + r() * 0.03)); g.stroke(); }
+  // the torch along the ridge of the snout, brightest at the tip
+  g.strokeStyle = lit(-0.15, 0.8, 'rgba(255,160,80,0)', 'rgba(255,176,100,.9)'); g.lineWidth = 5 * S; path([SKULL[4], ...SKULL.slice(5, 9)]); g.stroke();
+  g.restore();
+  g.strokeStyle = '#2c100e'; g.lineWidth = 4 * S; g.beginPath(); g.moveTo(...at(-0.3, -0.275)); g.quadraticCurveTo(...at(0.2, -0.24), ...at(0.74, -0.275)); g.stroke();
+  teeth(-0.3, -0.27, 0.75, -0.275, 30, 58, 0.03, lit(-0.35, 0.75, '#2c2420', '#e2cfa6'));
+  // the eye: amber, deep under a slanting lid
+  const [ex, ey] = at(0.0, -0.455), burn = g.createRadialGradient(ex, ey, 0, ex, ey, 22 * S); burn.addColorStop(0, 'rgba(255,150,50,.5)'); burn.addColorStop(1, 'rgba(255,130,30,0)');
+  g.fillStyle = '#e8962e'; g.beginPath(); g.arc(ex, ey, 3.6 * S, 0, 7); g.fill(); g.fillStyle = '#0a0706'; g.beginPath(); g.arc(ex + 0.8 * S, ey + 0.6 * S, 1.2 * S, 0, 7); g.fill();
+  g.fillStyle = '#100d0e'; g.beginPath(); g.moveTo(ex - 9 * S, ey - 7 * S); g.lineTo(ex + 9 * S, ey - 5 * S); g.lineTo(ex + 9 * S, ey + 0.6 * S); g.lineTo(ex - 9 * S, ey - 3 * S); g.fill();
+  g.globalCompositeOperation = 'lighter'; g.fillStyle = burn; g.fillRect(ex - 22 * S, ey - 22 * S, 44 * S, 44 * S); g.globalCompositeOperation = 'source-over';
 }
 
 function inPoly() { return true; }
