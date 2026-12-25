@@ -3,7 +3,11 @@
 - `raw/`: the 50 source clips, unchanged copies from free libraries. Never shipped (11 MB).
 - `game/`: the finished files (mono MP3), made from `raw/` by `scripts/cut-sounds.mjs`. Only these are loaded by the game and shipped to the public page, the phone and the desktop build.
 
-What is cut from where, how it is played and how loud: `design/sound-final.md`. Nobody has listened to any of it yet; clips were chosen by name and by measurement. The listening list for the owner is at the end of the plan.
+Make them again with `node scripts/cut-sounds.mjs` (all, or by name: `... snore bed`); it needs ffmpeg, and the same ffmpeg gives the same files. Each file is decoded to float, mixed to mono, cut, high-passed at 30 Hz, faded and levelled to a peak of -3 dBFS: 96 kbps, the three loops (`bed`, `deep`, `wind`) 64 kbps. A loop has its last 2 s laid over its first, and 0.15 s more of itself at both ends. 52 files, 782 kB; the limit is 1.5 MB.
+
+To swap a clip: change its line in `scripts/cut-sounds.mjs`, cut it, run `node tests/sound.mjs --tune` and put the gain it prints in `src/sounds.js`. A new source needs a row below, and its maker a line in `src/soundCredits.js`.
+
+What is cut from where and why: `design/sound-final.md`. How each event is built and how loud: `src/sounds.js`. Nobody has listened to any of it yet; clips were chosen by name and by measurement. The listening list for the owner is at the end of the plan.
 
 ## Licences: the proof for each used clip
 All are CC0 1.0: no credit is required, but the game names the makers anyway. Checked 2026-12-25.

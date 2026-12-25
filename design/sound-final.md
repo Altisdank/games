@@ -4,6 +4,8 @@ The one plan for all sound in the game. It replaces the older picks: where `desi
 
 **Nobody has listened to anything here.** Clips are chosen by file name, source and numbers (length, peak, loudness, spectrum, silence at the ends). Whether a clip sounds like a beast or like a snoring man can only be settled by the owner's ears. The list to listen to is at the end.
 
+**Built 2026-12-25.** Clips, layers and final gains now live in `src/sounds.js` (cut by `scripts/cut-sounds.mjs`, measured by `tests/sound.mjs`). Where a number here differs, the code is right: see "As built" before the last section.
+
 ## What it should feel like
 1. **Uneasy from the first step.** You land in the maze and the air stops. What you hear is your own step, and once, a small stone that you did not touch.
 2. **Quiet you strain to hear.** The bed lies low. Silence is used on purpose, before every big moment.
@@ -207,6 +209,19 @@ A clip that measures worse than its computed body (out of its ladder step, or lo
 5. Your own walking, running and sneaking for one minute: tiring?
 6. A stone: can you hear where it landed?
 7. A death on the bridge, from the stone to the last howl.
+
+## As built
+Rendered in a headless browser through the game's own buses and limiter; nobody has listened. Every row above is wired: all clips are within 2.5 dB of their target, none passes -2.5 dBFS alone, and every method also plays its computed body without files.
+- **Gains:** all set again after that render. The table's Gain column is where they started; `src/sounds.js` holds the ones in use.
+- **Limiter:** threshold -6, knee 3. The number after it is 0.785, not 0.7: then a quiet tone comes out as it went in.
+- **Bed:** 0.18 and 0.2 gave a bed 7 dB too loud, now 0.09 and 0.125. With wind it averages -36.5 (deep -34.4); steps in a row: sneaking -40, walking -34, running -26; stone at 12 m -34 with the bed 4.5 dB down.
+- **First scare:** -14.6 LUFS, peak -4, louder than one shriek because hand, bars, snap and cry come with it. Flying -22, boosting -19 (music x0.33, engine x0.42: the limiter no longer holds them down).
+- **Silences** have a gain of their own (`hushG`), and so has the dip under a stone (`duckG`), instead of `ambLevel()` answering 0: the maze can go on setting its level every frame. Their clocks stop with the game.
+- **Landing** has a mode of its own, `footstep(hard, 'land')`: `hard` is also true while running, so the +2 dB needs to know which it is.
+- **Boards:** every fourth creak is only the thud, at -32.
+- **After the first scare** the cues run in `fear.js`, so a restart clears them.
+- **Files:** 52, 782 kB together.
+- **Not tried:** the desktop program itself (files from disk), Safari and iPhones, real speakers.
 
 ## What the second check changed
 - **Peaks:** the first table showed all peaks 3 dB too low (the -3 dB of the cut files was counted twice), and its 5 ms fade in shaved the hit off the steps and stones. All levels are rendered again; targets are met by LUFS. The limiter would have flattened most of it and must move.
