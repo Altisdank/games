@@ -17,7 +17,7 @@
 // its ear it steps into the air ('fall') and is dead. The others within earshot howl, run to that edge and are
 // furious for a while: faster, sharper of hearing, slower to give up. Stillness, silence and darkness work as ever.
 import * as THREE from 'three';
-import { ENEMIES, CELL, COLS, ROWS, BRIDGE_W, cellX, cellZ, colOf, rowOf, idx, idxAt, tileAt, enemyOk, pathCells, sightClear, distanceField, clearAt, floorAt, pitAt, ROOMS } from './maze.js';
+import { ENEMIES, CELL, COLS, ROWS, BRIDGE_W, cellX, cellZ, colOf, rowOf, idx, idxAt, tileAt, enemyOk, pathCells, sightClear, distanceField, clearAt, floorAt, pitAt, PITS, ROOMS } from './maze.js';
 import { TUNE } from './tuning.js';
 import { tr } from './i18n.js';
 import { clamp, lerp, angleLerp } from './util.js';
@@ -25,7 +25,7 @@ import { stareBody, listenerBody, setXray } from './creatures.js';
 
 const GONE = { state: 'patrol', sus: 0, sees: false, hears: false, spilt: false, los: false, close: false, lunge: 0, snapT: 0, d: Infinity, pathDist: Infinity };
 // What the pits and a death do to one of them: nothing of it outlives a retry.
-const CALM = { edge: null, reach: 0, fall: 0, howl: 0, fury: 0, furyT: 0, furyAt: null, howlT: 0, howlIn: 0, cried: false };
+const CALM = { slideT: 0, edge: null, reach: 0, fall: 0, howl: 0, fury: 0, furyT: 0, furyAt: null, howlT: 0, howlIn: 0, cried: false };
 const GRAVITY = 13;        // a body in the air (the player's own falls use the same)
 const BREATH = { blind: 2.6, watcher: 2.5 };   // seconds, when the audio does not say how long a breath is
 const FACE_LEN = 1;      // seconds, when it does not say how long a snort or the working jaw is
@@ -56,7 +56,7 @@ export class Stalkers {
   reset(grace = 0, fromRow = -1) {
     for (const e of this.list) {
       e.off = e.route.length === 1 && !e.sealed && e.route[0][1] < fromRow;
-      if (fromRow < 0) e.dead = false;
+      if (fromRow < 0) e.dead = false; else if (e.state === 'fall') e.dead = true;   // it was already over the edge when you were taken
       const [c, r] = e.route[0];
       e.pos.set(cellX(c), 0, cellZ(r));
       e.home = e.face ? Math.atan2(-e.face[0], e.face[1]) : 0;
@@ -139,7 +139,7 @@ export class Stalkers {
     this.seen = Math.max(0, this.seen - dt);
     const here = idxAt(p.pos.x, p.pos.z);
     if (here !== this.fieldAt) { this.fieldAt = here; this.field = distanceField(colOf(p.pos.x), rowOf(p.pos.z)); }
-    const awake = this.grace <= 0 && p.pos.y < 4, muffle = p.niche ? M.nicheMuffle : 1, voice = p.voice || 0;
+    const awake = this.grace <= 0 && p.pos.y < 4 && p.pos.y > -1, muffle = p.niche ? M.nicheMuffle : 1, voice = p.voice || 0;
     this.safe = p.safe ?? tileAt(colOf(p.pos.x), rowOf(p.pos.z)) === 'C';   // nothing comes to smell you at a checkpoint
     const still = p.sound === 'still' && voice <= 0;
     // Planks carry every step that is not a sneak: heard that much further.
@@ -152,11 +152,11 @@ export class Stalkers {
       const pd = e.pathDist = Math.max(d, this.field[idxAt(e.pos.x, e.pos.z)]);
       e.los = sightClear(e.pos.x, e.pos.z, p.pos.x, p.pos.z);
       // In the air over a pit it knows nothing and takes nobody.
-      if (e.state === 'fall') { e.sees = e.hears = e.spilt = e.close = false; this.plunge(e, dt); this.animate(e, dt); continue; }
+      if (e.state === 'fall') { e.sees = e.hears = e.spilt = e.close = false; this.plunge(e, dt); if (e.dead) e.mesh.visible = e.mesh.userData.drool.visible = false; else this.animate(e, dt); continue; }
       this.rage(e, dt); fury = Math.max(fury, e.fury);
       const mad = e.furyT > 0 && loud ? M.fury.hear : 1;
       // What it can hear of you: the Blind every step, a Watcher only running; both hear your voice.
-      const steps = ((e.kind === 'blind' ? S.hear[p.sound] : p.sound === 'run' ? S.hear.run : 0) || 0) * boards * mad;
+      const steps = ((e.kind === 'blind' ? S.hear[p.sound] : p.sound === 'run' || (e.furyT > 0 && p.sound === 'walk') ? S.hear.run : 0) || 0) * boards * mad;   // a furious Watcher hears a walk too
       const spoken = voice > 0 ? lerp(M.voice.near, M.voice.far, voice) * S.voiceEar : 0;
       const radius = Math.max(steps, spoken) * muffle;
       // It snapped at you a moment ago: right beside you even a careful step is heard, and stopping comes too late.
@@ -255,7 +255,7 @@ export class Stalkers {
 
   move(e, dt) {
     const S = e.S, M = TUNE.maze;
-    if (e.howlT > 0) return;
+    if (e.howlT > 0 || e.state === 'fall') return;   // in the air it does not walk (plunge)
     if (e.state === 'search') { e.yaw += Math.sin(e.t * 2.2) * dt * 1.8; return; }   // turns, sniffs
     if (e.state === 'reach') {   // at the lip, leaning out over the dark, one arm feeling for it
       e.reach = Math.min(1, e.reach + dt / 0.45);
@@ -281,7 +281,8 @@ export class Stalkers {
     e.rush = Math.max(0, e.rush - dt);
     if (!this.walk(e, goal, speed, dt)) {
       // You are standing in its way and it has already smelled you: it walks its round the other way.
-      if (patrolling && e.stuckT > 2.5 && e.route.length > 1) { e.dir = -e.dir; this.nextLeg(e, true); e.stuckT = 0; }
+      if (patrolling && e.stuckT > 1 && !this.wayHome(e)) this.backOff(e);
+      else if (patrolling && e.stuckT > 2.5 && e.route.length > 1) { e.dir = -e.dir; this.nextLeg(e, true); e.stuckT = 0; }
       else if (e.state === 'investigate' && e.stuckT > 1) this.go(e, 'search');   // the sound came from right behind you
       return;
     }
@@ -319,7 +320,7 @@ export class Stalkers {
   stepOut(e) {
     const edge = e.edge; this.go(e, 'fall'); e.edge = edge; e.reach = 1; e.fall = 0.001; e.cried = false;
     e.fallLen = this.sound(e, (pan, vol, m) => this.audio.fallCry?.(pan, Math.max(vol, 0.5), m), 80) || 1.8;
-    this.cue(e, 'skriker, faller', 'screaming, falling');
+    this.cue(e, 'skriker, faller', 'screaming, falling', true);
   }
   plunge(e, dt) {
     const B = TUNE.maze.bridge, edge = e.edge || { dx: 0, dz: 0 };
@@ -341,7 +342,7 @@ export class Stalkers {
     const near = this.list.filter((e) => !e.off && !e.dead && e !== dead && e.state !== 'fall' && field[idxAt(e.pos.x, e.pos.z)] < F.range)
       .sort((a, b) => field[idxAt(a.pos.x, a.pos.z)] - field[idxAt(b.pos.x, b.pos.z)]);
     // Each gets its own place along the bank, the nearest takes the edge itself.
-    const c0 = colOf(at.x), r0 = rowOf(at.z), spots = [[c0, r0]];
+    const c0 = colOf(at.x), rd = rowOf(at.z), P = PITS[pitAt(c0, rd)], r0 = !P ? rd : rd - P.r0 < P.r1 - rd ? P.r0 - 1 : P.r1 + 1, spots = [[c0, r0]];
     for (let k = 1; k < COLS && spots.length < near.length; k++) for (const s of [-1, 1]) if (enemyOk(tileAt(c0 + s * k, r0)) && tileAt(c0 + s * k, r0) !== '+') spots.push([c0 + s * k, r0]);
     let wait = 1;
     near.forEach((e, i) => {
@@ -359,16 +360,27 @@ export class Stalkers {
     e.furyT -= dt;
     if (e.howlIn > 0) {
       if ((e.howlIn -= dt) > 0) return;
-      e.howlT = F.howl; this.cue(e, 'ylar', 'howling');
+      e.howlT = F.howl; this.cue(e, 'ylar', 'howling', true);
       if (!e.cried) { e.cried = true; this.sound(e, (pan, vol, m) => this.audio.howl?.(e.kind, pan, Math.max(vol, 0.3), m), 90); }
     }
     if (e.howlT > 0) {
       e.howlT -= dt; e.howl = Math.min(1, e.howl + dt * 5);
       // Then to the edge at a run, unless it is already after you (a chase needs no telling).
-      if (e.howlT <= 0 && e.state !== 'chase' && e.furyAt) { this.go(e, 'investigate', e.furyAt); e.rush = 30; e.lured = true; e.sniffCd = Math.min(e.sniffCd, F.sniffCooldown); }
+      if (e.howlT <= 0 && e.state !== 'chase' && e.furyAt) { this.go(e, 'investigate', e.furyAt); e.edge = null; e.rush = 30; e.lured = true; e.sniffCd = Math.min(e.sniffCd, F.sniffCooldown); }
     } else e.howl = Math.max(0, e.howl - dt * 3);
     e.fury = e.furyT > 3 ? Math.min(1, e.fury + dt * 2) : Math.min(e.fury, e.furyT / 3);
     if (e.furyT <= 0) { e.furyT = 0; e.furyAt = null; }
+  }
+
+  // The cell it stands in, as seen from you: in your own cell it counts as the next one on its side of you.
+  side(e) { const P = this.player, c = colOf(e.pos.x), r = rowOf(e.pos.z); if (c !== colOf(P.x) || r !== rowOf(P.z)) return [c, r]; const dx = e.pos.x - P.x, dz = e.pos.z - P.z; return Math.abs(dx) > Math.abs(dz) ? [c + Math.sign(dx), r] : [c, r - Math.sign(dz)]; }
+  clear(e, q) { const c = colOf(this.player.x), r = rowOf(this.player.z), p = pathCells(this.side(e), q); return !(q[0] === c && q[1] === r) && p.every(([a, b]) => a !== c || b !== r); }
+  wayHome(e) { return e.route.some((q) => this.clear(e, q)); }
+  // You stand where only one can pass: it goes back to the bank it came from, listens there, and tries again.
+  backOff(e) {
+    const from = distanceField(...this.side(e), enemyOk, false), pc = colOf(this.player.x), pr = rowOf(this.player.z); let best = null, bd = 0;
+    for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) { const d = from[idx(c, r)]; if (!(d < 36) || '+C'.includes(tileAt(c, r))) continue; const away = Math.hypot(c - pc, r - pr); if (away > bd && this.clear(e, [c, r])) { bd = away; best = [c, r]; } }
+    if (!best) return; this.go(e, 'investigate', new THREE.Vector3(cellX(best[0]), 0, cellZ(best[1]))); e.lured = true; e.slideT = 0; e.stuckT = 0;
   }
 
   // around: skip the points it can only reach through the cell you stand in.
@@ -407,13 +419,17 @@ export class Stalkers {
       e.unreachable = ec !== gc || er !== gr;   // caged, or you are in a niche
     }
     let wx, wz; e.blocked = null;
-    if (e.path.length) { wx = cellX(e.path[0][0]); wz = cellZ(e.path[0][1]); }
+    if (e.path.length) {
+      const [nc, nr] = e.path[0]; wx = cellX(nc); wz = cellZ(nr);
+      // Onto, along or off the planks: in line with them first, or it cuts the corner through the air.
+      if (e.d > 3.5 && (tileAt(c, r) === '+' || tileAt(nc, nr) === '+') && Math.abs(nc !== c ? e.pos.z - cellZ(r) : e.pos.x - cellX(c)) > 0.5) { wx = cellX(c); wz = cellZ(r); }
+    }
     else if (c === gc && r === gr && enemyOk(tileAt(gc, gr))) { wx = goal.x; wz = goal.z; }
     else {
       // Cannot get there (a niche, or behind bars): lean as far toward it as the walls allow.
       const ax = Math.abs(goal.x - cellX(c)) > Math.abs(goal.z - cellZ(r)), sx = Math.sign(goal.x - cellX(c)), sz = Math.sign(cellZ(r) - goal.z);
       const next = ax ? [c + sx, r] : [c, r + sz], bars = tileAt(...next) === '=';
-      const L = (along) => (bars && along ? 1.75 : 1.4);   // never past its own cell: at bars, right up against them
+      const L = (along) => (tileAt(c, r) === '+' ? 0.5 : bars && along ? 1.75 : 1.4);   // never past its own cell: at bars, right up against them
       wx = cellX(c) + clamp(goal.x - cellX(c), -L(ax), L(ax)); wz = cellZ(r) + clamp(goal.z - cellZ(r), -L(!ax), L(!ax));
       if (bars) e.blocked = next;
     }
@@ -432,9 +448,13 @@ export class Stalkers {
     if (e.state !== 'chase' || e.lost >= TUNE.maze.freeze) {
       // Keep off you: slide round you if there is room, otherwise wait. Eased, so it never jumps outward.
       const K = e.S.keepOff, P = this.player, pd = Math.hypot(e.pos.x - P.x, e.pos.z - P.z);
+      if (pd > K + 1.5) e.slideT = 0;
       if (pd < K && P.y < 4) {
         const from = Math.hypot(prevV.x - P.x, prevV.z - P.z), past = Math.hypot(goal.x - P.x, goal.z - P.z) > K + 0.3 && e.state !== 'chase';
-        if (!(past && from > K - 0.05 && this.slide(e, K, step)) && !this.keepOff(e, K, 5 * dt, from)) { e.pos.copy(prevV); e.stuckT += dt; return false; }
+        // Sliding for longer than it takes to get round you: there is no way past here (a bridge). It counts as stuck.
+        const slid = past && from > K - 0.05 && e.slideT < 4 && this.slide(e, K, step);
+        if (slid) e.slideT += dt;
+        if (!slid && !this.keepOff(e, K, 5 * dt, from)) { e.pos.copy(prevV); e.stuckT += dt; return false; }
       }
     }
     const moved = Math.hypot(e.pos.x - prevV.x, e.pos.z - prevV.z);
@@ -462,8 +482,8 @@ export class Stalkers {
     if (vol > 0.01) return play(pan, vol, !e.los, clamp(1 - (far - 1) / 4, 0, 1));
   }
   // The same in words, for those who cannot hear it: at most one per creature every 2 s. mazeRun.js hands it to hud.caption.
-  cue(e, sv, en) {
-    const l = this.listener; if (!l || !this.onCue || this.time - (e.cueT ?? -9) < 2) return;
+  cue(e, sv, en, rare = false) {   // rare: said however recently it last spoke
+    const l = this.listener; if (!l || !this.onCue || (!rare && this.time - (e.cueT ?? -9) < 2)) return;
     e.cueT = this.time;
     const dx = e.pos.x - l.pos.x, dz = e.pos.z - l.pos.z, d = Math.hypot(dx, dz) || 1;
     const pan = (dx * Math.cos(l.yaw) - dz * Math.sin(l.yaw)) / d, front = (-dx * Math.sin(l.yaw) - dz * Math.cos(l.yaw)) / d;

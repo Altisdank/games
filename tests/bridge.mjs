@@ -197,6 +197,29 @@ const down = (c, r) => new THREE.Vector3(cellX(c), -1.1, cellZ(r));   // where a
   check(e.state !== 'fall' && !e.dead && !e.edge && (res.by || e.state === 'chase'), `you run past while it leans out: it turns on you instead ("${res.by ? 'caught' : e.state}")`);
 }
 {
+  // Walking on the planks in the last moments of its groping: it steps out or turns on you, and the game goes on.
+  let broke = '', fell = 0, turned = 0;
+  for (let k = 0; k < 24; k++) {
+    const st = stage(L1), e = st.by(L1), you = V(8, near1);
+    st.hear(down(6, pit1.r1), 'stone', true); run(st, you, 40, () => ({}), () => e.state === 'reach' && e.t > TUNE.maze.bridge.reach - 0.35 + k * 0.015);
+    you.copy(V(8, pit1.r0 + 1));
+    try { run(st, you, 6, () => ({ sound: 'walk' }), () => e.dead); } catch (err) { broke = err.message; }
+    if (e.dead) fell++; else turned++;
+  }
+  check(!broke && fell + turned === 24, `walking on the planks as it steps out never stops the game (${fell} fell, ${turned} turned on you) ${broke}`);
+}
+{
+  // Still on the planks after a kill, or on the island: nothing stands in your face for ever.
+  let worst = 0, taken = 0;
+  for (const [pit, id, c, r] of [[pit1, L1, 8, pit1.r0 + 1], [pit1, L1, 8, pit1.r1], [pit2, L2, 5, pit2.r0 + 2], [pit2, L2, 8, pit2.r0 + 3]]) for (let k = 0; k < 6; k++) {
+    const st = stage(), you = V(c, r); run(st, you, k * 5);
+    st.hear(down(pit.c0 + 1 + k, pit.r1 - 1), 'stone', true); let near = 0;
+    const res = run(st, you, 100, () => { near = st.list.some((e) => !e.dead && !e.off && e.state !== 'fall' && e.pos.distanceTo(you) < 2.2) ? near + DT : 0; worst = Math.max(worst, near); return {}; });
+    if (res.by) taken++;
+  }
+  check(worst < 40 && !taken, `still on the planks or the island after a stone: the longest one stands before you is ${worst.toFixed(0)} s, taken ${taken} of 24`);
+}
+{
   // One with eyes goes to the lip and looks down; it does not fall.
   const st = stage(S2), e = st.by(S2), you = V(8, pit2.r0 - 1), seen = [];
   st.hear(down(8, pit2.r1 - 1), 'stone', true);
@@ -318,6 +341,8 @@ const down = (c, r) => new THREE.Vector3(cellX(c), -1.1, cellZ(r));   // where a
   for (const [c, r] of [[8, 3], [8, 10], [9, 17], [8, near1], [8, far1 + 3], [8, pit2.r0 - 1], [8, pit2.r1 + 4]]) { at(c, r); maze.gate = 0; tick(0.1); goals.push(hud.goal); }
   check(new Set(goals).size === goals.length && /bridge/i.test(goals[3]) && /chasm/i.test(goals[5]) && /Get out/.test(goals[6]), `the objective names each stretch in turn, the two rooms too (${goals.slice(3).join(' | ')})`);
 
+  // a kill hundreds of metres away is no business of yours
+  { maze.reset(); st.reset(0); walker.place(cellX(8), 0, cellZ(3), 0); tick(0.2); maze.furyT = 0; maze.friendFell(L2, new THREE.Vector3(cellX(8), 0, cellZ(pit2.r1 + 1))); check(!/They know/.test(maze.warning()), 'a friend\'s kill far below says nothing to you by the entrance'); Object.assign(maze, { entered: true, scared: true, visited: true, sinceEnter: 99 }); }
   // the first bank teaches the planks, and with a stone in the hand, the drop
   at(8, near1); story.taught.clear(); story.teachT = 0; maze.stones.carried = 0; tick(0.2);
   const first = story.teachText; story.teachT = 0; maze.stones.carried = 1; tick(0.2);
@@ -336,8 +361,14 @@ const down = (c, r) => new THREE.Vector3(cellX(c), -1.1, cellZ(r));   // where a
   check(heardN('playerFall') === 1 && /You fell/.test(toasts.join(' ')) && rowOf(walker.pos.z) < pit1.r0 && walker.grounded && story.caughtCount === 0, `a fall: one scream, "${toasts[toasts.length - 1]}", back on the bank, not counted as caught`);
   check(L.state === 'investigate' || L.state === 'search', `and the Listener across the pit comes to look ("${L.state}")`);
 
+  // the key still held: one fall, not two
+  at(b1c, near1); tick(0.05); walker.pos.set(cellX(b1c), 0, cellZ(b1r + 1)); walker.yaw = Math.PI / 2; story.fade = null; sounds.length = 0;
+  for (let k = 0; k < 600 && !heardN('playerFall'); k++) tick(1 / 60, keys({ y: 1 }));
+  walker.yaw = 0; tick(1, keys({ y: 1 })); const stay = Math.abs(walker.vel.z) < 0.01 && heardN('playerFall') === 1; tick(0.5);
+  check(stay, 'a key still held in the black does not walk you over the edge again');
+
   // a stone over the edge through the real throw: the knock and the rattle, the Listener, its death told once, the screen
-  at(4, near1); st.reset(0); maze.stones.carried = 1; walker.pitch = 0.1; sounds.length = 0; let told = [];
+  at(4, near1); tick(0.05); st.reset(0); maze.stones.carried = 1; walker.pitch = 0.1; sounds.length = 0; let told = [];
   maze.onFell = (id, where) => told.push([id, rowOf(where.z)]);
   const stone = maze.throwStone(camera2);
   tick(9);
@@ -354,7 +385,7 @@ const down = (c, r) => new THREE.Vector3(cellX(c), -1.1, cellZ(r));   // where a
   const mine = st.list.find((e) => e.id === L2), other = st.list.find((e) => e.id === S2), edge = new THREE.Vector3(cellX(8), 0, cellZ(pit2.r1 + 1) + 1.5);
   const far = mine.pathDist; maze.friendFell(L2, edge); const gone = mine.dead; tick(3);
   maze.friendFell('w0', edge); maze.friendFell('W1', edge); maze.friendFell('nobody', edge);
-  check(far > 30 && gone && other.furyT > 0 && !st.list.find((e) => e.id === 'w0').dead && !st.list.find((e) => e.id === 'W1').dead, `a friend's Listener fell: yours is gone too (it was ${far.toFixed(0)} m off) and the Stare is furious; nothing that cannot fall is ever removed`);
+  check(far > 30 && !gone && other.furyT > 0 && !st.list.find((e) => e.id === 'w0').dead && !st.list.find((e) => e.id === 'W1').dead, `a friend's Listener fell: yours lives on (${far.toFixed(0)} m off), and the Stare is furious; nothing that cannot fall is ever removed`);
   maze.reset(); Object.assign(maze, { entered: true, scared: true, visited: true, sinceEnter: 99 }); st.reset(0);
   walker.place(cellX(8), 0, cellZ(far1), 0); tick(0.2);
   const near = st.list.find((e) => e.id === L1); maze.friendFell(L1, new THREE.Vector3(cellX(6), 0, cellZ(far1) + 1.5));

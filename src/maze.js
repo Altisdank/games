@@ -37,7 +37,7 @@ export const GRID = [
   '########C########',
   // the first bridge room (design/bridge.md): learn it
   '##.............##',
-  '##..o.......o..##',
+  '##.....o.o.....##',
   '##~~~~~~+~~~~~~##',
   '##~~~~~~+~~~~~~##',
   '##~~~~~~+~~~~~~##',
@@ -87,16 +87,16 @@ export const ENEMIES = [
   { id: 'b1', kind: 'blind', route: [[9, 16]], face: [0, -1] },                 // sleeper in the only door
   { id: 'W1', kind: 'watcher', route: [[6, 21], [10, 21], [10, 24], [6, 24]] },
   { id: 'B2', kind: 'blind', route: [[12, 21], [14, 21], [14, 24], [2, 24]] },
-  { id: 'B5', kind: 'blind', route: [[3, 33], [13, 33]] },                      // paces the far bank of the first bridge room
+  { id: 'B5', kind: 'blind', route: [[5, 33], [11, 33]] },                      // paces the far bank of the first bridge room
   { id: 'W2', kind: 'watcher', route: [[8, 38], [6, 38], [6, 40], [2, 40], [6, 40], [6, 42], [10, 42], [10, 38]], face: [0, 1] },
   { id: 'B3', kind: 'blind', route: [[14, 36], [14, 43], [10, 43], [10, 42], [6, 42], [6, 43], [2, 43], [2, 36]] },
   { id: 'b4', kind: 'blind', route: [[8, 46]], face: [0, -1] },                 // sleeper in the last door
   { id: 'B6', kind: 'blind', route: [[12, 57], [4, 57]] },                      // the far bank of the second room: one hears,
-  { id: 'W3', kind: 'watcher', route: [[4, 58], [12, 58]] },                    // one sees
+  { id: 'W3', kind: 'watcher', route: [[2, 58], [5, 58]] },                    // one sees
 ];
 
 // The gates the objective names, in order. Passed once you stand on a row below it.
-export const GATES = [[8, 6], [9, 16], [8, 25], [8, 35], [8, 47], [8, 59]];
+export const GATES = [[8, 6], [9, 16], [8, 25], [8, 35], [8, 46], [8, 59]];
 export const START = [8, 1];
 
 export const tileAt = (c, r) => (c < 0 || c >= COLS || r < 0 || r >= ROWS ? '#' : GRID[r][c]);

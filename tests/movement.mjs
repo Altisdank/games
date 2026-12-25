@@ -268,7 +268,7 @@ for (const calm of [false, true]) {   // the view turns to the cage, or cuts to 
   const at = (c, r) => { foot.place(...V(c, r), 0); maze.gate = 0; while (maze.gate < M.GATES.length && r > M.GATES[maze.gate][1]) maze.gate++; return maze.goal().key; };
   assert(at(2, LAST - 6) === 'deep' && at(4, LAST - 1) === 'lure' && at(8, M.EXIT[1] - 1) === 'wind' && maze.hint('wind') === null, 'the help fits the place: the halls, the last door, the way out');
   assert(at(8, LAST + 1) === 'chasm' && at(8, LAST + 2) === 'chasm', 'past the last sleeper it no longer talks about him'); maze.cp = [8, 25]; at(8, LAST + 2); maze.respawn();
-  play(0.1); assert(maze.goal().key === 'galleries', 'caught beyond the last door: the objective goes back with you'); maze.cp = [9, 17];
+  play(0.1); assert(maze.goal().key === 'bridge', 'caught beyond the last door: the objective goes back with you, to what lies ahead of the checkpoint'); maze.cp = [9, 17];
   maze.hints = {}; assert(maze.hint('sleeper') && maze.hint('sleeper') && !maze.hint('sleeper'), 'no hint more than twice');
   const says = (c, r) => { at(c, r); return maze.goal().text; };
   assert(at(8, 9) === 'cages' && at(2, 12) === 'cages' && at(8, 13) === 'cages' && maze.hint('cages') === null && at(14, 14) === 'sleeper' && at(9, 15) === 'sleeper' && says(8, 9) === says(9, 15), 'the help about the sleeper belongs to its own room; the corridors before it have none');
@@ -381,7 +381,7 @@ for (const calm of [false, true]) {   // the view turns to the cage, or cuts to 
   assert(n.G.gates === 4 && n.world.gates.filter((x) => x.passed).length === 4 && n.world.gates.slice(0, 4).every((x) => x.passed), 'the gates flown through are behind you: the count cannot pass their number');
   playIn(n)(0.2); assert(n.audio.inMaze === true, 'and the sound is told that you are in the maze again (its stray pebbles)');
   const p = n.foot.pos;
-  assert(n.G.chapter === 2 && n.G.phase === 'foot' && rowOf(p.z) === 17 && n.foot.torchOn && n.maze.scared && n.maze.stones.carried === 1, `at the same checkpoint, torch lit, a stone in hand (row ${rowOf(p.z)})`);
+  assert(n.G.chapter === 2 && n.G.phase === 'foot' && rowOf(p.z) === 17 && !n.foot.torchOn && n.maze.scared && n.maze.stones.carried === 1, `at the same checkpoint, torch out, a stone in hand (row ${rowOf(p.z)})`);
   assert(n.skiff.ignition === 3 && !n.skiff.occupied && n.world.relic.taken && n.world.door && n.G.beacons === 2 && n.story.caughtCount === 3 && Math.round(n.G.time - n.G.startTime) === 400, 'with the skiff awake, the shard, the beacons, the count and the clock');
   n.story.enterSky(); assert(loadRun().chapter === 3 && n.camera.far === 4000, 'under the open sky it saves again');
   const m = game(); continueRun(m.story); assert(m.G.chapter === 3 && m.story.goal().key === 'call', 'and continues there');

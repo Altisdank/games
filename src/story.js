@@ -94,7 +94,7 @@ export function continueRun(story, run = loadRun()) {
   foot.enter(world.relic.pos.x, world.relic.pos.z, 0);
   if (run.chapter === 3) { story.enterHollow(true); story.enterSky(); return true; }
   story.enterHollow(true);
-  if (run.cp) { if (run.cp[1] >= 7) maze.resumeAt(...run.cp); else maze.respawn(); foot.torchOn = true; }
+  if (run.cp) { if (run.cp[1] >= 7) maze.resumeAt(...run.cp); else { maze.respawn(); foot.torchOn = true; } }   // deeper down he wakes in the dark, as after a retry: a Stare may be looking
   return true;
 }
 
@@ -111,7 +111,7 @@ export class Story {
     this.fade = null; this.teachMin = 0; this.endT = 0;
     this.maze.onPick = () => { this.teachT = 0; };             // the next thing to say is how to throw it
     this.maze.onCheckpoint = () => saveRun(this);
-    this.maze.onBlack = () => { if (!this.fade) this.fade = { t: 0.7, fn: null }; };   // a fall: black at once, then the light comes back
+    this.maze.onBlack = () => { if (!this.fade && !this.taken) this.fade = { t: 0.7, fn: null }; };   // a fall: black at once, then the light comes back
     this.foot.onRope = () => this.audio.rope();
     this.foot.onLand = (vy) => {   // in the maze every landing is heard by the Blind, so you hear it too; a long fall lands harder
       const maze = this.stage === 'maze'; if (maze || vy < -9) this.audio.footstep(vy < -9, maze ? 'land' : undefined);

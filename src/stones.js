@@ -5,7 +5,7 @@
 // So nobody misses them: every stone has a fleck that pulses, the nearest one carries a chalk mark within
 // a few metres (also in the dark), and aiming draws the arc with a ring where it will strike.
 import * as THREE from 'three';
-import { STONES, cellX, cellZ, inMaze, tileAtPos, blocksBody, roofAt, sightClear } from './maze.js';
+import { STONES, cellX, cellZ, inMaze, tileAtPos, blocksBody, roofAt, sightClear, floorAt, pitAt, colOf, rowOf } from './maze.js';
 import { chalkTexture } from './look.js';
 import { settings } from './settings.js';
 import { clamp, damp } from './util.js';
@@ -92,7 +92,7 @@ export class Stones {
   step(p, v, h) {
     v.y -= TUNE.maze.stone.gravity * h;
     const nx = p.x + v.x * h, ny = p.y + v.y * h, nz = p.z + v.z * h;
-    if (inMaze(nz) && ny < -1) { p.set(nx, ny, nz); return 'drop'; }
+    if (inMaze(nz) && ny < -1) { if (pitAt(colOf(nx), rowOf(nz)) >= 0 && !floorAt(nx, nz)) p.set(nx, ny, nz); else p.y = ny; return 'drop'; }   // against the pit's wall it keeps its place over the pit
     if (inMaze(nz) && blocksBody(tileAtPos(nx, nz))) { v.x *= -0.2; v.z *= -0.2; p.y = ny; return 'wall'; }
     if (ny > roofAt(nz) - 0.15) { v.y = -Math.abs(v.y) * 0.2; v.x *= 0.5; v.z *= 0.5; return 'roof'; }
     const floor = this.zone.groundAt(nx, nz, p.y) + 0.1;
@@ -142,6 +142,12 @@ export class Stones {
     M.material.opacity = damp(M.material.opacity, s ? 0.95 : 0, s ? 6 : 14, dt); M.visible = M.material.opacity > 0.02;
   }
 
+  // Where a throw that bounced off a wall or the roof ends up: down a pit?
+  endsBelow() {
+    const p = pos.clone(), v = vel.clone(); let hit = '';
+    for (let i = 0; i < 300 && hit !== 'floor' && hit !== 'drop'; i++) hit = this.step(p, v, 0.012);
+    return hit === 'drop';
+  }
   drawArc(aim) {
     const attr = this.arc.geometry.attributes.position;
     pos.copy(aim.origin); this.velocity(aim.yaw, aim.pitch, vel);
@@ -155,7 +161,7 @@ export class Stones {
     // The ring lies on what it strikes, and grows with distance so it is seen across a gallery.
     this.ring.visible = !!hit; if (!hit) return;
     // Over a drop the ring lies in the mouth of the pit, rust red: this one goes down.
-    this.overDrop = hit === 'drop'; this.ring.material.color.copy(this.overDrop ? this.rust : this.chalk);
+    this.overDrop = hit === 'drop' || ((hit === 'wall' || hit === 'roof') && this.endsBelow()); this.ring.material.color.copy(this.overDrop ? this.rust : this.chalk);
     if (hit === 'wall') {
       if (blocksBody(tileAtPos(pos.x + was.x * 0.012, pos.z))) normal.set(-Math.sign(was.x), 0, 0); else normal.set(0, 0, -Math.sign(was.z));
     } else normal.set(0, hit === 'roof' ? -1 : 1, 0);
