@@ -23,7 +23,7 @@ npm start          # http://localhost:8080  (or open with any static server)
 | Exit / board skiff | `E` | EXIT / BOARD |
 | On foot | click to capture mouse, `WASD`, `Shift` run, `Space` jump (hold for longer) | stick, RUN, JUMP, drag right side to look |
 | Rope swing (only in the enclosed dark) | hold `R` or right mouse; `Space` reels in | ROPE, then JUMP |
-| Torch / sneak | `F` / hold `Ctrl` or `C` | TORCH / SNEAK |
+| Torch / sneak | `F` / hold `C` | TORCH / SNEAK |
 | Pick up / throw a stone (maze) | `E` / hold click or `G`, let go to throw | PICK UP / THROW |
 | Call the skiff (open sky only) | `V` | CALL |
 | Final flight | `Space` climb, `C` sink | UP / DOWN |

@@ -206,11 +206,33 @@ const apex = await ev(page, () => new Promise((done) => {
   tick();
 }));
 assert(apex > 0.5 && apex < 1, `maze jump apex ${apex.toFixed(2)} m`);
-// Ctrl sneaks, and warns about Ctrl+W when the keyboard is not locked
-await page.keyboard.down('Control'); await W(page, 300);
-const ctrl = await ev(page, () => ({ crouch: __aetheris.input.crouch, toast: document.getElementById('toast').textContent, fs: !!document.fullscreenElement }));
-await page.keyboard.up('Control');
-assert(ctrl.crouch && (ctrl.fs || /Ctrl\+W closes the tab/.test(ctrl.toast)), `Ctrl sneaks and warns about Ctrl+W ("${ctrl.toast}")`);
+// C sneaks. Ctrl does not, and warns, unless the browser has handed us the keyboard (Ctrl+W closes a tab)
+const sneakKey = async (key, locked) => {
+  await ev(page, async (on) => { (await import('/src/input.js')).safety.locked = on; __aetheris.story.maze.ctrlWarnT = 0; document.getElementById('toast').textContent = ''; }, locked);
+  await page.keyboard.down(key); await W(page, 200);
+  const r = await ev(page, () => ({ crouch: __aetheris.input.crouch, toast: document.getElementById('toast').textContent }));
+  await page.keyboard.up(key); await W(page, 100); return r;
+};
+const kC = await sneakKey('c', false), kCtrl = await sneakKey('Control', false), kLocked = await sneakKey('Control', true);
+assert(kC.crouch && !kC.toast, 'C sneaks, with no warning');
+assert(!kCtrl.crouch && /Sneak with C\. Ctrl\+W closes the tab/.test(kCtrl.toast), `Ctrl alone does not sneak and warns ("${kCtrl.toast}")`);
+assert(kLocked.crouch && !kLocked.toast, 'with the keyboard locked Ctrl sneaks too');
+assert(await ev(page, () => { const e = new Event('beforeunload', { cancelable: true }); dispatchEvent(e); return e.defaultPrevented; }), 'leaving during play asks first');
+// pause: the key that resumes does nothing else, and an aimed stone stays in the hand
+await ev(page, () => { window.__allowPause = true; __aetheris.story.maze.stones.carried = 1; __aetheris.foot.torchOn = true; });
+await page.keyboard.down('g'); await W(page, 200);
+const aimed = await ev(page, () => __aetheris.story.maze.aiming);
+await ev(page, () => dispatchEvent(new Event('blur')));
+const isPaused = () => ev(page, () => document.getElementById('pause').classList.contains('show'));
+const p1 = await isPaused(); await page.keyboard.press('f'); const p2 = await isPaused();
+await page.keyboard.press('p'); const p3 = await isPaused(); await W(page, 300); await page.keyboard.up('g');
+const after = await ev(page, () => ({ carried: __aetheris.story.maze.stones.carried, torch: __aetheris.foot.torchOn }));
+assert(aimed && p1 && p2 && !p3 && after.carried === 1 && after.torch, `pause drops the aim, F does not resume, P does (${JSON.stringify({ aimed, p1, p2, p3, ...after })})`);
+await page.keyboard.press('p'); const p4 = await isPaused(); await page.keyboard.press('Enter'); const p5 = await isPaused();
+assert(p4 && !p5, 'P pauses, Enter goes on');
+await ev(page, () => { __aetheris.net.room = 'TEST'; __aetheris.net.close(); __pause(true); });
+assert(await isPaused(), 'after a failed or closed room the game can pause again');
+await ev(page, () => { __pause(false); window.__allowPause = false; __aetheris.story.maze.stones.carried = 0; });
 // first stone: pick it up with E
 await cell(5, 4, 0, 1, 0); await W(page, 300);
 await page.keyboard.press('e'); await W(page, 300);

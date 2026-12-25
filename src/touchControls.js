@@ -4,7 +4,8 @@
 import { input } from './input.js';
 import { tr } from './i18n.js';
 
-export const isTouchDevice = () => new URLSearchParams(location.search).has('touch') || 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+// The main pointer decides: a laptop with a touch screen still has a mouse. Its first touch turns the buttons on (main.js).
+export const isTouchDevice = () => new URLSearchParams(location.search).has('touch') || matchMedia('(pointer: coarse)').matches;
 
 export function initTouchControls(canvas, root) {
   document.body.classList.add('touch');

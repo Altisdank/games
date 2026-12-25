@@ -1,4 +1,5 @@
 // Unified input: keyboard + mouse + touch all feed one object the game reads.
+import { settings } from './settings.js';
 const keys = new Set();
 let mouseRope = false, mouseThrow = false;
 const CTRL_GUARD = ['KeyR', 'KeyS', 'KeyD', 'KeyA', 'KeyF', 'KeyW', 'KeyE', 'KeyG', 'KeyQ'];
@@ -23,13 +24,15 @@ export const input = {
     this.boost = k('ShiftLeft') || k('ShiftRight') || this.touch.boost;
     this.drift = this.jumpHeld = k('Space') || this.touch.drift;
     this.rope = k('KeyR') || mouseRope || this.touch.rope;
-    // Sneak: hold Ctrl or C (C always works; Ctrl+W can close the tab outside fullscreen).
-    this.crouch = k('KeyC') || k('ControlLeft') || k('ControlRight') || this.touch.crouch;
+    // Sneak: hold C. Ctrl too, but only while the browser has handed us the keyboard: otherwise Ctrl+W closes the tab.
+    this.crouch = k('KeyC') || (safety.locked && (k('ControlLeft') || k('ControlRight'))) || this.touch.crouch;
     this.throwHeld = k('KeyG') || mouseThrow || this.touch.throw;
     this.lookX = this._mx; this.lookY = this._my; this._mx = this._my = 0;
   },
   endFrame() { this._pressed.clear(); this.click = null; },
-  addLook(dx, dy) { this._mx += dx; this._my += dy; },
+  addLook(dx, dy) { this._mx += dx * settings.look; this._my += dy * settings.look; },
+  // Let go of everything held (focus or the mouse was lost, or the game resumes): nothing goes on by itself.
+  release() { keys.clear(); mouseRope = mouseThrow = false; this.touch.throw = false; },
 };
 
 export function initInput(canvas) {
@@ -43,13 +46,14 @@ export function initInput(canvas) {
     if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
   });
   addEventListener('keyup', (e) => keys.delete(e.code));
-  addEventListener('blur', () => { keys.clear(); mouseRope = mouseThrow = false; });
+  addEventListener('blur', () => input.release());
   // Right button holds the rope. Mouse events, so it also registers while the left button is down.
   // Left button held with the mouse captured: aim a throw (released: throw).
   canvas.addEventListener('mousedown', (e) => { if (e.button === 2) mouseRope = true; if (e.button === 0 && document.pointerLockElement === canvas) mouseThrow = true; });
   addEventListener('mouseup', (e) => { if (e.button === 2) mouseRope = false; if (e.button === 0) mouseThrow = false; });
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
-  document.addEventListener('visibilitychange', () => keys.clear());
+  document.addEventListener('visibilitychange', () => input.release());
+  document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement) input.release(); });
   addEventListener('mousemove', (e) => { if (document.pointerLockElement === canvas) input.addLook(e.movementX * 0.0023, e.movementY * 0.0023); });
   canvas.addEventListener('pointerdown', (e) => {
     if (e.pointerType === 'touch' || e.button !== 0) return;   // touch is handled in touchControls.js
@@ -61,16 +65,17 @@ export function initInput(canvas) {
 // Ctrl+W closes a browser tab and cannot be blocked in a normal window. On the click that starts play:
 // go fullscreen and lock W and Ctrl where the browser allows it; while playing, leaving asks first.
 export const safety = {
-  locked: false,
+  locked: false, wanted: false,   // wanted: play has been in fullscreen, so go back to it after a pause
   start() {
     const el = document.documentElement;
-    const lock = () => navigator.keyboard?.lock?.(['KeyW', 'ControlLeft', 'ControlRight']).then(() => { safety.locked = true; }, () => {});
+    const lock = () => { safety.wanted = true; navigator.keyboard?.lock?.(['KeyW', 'ControlLeft', 'ControlRight']).then(() => { safety.locked = !!document.fullscreenElement; }, () => {}); };
+    if (document.fullscreenElement) { lock(); return; }
     try { el.requestFullscreen?.().then(lock, () => {}); } catch (e) { /* not allowed here */ }
   },
+  // On a click or key press, after asking for the mouse (fullscreen uses the click up, the mouse does not).
+  restore() { if (safety.wanted && !document.fullscreenElement) safety.start(); },
 };
 addEventListener('beforeunload', (e) => { if (input.playing) { e.preventDefault(); e.returnValue = ''; } });
 document.addEventListener('fullscreenchange', () => {
-  if (document.fullscreenElement) return;
-  safety.locked = false;
-  if (input.playing) input.onWarn?.();
+  if (!document.fullscreenElement) safety.locked = false;
 });

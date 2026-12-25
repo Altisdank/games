@@ -37,7 +37,7 @@ export class Net {
       return Promise.resolve(code);
     }
     return new Promise((resolve, reject) => {
-      if (!window.Peer) return reject(new Error(tr('Nätverksbiblioteket kunde inte laddas.', 'The network library failed to load.')));
+      if (!window.Peer) { this.room = null; return reject(new Error(tr('Nätverksbiblioteket kunde inte laddas.', 'The network library failed to load.'))); }
       let settled = false;
       const fail = (msg, inUse = false) => { if (!settled) { settled = true; this.close(); const err = new Error(msg); err.inUse = inUse; reject(err); } };
       const timer = setTimeout(() => fail(tr('Fick inget svar från kopplingstjänsten. Kontrollera din uppkoppling.', 'No answer from the matchmaking service. Check your connection.')), 15000);
@@ -65,7 +65,7 @@ export class Net {
           this.conns.set('host', conn);
           conn.on('open', done);
           conn.on('data', got);
-          conn.on('close', () => { this.connected = false; this.onClosed(); });
+          conn.on('close', () => { if (!this.connected) return; this.connected = false; this.room = null; this.onClosed(); });
         });
       }
     });
@@ -79,7 +79,7 @@ export class Net {
     else { const c = this.conns.get('host'); if (c && c.open) c.send(d); }
   }
   close() {
-    this.connected = false;
+    this.connected = false; this.room = null;   // no room: the solo game can pause again
     try { this.chan && this.chan.close(); this.peer && this.peer.destroy(); } catch { /* already closed */ }
     this.conns.clear(); this.peer = null; this.chan = null;
   }

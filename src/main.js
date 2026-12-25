@@ -17,6 +17,7 @@ import { RemotePlayers } from './remotePlayers.js';
 import { input, initInput, safety } from './input.js';
 import { initTouchControls, isTouchDevice } from './touchControls.js';
 import { Hud } from './hud.js';
+import { settings } from './settings.js';
 import { clamp, damp } from './util.js';
 import { tr, applyLang, setLang, getLang } from './i18n.js';
 import { SootShader, grainTexture, LOOK, setFlameScale } from './look.js';
@@ -90,15 +91,21 @@ const remotes = new RemotePlayers(scene, world);
 const net = new Net();
 initInput(canvas);
 input.onWarn = () => story.maze.ctrlWarning();
-const touch = mobile ? initTouchControls(canvas, $('touch')) : null;
+let touch = mobile ? initTouchControls(canvas, $('touch')) : null;
 
 const G = { phase: 'lobby', cam: 'cockpit', mode: 'solo', chapter: 1, time: 0, startTime: 0, gates: 0, beacons: 0, won: false, name: 'Drifter' };
 const story = new Story({ G, scene, world, foot, skiff, hud, audio, mobile });
+// A laptop with a touch screen starts with the mouse controls; the first real touch brings the buttons and their texts.
+if (!touch) addEventListener('pointerdown', function first(e) {
+  if (e.pointerType !== 'touch') return;
+  removeEventListener('pointerdown', first, true);
+  touch = initTouchControls(canvas, $('touch')); story.mobile = story.maze.mobile = true;
+}, true);
 const camPos = new THREE.Vector3(), v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), v3 = new THREE.Vector3();
 const ray = new THREE.Raycaster();
 let tunnelBlack = TUNE.maze.tunnel.black;
 let shake = 0, netT = 0, lastHit = 0, throwHeld = false, tunnel = TUNE.maze.tunnel.clear, darkT = 0, grainT = 0;
-const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+let calm = settings.calm; settings.onChange((s) => { calm = s.calm; });
 
 // ------------------------------------------------------------------ lobby
 const lobby = $('lobby'), lobbyMsg = $('lobby-msg');
@@ -120,22 +127,26 @@ function begin() {
   lobby.classList.add('hide'); document.body.dataset.phase = 'cockpit';
   G.phase = 'cockpit'; G.name = ($('name').value || 'Drifter').slice(0, 14); G.startTime = G.time;
   audio.start(); hud.say('wake');
-  safety.start();   // fullscreen + keyboard lock where allowed: Ctrl (sneak) + W must not close the tab
+  if (G.mode === 'solo') safety.start();   // fullscreen + keyboard lock where allowed: Ctrl+W must not close the tab
 }
 $('solo').onclick = () => { G.mode = 'solo'; begin(); };
+// While a room is being opened or joined, no other start button works; fullscreen is asked for on the click itself.
+const connecting = (on) => { for (const id of ['solo', 'create', 'join']) $(id).disabled = on; if (on) safety.start(); else if (G.phase === 'lobby') { safety.wanted = false; if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {}); } };
 $('create').onclick = async () => {
+  connecting(true);
   audio.start(); lobbyMsg.textContent = tr('Öppnar ett rum …', 'Opening a room …');
   for (let tries = 0; tries < 3; tries++) {
     try { await net.host(makeRoomCode()); G.mode = mode; wireNet(); begin(); showShare(); return; }
-    catch (e) { lobbyMsg.textContent = e.message; if (!e.inUse) return; }
+    catch (e) { lobbyMsg.textContent = e.message; if (!e.inUse) break; }
   }
+  connecting(false);
 };
 $('join').onclick = async () => {
   const code = cleanCode($('code').value);
   if (code.length !== 4) { lobbyMsg.textContent = tr('Skriv rumskoden på fyra bokstäver som din vän skickade.', 'Enter the four-letter room code your friend sent.'); return; }
-  audio.start(); lobbyMsg.textContent = tr(`Går med i ${code} …`, `Joining ${code} …`);
+  connecting(true); audio.start(); lobbyMsg.textContent = tr(`Går med i ${code} …`, `Joining ${code} …`);
   try { await net.join(code); G.mode = 'coop'; wireNet(); begin(); net.send({ k: 'hello', c: myColor, n: G.name }); }
-  catch (e) { lobbyMsg.textContent = e.message; }
+  catch (e) { lobbyMsg.textContent = e.message; connecting(false); }
 };
 function shareUrl() { const u = new URL(location.href); u.searchParams.set('room', net.room); return u.toString(); }
 function showShare() {
@@ -253,26 +264,37 @@ $('endcard').onclick = () => $('endcard').classList.remove('show');
 // ------------------------------------------------------------------ main loop
 const timer = new THREE.Timer();
 // Pause (solo only): the window loses focus, or Esc lets go of the mouse while on foot. Enemies freeze.
-let paused = false, hadLock = false;
+let paused = false, hadLock = false, usesMouse = !mobile;
+// A throw being aimed is dropped, not thrown, when focus, the mouse or the game itself stops.
+function cancelAim() { throwHeld = false; story.maze.aiming = false; input.release(); }
 function setPaused(on) {
   if (on && (G.phase === 'lobby' || net.room || net.connected || (navigator.webdriver && !window.__allowPause))) return;
   if (paused === on) return;
+  if (on) cancelAim();
   paused = on; $('pause').classList.toggle('show', on);
 }
 function resume() {
   if (!paused) return;
-  setPaused(false);
-  if (G.phase === 'foot' && !mobile) { try { canvas.requestPointerLock?.()?.catch?.(() => {}); } catch { /* needs a real click */ } }
+  setPaused(false); cancelAim(); input.endFrame();   // the key that resumes does nothing else
+  if (G.phase === 'foot' && usesMouse) { try { canvas.requestPointerLock?.()?.catch?.(() => {}); } catch { /* needs a real click */ } }
+  safety.restore();
 }
-addEventListener('blur', () => setPaused(true));
-document.addEventListener('visibilitychange', () => { if (document.hidden) setPaused(true); });
+addEventListener('blur', () => { cancelAim(); setPaused(true); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { cancelAim(); setPaused(true); } });
+document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && G.phase !== 'lobby') setPaused(true); });   // Esc in fullscreen never reaches the page
 document.addEventListener('pointerlockchange', () => {
   const locked = !!document.pointerLockElement;
-  if (hadLock && !locked && G.phase === 'foot' && !mobile) setPaused(true);
+  if (locked) usesMouse = true;
+  if (hadLock && !locked && G.phase === 'foot') { cancelAim(); setPaused(true); }
   hadLock = locked;
 });
 $('pause').addEventListener('click', resume);
-addEventListener('keydown', (e) => { if (paused && e.code !== 'Escape') resume(); });
+// Pause: P, or Esc where the browser lets the page see it. Resume: a click, Enter or P.
+addEventListener('keydown', (e) => {
+  if (e.repeat || e.ctrlKey || e.altKey || e.metaKey || /^(INPUT|TEXTAREA)$/.test(e.target?.tagName)) return;
+  if (!paused) { if (e.code === 'KeyP' || e.code === 'Escape') setPaused(true); return; }
+  if (e.code === 'KeyP' || (e.code === 'Enter' && e.target?.tagName !== 'BUTTON')) resume();
+});
 window.__pause = setPaused;
 
 function frame() {
@@ -282,7 +304,7 @@ function frame() {
   const voice = mic.update(dt); micUI.frame();
   if (paused) { composer.render(0); return; }
   G.time += dt;
-  input.onFoot = G.phase === 'foot'; input.playing = G.phase !== 'lobby';
+  input.onFoot = G.phase === 'foot'; input.playing = G.phase !== 'lobby' && !G.won;
   input.poll();
   const playing = G.phase !== 'lobby';
 
@@ -306,7 +328,7 @@ function frame() {
       if (input.consume('scan')) doScan();
       let fire = input.consume('sonic');
       if (input.consume('click')) {
-        if (G.phase === 'foot' && !mobile && document.pointerLockElement !== canvas) canvas.requestPointerLock?.();
+        if (G.phase === 'foot' && document.pointerLockElement !== canvas) { canvas.requestPointerLock?.(); safety.restore(); }   // never from a finger (input.js)
         else if (G.chapter !== 2) fire = true;   // down there a stray click must not roar; X still fires
       }
       // No sonic blast in the maze: it is a stealth level, and the cannon would only wake everything.

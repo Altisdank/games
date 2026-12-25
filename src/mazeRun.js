@@ -83,7 +83,6 @@ export class MazeRun {
     const caught = fading ? null : this.stalkers.update(dt, { pos: p, lit: f.torchOn, sound: f.sound, niche: this.hollow.inNiche(p), voice: f.voice || 0 }, f);
     this.look = this.fear.update(dt, this.stalkers, true);
     this.ambience(dt, c, r);
-    this.ctrlWarnT -= dt;
     return { warn: this.warning(), caught };
   }
   // Out of the maze (swing cave, climb): quiet, no threat.
@@ -149,10 +148,11 @@ export class MazeRun {
     if (list.some((e) => e.pathDist < TUNE.maze.warnDist && (e.state !== 'patrol' || e.sus > 0.1))) return tr('Göm dig. Var tyst.', 'Hide. Stay quiet.');
     return '';
   }
-  // Ctrl pressed while it could close the tab (desktop, no keyboard lock). Throttled.
+  // Ctrl pressed while it could close the tab (desktop, no keyboard lock): it does not sneak then. Throttled.
   ctrlWarning() {
-    if (this.mobile || this.ctrlWarnT > 0) return;
-    this.ctrlWarnT = 12; this.hud.toast(tr('Ctrl+W stänger fliken. Spela i helskärm, eller smyg med C.', 'Ctrl+W closes the tab. Play fullscreen, or sneak with C.'));
+    const now = performance.now();
+    if (this.mobile || now < this.ctrlWarnT) return;
+    this.ctrlWarnT = now + 12000; this.hud.toast(tr('Smyg med C. Ctrl+W stänger fliken.', 'Sneak with C. Ctrl+W closes the tab.'));
   }
 
   lessons(teach) {
@@ -161,7 +161,7 @@ export class MazeRun {
       tr('Tryck <b>E</b> för att plocka upp. Klicka för att kasta. De följer ljudet.', 'Press <b>E</b> to pick up. Click to throw. They follow the sound.'),
       tr('Tryck på <b>Plocka upp</b>. Håll <b>Kasta</b>, sikta, släpp. De följer ljudet.', 'Tap <b>Pick up</b>. Hold <b>Throw</b>, aim, let go. They follow the sound.'), 10);
     if (r >= 10 && r <= 13) teach('sneak',
-      tr('Håll <b>Ctrl</b> eller <b>C</b> för att smyga. Nära hörs även det.', 'Hold <b>Ctrl</b> or <b>C</b> to sneak. Close by, even that is heard.'),
+      tr('Håll in <b>C</b> för att smyga. Riktigt nära hörs även det.', 'Hold <b>C</b> to sneak. Very close, even that is heard.'),
       tr('Tryck på <b>Smyg</b>. Nära hörs även det.', 'Tap <b>Sneak</b>. Close by, even that is heard.'), 10);
     if (r >= 14 && r <= 15 && this.stones.carried > 0) teach('aim',
       tr('Håll för att se bågen. Sikta lite uppåt för att kasta långt.', 'Hold to see the arc. Aim a little up to throw far.'),

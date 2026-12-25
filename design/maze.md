@@ -138,16 +138,16 @@ Low gravity stays (rope 15). Run-jumps already clear gaps 2 and 3 of the swing c
 | Action | Keys | Touch |
 |---|---|---|
 | Move / look | WASD, arrows, mouse | stick, drag |
-| Run / sneak | hold Shift / hold Ctrl or C | Run held / Sneak toggle |
+| Run / sneak | hold Shift / hold C | Run held / Sneak toggle |
 | Torch / pick up / throw | F / E / click or G | Torch / Pick up (when near) / Throw |
 | Scan / rope | Q / R or right mouse | Scan / Rope (hidden in maze) |
 
 Ctrl+W: on the click that starts play, request fullscreen then `navigator.keyboard.lock(['KeyW','ControlLeft','ControlRight'])` where it exists; set `beforeunload` confirmation while playing; `preventDefault` other Ctrl combos (Ctrl+R, S, D, A, F). If the lock is unavailable or fullscreen ends, show the warning below. C always sneaks.
 
 ## In-game text (English; add Swedish pairs for `tr`)
-- "Ctrl+W closes the tab. Play fullscreen, or sneak with C."
+- "Sneak with C. Ctrl+W closes the tab."
 - "It sees your light. Put out your torch (F)." / "It heard you. Be still."
-- "Hold Ctrl or C to sneak. Close by, even that is heard."
+- "Hold C to sneak. Very close, even that is heard."
 - "Press E to pick up. Click to throw. They follow the sound."
 - "Hide. Stay quiet." / "Run! Then break its sight." (Watcher chase) / "Stop running. It follows your steps." (Blind chase)
 

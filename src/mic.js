@@ -107,7 +107,8 @@ export function initMicUI(mic, { onOpen } = {}) {
   $('mic-off').addEventListener('click', () => mic.stop());
   $('mic-cal').addEventListener('click', () => mic.recalibrate());
   $('mic-done').addEventListener('click', close);
-  panel.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.code === 'Escape') close(); });
+  // While the panel is up it takes every key, wherever the focus is: the game behind it must not start again.
+  addEventListener('keydown', (e) => { if (!panel.classList.contains('show')) return; e.stopPropagation(); if (e.code === 'Escape') close(); }, true);
   refresh();
   // Each frame: the meter in the panel and the level stripe on the HUD button.
   return {
