@@ -19,7 +19,7 @@ Six builders, each with its own files, mending what the audits found (a seventh,
 
 **Known to be broken at this commit**
 - Nothing that is known to fail in the tests: MAZE-FIX is merged, and `rules` (118), `movement` (88), `bridge` (63) and the ten smoke sections that play the maze pass on the 63-row grid. The rest of the suite has not been run since the merge.
-- `PREFIX` in `src/network.js` has not been raised yet, although the maze has changed: do it before anything is published.
+- `PREFIX` in `src/network.js` is `v3`: enough for the next publish (the public page has v2 or older). Raise it again if the maze or the messages change after that publish.
 - A continued run (Continue on the start screen) does not remember which beasts are dead.
 
 **Do next, in this order**

@@ -22,6 +22,9 @@ const page = await ctx.newPage();
 const errs = []; page.on('pageerror', (e) => errs.push(e.message));
 // Every shader the page builds, from its first moment.
 await page.addInitScript(() => { window.__links = 0; const P = WebGL2RenderingContext.prototype, link = P.linkProgram; P.linkProgram = function (p) { window.__links++; return link.call(this, p); }; });
+// What the hidden draw behind the start screen costs (src/warmup.js, finish): draw calls and time, caught as the game hands out its hooks.
+await page.addInitScript(() => { let a; Object.defineProperty(window, '__aetheris', { configurable: true, get: () => a, set(v) { a = v; const w = v.warm, run = w && w.finish, R = v.renderer;
+  if (run) w.finish = () => { if (window.__warm) return run(); R.info.autoReset = false; R.info.reset(); const t = performance.now(); run(); window.__warm = `${R.info.render.calls} draw calls, ${Math.round(performance.now() - t)} ms`; R.info.autoReset = true; }; } }); });
 await page.goto(`http://localhost:${port}/?net=local${process.env.Q || ''}`); await page.waitForFunction(() => window.__aetheris);
 const ev = (f, a) => page.evaluate(f, a);
 console.log(await ev(() => { const g = __aetheris.renderer.getContext(); return g.getParameter(g.getExtension('WEBGL_debug_renderer_info').UNMASKED_RENDERER_WEBGL); }));
@@ -46,14 +49,15 @@ const measure = async (label) => {
 };
 // longest single frame over the ~1.5 s after doing something (shader recompile hitch)
 const hitch = (label, fn) => ev((src) => new Promise((done) => { let last = performance.now(), worst = 0; const t0 = last, b0 = window.__links; (0, eval)(src)(); const tick = () => { const t = performance.now(); worst = Math.max(worst, t - last); last = t; if (t - t0 < 1500) requestAnimationFrame(tick); else done({ ms: Math.round(worst), built: window.__links - b0 }); }; requestAnimationFrame(tick); }), fn.toString()).then((r) => console.log(`hitch ${label}: longest frame ${r.ms} ms, shaders built ${r.built}`));
-if (await ev(() => !!__aetheris.warm)) await page.waitForFunction(() => __aetheris.warm.done, null, { timeout: 120000 });
+if (await ev(() => !!__aetheris.warm)) { await page.waitForFunction(() => __aetheris.warm.done, null, { timeout: 120000 }); console.log('the hidden draw behind the start screen:', await ev(() => window.__warm)); }
 if (process.env.LEVEL) console.log('level', await ev((n) => { const q = __aetheris.quality; q.force(n); return JSON.stringify(q.levels[q.level]); }, +process.env.LEVEL));
 await page.click('#create'); await page.waitForTimeout(800);
 await ev(() => { const a = __aetheris; [0, 1, 2].forEach(a.flipSwitch); a.warp(-150); a.G.cam = 'chase'; });
 console.log('shaders built before play:', await ev(() => window.__links));
 await measure('drive solo');
 if (!solo) {
-  await hitch('friend joins', () => { const a = __aetheris; window.__feed = { m: 0 }; setInterval(() => { const p = a.skiff.pos, f = window.__feed; a.net.onMessage({ k: 'state', id: 'x', c: 1, m: f.m, n: 'F', g: 0, p: [p.x + 4, p.y, p.z - 14], r: [0, 0, 0], pw: 1, b: 0, f: [p.x + 2, p.y - 1, p.z - 8, 0], t: 1 }); }, 66); });
+  // The friend flies beside the skiff; once he has stepped out he stays eight metres ahead of the player, torch lit, also down in the maze.
+  await hitch('friend joins', () => { const a = __aetheris; window.__feed = { m: 0 }; setInterval(() => { const p = a.skiff.pos, f = window.__feed, q = f.m && a.G.phase === 'foot' ? a.foot.pos : null; a.net.onMessage({ k: 'state', id: 'x', c: 1, m: f.m, n: 'F', g: 0, p: [p.x + 4, p.y, p.z - 14], r: [0, 0, 0], pw: 1, b: 0, f: q ? [q.x, q.y, q.z - 8, 0] : [p.x + 2, p.y - 1, p.z - 8, 0], t: 1 }); }, 66); });
   await measure('drive 2p');
   await hitch('friend steps out', () => { window.__feed.m = 1; });
 }

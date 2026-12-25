@@ -4,7 +4,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { createWorld, centerX, STALL_Z, FISSURE_Z } from './world.js';
-import { Story, loadRun, continueRun } from './story.js';
+import { Story, loadRun, continueRun, saveRun } from './story.js';
 import * as mazeLib from './maze.js';
 import { TUNE } from './tuning.js';
 import { Skiff, SKIFF_COLORS } from './vehicle.js';
@@ -23,7 +23,6 @@ import { SootShader, grainTexture, LOOK, setFlameScale } from './look.js';
 import { paintTitlePlate, setupLobby } from './menu.js';
 import { initComfort } from './comfort.js';
 import { Mic, initMicUI } from './mic.js';
-import * as creatures from './creatures.js';
 import { ScenePass } from './scenePass.js';
 import { Quality, ladder } from './quality.js';
 import { warmup } from './warmup.js';
@@ -86,7 +85,8 @@ addEventListener('resize', resize); resize();
 // Slow machine: less smoothing, less blur, fewer pixels (quality.js). Off in automated browsers; tests set a level by hand.
 const quality = new Quality(levels, (q) => {
   scenePass.samples = q.samples; S.uBlur.value = q.blur;
-  if (q.ratio !== renderer.getPixelRatio()) { renderer.setPixelRatio(q.ratio); composer.setPixelRatio(q.ratio); }
+  // A canvas that changes size is wiped, and a step comes after the frame is drawn: draw it again, or the page shows through.
+  if (q.ratio !== renderer.getPixelRatio()) { renderer.setPixelRatio(q.ratio); composer.setPixelRatio(q.ratio); composer.render(0); }
   redraw = true;
 }, !navigator.webdriver);
 // Upright phones: the angle is set by the width, or everything beside you is off the screen.
@@ -106,6 +106,16 @@ const foot = new OnFoot(world, camera, mobile);
 foot.onStep = (hard, mode) => audio.footstep(hard, story.inMaze ? mode : undefined);
 const tools = new Tools(scene, world, audio);
 const remotes = new RemotePlayers(scene, world);
+// A friend's torch has no light of its own (remotePlayers.js). It borrows one that every shader counts already and that
+// is dark by then: the relic's, once the shard is taken.
+const spareLight = world.relic.light || scene.getObjectsByProperty('isPointLight', true).find((l) => l.parent !== camera);
+// It never shines through the maze's walls: only on a friend the player has a straight line to, or nearly (one who
+// stands just round a corner lights the corner). The caves are open.
+const inSight = (p) => {
+  const e = camera.position; if (!mazeLib.inMaze(p.z) || !mazeLib.inMaze(e.z)) return true;
+  const dx = p.x - e.x, dz = p.z - e.z, d = Math.hypot(dx, dz) || 1, sx = -dz / d * 0.7, sz = dx / d * 0.7;   // across the line, a shoulder's width
+  return mazeLib.sightClear(e.x, e.z, p.x, p.z) || mazeLib.sightClear(e.x, e.z, p.x + sx, p.z + sz) || mazeLib.sightClear(e.x, e.z, p.x - sx, p.z - sz);
+};
 const net = new Net();
 net.hello = () => ({ c: myColor, n: G.name });
 initInput(canvas);
@@ -126,10 +136,6 @@ let tunnelBlack = TUNE.maze.tunnel.black;
 // Shaders are built behind the start screen, for everything that can come into view later.
 const warm = warmup({
   renderer, scene, camera, extras: [remotes.spare], samples: levels.map((l) => l.samples),
-  variants: Object.entries(creatures.BODY_MATS || {}).map(([kind, mats]) => {   // the scan's look through walls
-    const glow = mats.map((m) => m.emissive.clone());
-    return [() => creatures.setXray(kind, 1), () => { creatures.setXray(kind, 0); mats.forEach((m, i) => m.emissive.copy(glow[i])); }];
-  }),
   passes: () => { shockPass.enabled = true; composer.render(0); shockPass.enabled = false; },
 });
 let shake = 0, netT = 0, lastHit = 0, throwHeld = false, tunnel = TUNE.maze.tunnel.clear, darkT = 0, grainT = 0;
@@ -152,6 +158,7 @@ muteLabel();
 $('langbtn').onclick = () => { setLang(getLang() === 'sv' ? 'en' : 'sv'); muteLabel(); micUI.refresh(); };
 
 const myName = () => ($('name').value || 'Drifter').slice(0, 14);
+const turnHint = () => { if (mobile && innerHeight > innerWidth) hud.toast(tr('Vrid telefonen på sidan så ser du mer.', 'Turn the phone sideways to see more.')); };
 function begin() {
   if (G.phase !== 'lobby') return;
   document.activeElement?.blur();   // or Enter would press the start button again and lock you in the cockpit
@@ -159,12 +166,14 @@ function begin() {
   G.phase = 'cockpit'; G.name = myName(); G.startTime = G.time;
   warm.start(); warm.finish();       // usually long done
   audio.start(); audio.setVolume?.(settings.volume); hud.say('wake');
-  if (mobile && innerHeight > innerWidth) hud.toast(tr('Vrid telefonen på sidan så ser du mer.', 'Turn the phone sideways to see more.'));
+  if (net.room) setTimeout(turnHint, 6000); else turnHint();   // in a room the first message is the room's: this one would replace it
   if (G.mode === 'solo') safety.start();   // fullscreen + keyboard lock where allowed: Ctrl+W must not close the tab
 }
 $('solo').onclick = () => { G.mode = 'solo'; begin(); };
 // A saved solo run: the same start, then straight down to the last checkpoint. Not offered to who comes by an invitation.
-$('continue').style.display = loadRun() && !params.get('room') ? '' : 'none';
+const saved = loadRun() && !params.get('room');
+$('continue').style.display = saved ? '' : 'none';
+if (saved) $('solo').classList.remove('primary');   // one main button: a new game steps back beside a saved one
 $('continue').onclick = () => { const run = loadRun(); if (!run || G.phase !== 'lobby') return; G.mode = 'solo'; begin(); continueRun(story, run); };
 // While a room is being opened or joined no other start button works, and the one that was pressed cancels.
 // Fullscreen is asked for on the click itself.
@@ -200,9 +209,13 @@ $('join').onclick = async () => {
 const PUBLIC_URL = 'https://altisdank.github.io/games/aetheris/';
 function shareUrl() { const u = new URL(/^https?:$/.test(location.protocol) && !window.Capacitor ? location.href : PUBLIC_URL); u.searchParams.set('room', net.room); return u.toString(); }
 function showShare() {
-  hud.toast(tr(`Rum ${net.room} är öppet. Dela koden, eller tryck på rumsnamnet uppe till höger för att kopiera en inbjudan.`, `Room ${net.room} is open. Share the code, or tap the room name at the top right to copy an invite link.`));
+  hud.toast(tr(`Rum ${net.room} är öppet. Dela koden, eller tryck på rumsnamnet högst upp för att kopiera en inbjudan.`, `Room ${net.room} is open. Share the code, or tap the room name at the top to copy an invite link.`));
 }
-$('room').onclick = () => { if (!net.room) return; const t = shareUrl(); navigator.clipboard?.writeText(t).then(() => hud.toast(tr('Inbjudan kopierad: ', 'Invite copied: ') + t), () => hud.toast(t)); };
+$('room').onclick = () => {
+  if (!net.room) return;
+  const t = shareUrl(), show = () => hud.toast(t), clip = navigator.clipboard;   // none on plain http: the address is shown to be copied by hand
+  if (clip) clip.writeText(t).then(() => hud.toast(tr('Inbjudan kopierad: ', 'Invite copied: ') + t), show); else show();
+};
 $('mute').onclick = () => { audio.setMuted(!audio.muted); muteLabel(); };
 
 // ------------------------------------------------------------------ networking glue
@@ -210,7 +223,8 @@ const modeName = (m) => ({ coop: tr('Samarbete', 'Co-op expedition'), clash: tr(
 const nameOf = (id) => remotes.map.get(id)?.name || tr('En vän', 'A friend');
 // How loud something a friend does is here: silent beyond 150 m (the maze lies 1200 m from the canyon).
 const heard = (p) => Math.max(0, 1 - camera.position.distanceTo(p) / 150);
-// What only counts if the friend stood there: the shard and the beacons.
+// What only counts if the friend stood there: the shard and the beacons. His scan, pulse and stone start where he
+// is too (he says where he is in the same breath: sendFrom).
 const near = (id, p) => { const at = remotes.where(id); return !!at && p.distanceTo(v3.fromArray(at)) < 15; };
 const countBeacons = () => { G.beacons = world.hiddens.filter((h) => h.kind === 'beacon' && h.taken).length; };
 // News of a friend, never while something is close to you: it would break the dread and cover a warning.
@@ -222,17 +236,23 @@ const PLACES = {
   canyon: ['i kanjonen', 'in the canyon'], city: ['i staden', 'in the city'], caves: ['i grottorna', 'in the caves'], maze: ['i labyrinten', 'in the maze'],
   climb: ['klättrar uppåt', 'climbing out'], sky: ['under öppen himmel', 'under the open sky'], won: ['vid kärnankaret', 'at the Core Anchor'],
 };
+const BELOW = ['caves', 'maze', 'climb'];   // the places inside the Hollow
 const myPlace = () => (G.won ? 'won' : G.chapter === 3 ? 'sky' : G.chapter === 2 ? (story.stage === 'swing' ? 'caves' : story.stage) : (G.phase === 'foot' ? foot : skiff).pos.z < -780 ? 'city' : 'canyon');
+// One line per friend in ten seconds, whatever he sends: the corner text always has where he is.
 function friendMoved(r, was) {
-  if (!was || was.w === r.place) { if (was && !!was.z !== r.paused) news(r.paused ? tr(`${r.name} har pausat`, `${r.name} has paused`) : tr(`${r.name} är tillbaka`, `${r.name} is back`)); return; }
-  if (r.place === 'caves' && was.w === 'city') news(tr(`${r.name} har gått ner genom ringen i golvet`, `${r.name} has gone down through the ring in the floor`));
-  if (r.place === 'sky') news(tr(`${r.name} har nått dagsljuset`, `${r.name} has reached the daylight`));
-  if (r.place === 'won') news(tr(`${r.name} är framme vid kärnankaret`, `${r.name} has reached the Core Anchor`));
+  const tell = (t) => { if (G.time - r.told > 10) { r.told = G.time; news(t); } };
+  if (!was || was.w === r.place) { if (was && !!was.z !== r.paused) tell(r.paused ? tr(`${r.name} har pausat`, `${r.name} has paused`) : tr(`${r.name} är tillbaka`, `${r.name} is back`)); return; }
+  if (r.place === 'caves' && was.w === 'city') tell(tr(`${r.name} har gått ner genom ringen i golvet`, `${r.name} has gone down through the ring in the floor`));
+  if (r.place === 'sky') tell(tr(`${r.name} har nått dagsljuset`, `${r.name} has reached the daylight`));
+  if (r.place === 'won') tell(tr(`${r.name} är framme vid kärnankaret`, `${r.name} has reached the Core Anchor`));
 }
 {
   net.onLost = () => { farewell(); hud.toast(tr('Tappade kontakten. Försöker igen …', 'Lost contact. Trying again …')); };
   net.onBack = () => hud.toast(tr('Kontakten är tillbaka', 'Back in contact'));
-  net.onClosed = (why) => { farewell(); hud.toast(why === 'left' ? tr('Värden gick. Du är ensam nu.', 'The host left. You are on your own now.') : tr('Fick inte tillbaka kontakten. Du är ensam nu.', 'Could not get back in contact. You are on your own now.')); };
+  net.onClosed = (why) => {
+    farewell(); G.mode = 'solo'; saveRun(story);   // alone from here on: a solo game, saved like one
+    hud.toast(why === 'left' ? tr('Värden gick. Du är ensam nu.', 'The host left. You are on your own now.') : tr('Fick inte tillbaka kontakten. Du är ensam nu.', 'Could not get back in contact. You are on your own now.'));
+  };
   // Every message has been through netGuard.js: known kind, known fields, sane numbers.
   net.onMessage = (d) => {
     switch (d.k) {
@@ -258,9 +278,10 @@ function friendMoved(r, was) {
         if (d.relic) { if (!world.relic.taken) G.shard = 'friend'; world.takeRelic(); }
         break;
       case 'state': { const was = remotes.map.get(d.id)?.last; remotes.onState(d.id, d); friendMoved(remotes.map.get(d.id), was); break; }
-      case 'scan': v1.fromArray(d.o); tools.scan(v1, false, heard(v1)); break;
+      case 'scan': if (near(d.id, v1.fromArray(d.o))) tools.scan(v1, false, heard(v1)); break;
       case 'sonic': {
         const o = v1.fromArray(d.o), dir = v2.fromArray(d.d);
+        if (!near(d.id, o)) break;
         tools.fireSonic(o, dir, false, heard(o));
         // Knockback is resolved by the player who gets hit (they own their skiff).
         if (G.mode === 'clash' && G.phase === 'drive' && !paused) {
@@ -272,7 +293,7 @@ function friendMoved(r, was) {
         break;
       }
       case 'shatter': { const c = world.crystals[d.i]; if (c) tools.shatterById(d.i, heard(c.pos)); break; }
-      case 'throw': if (G.chapter === 2) story.maze.stones.throw(v1.fromArray(d.o), d.y, d.p, true); break;   // it lands as a noise for my beasts too (stones.onGhostHit)
+      case 'throw': if (G.chapter === 2 && near(d.id, v1.fromArray(d.o))) story.maze.stones.throw(v1, d.y, d.p, true); break;   // it lands as a noise for my beasts too (stones.onGhostHit)
       case 'take': {
         const h = world.hiddens[d.i]; if (h?.kind !== 'beacon' || h.taken || !near(d.id, h.mesh.position)) break;
         world.takeHidden(h); countBeacons();
@@ -281,20 +302,29 @@ function friendMoved(r, was) {
         break;
       }
       case 'relic': if (!world.relic.taken && near(d.id, world.relic.pos)) takeRelic(false); break;
-      // A beast of his went over the edge: mine hear the howl and are furious too.
-      case 'fell': if (G.chapter === 2) { echo = true; story.maze.friendFell?.(d.i); echo = false; } break;
+      // A beast of his went over an edge (o: where, if he knows): mine hear the howl and are furious too.
+      // Only from one who is in the maze himself, and one beast in five seconds: whoever sends more is not playing.
+      case 'fell': {
+        const r = remotes.map.get(d.id);
+        if (G.chapter !== 2 || r?.place !== 'maze' || G.time - r.fell < 5) break;
+        r.fell = G.time; echo = true; story.maze.friendFell?.(d.i, d.o ? v1.fromArray(d.o) : null); echo = false;
+        break;
+      }
       case 'caught': if (G.time - (takenAt.get(d.id) ?? -99) > 45) { takenAt.set(d.id, G.time); news(tr(`Något tog ${nameOf(d.id)}.`, `Something took ${nameOf(d.id)}.`)); } break;
       case 'bye': { const known = remotes.map.has(d.id), name = nameOf(d.id); remotes.remove(d.id); greeted.delete(d.id); takenAt.delete(d.id); if (known) news(tr(`${name} gick`, `${name} left`)); break; }
     }
   };
   tools.onShatter = (id) => net.send({ k: 'shatter', i: id });
-  story.maze.onFell = (id) => { if (!echo) net.send({ k: 'fell', i: id }); };
+  story.maze.onFell = (id, at) => { if (!echo) net.send({ k: 'fell', i: id, o: at ? at.toArray().map((v) => +v.toFixed(1)) : undefined }); };
   remotes.onStep = (p, run) => {
     const dx = p.x - camera.position.x, dz = p.z - camera.position.z, d = Math.hypot(dx, dz) || 1, vol = Math.max(0, 1 - d / 24) * (run ? 1 : 0.6);
     if (vol > 0.02) audio.friendStep?.((dx * Math.cos(foot.yaw) - dz * Math.sin(foot.yaw)) / d, vol);
   };
 }
 
+// Something that starts where I stand (a scan, a pulse, a stone): my place goes first, or friends who last heard
+// of me elsewhere (a retry, a new chapter) would not take it.
+function sendFrom(d) { if (net.connected) { sendState(); net.send(d); } }
 function sendState() {
   net.send({
     k: 'state', m: G.phase === 'foot' ? 1 : 0, c: myColor, n: G.name, g: G.gates,
@@ -334,7 +364,7 @@ function boardSkiff() {
 function doScan() {
   const o = G.phase === 'foot' ? v1.copy(foot.pos).setY(foot.pos.y + 1.4) : v1.copy(skiff.pos);
   if (tools.scan(o, true)) {
-    net.send({ k: 'scan', o: o.toArray().map((v) => +v.toFixed(1)) });
+    sendFrom({ k: 'scan', o: o.toArray().map((v) => +v.toFixed(1)) });
     if (G.chapter === 2) story.maze.loud('scan');
   }
 }
@@ -344,7 +374,7 @@ function doSonic() {
   else { d = v2.set(0, 0, -1).applyQuaternion(skiff.group.quaternion); o = v1.copy(skiff.pos).addScaledVector(d, 3.5); }
   if (tools.fireSonic(o, d, true)) {
     if (G.chapter === 2) story.maze.loud('sonic');
-    net.send({ k: 'sonic', o: o.toArray().map((v) => +v.toFixed(1)), d: d.toArray().map((v) => +v.toFixed(3)) });
+    sendFrom({ k: 'sonic', o: o.toArray().map((v) => +v.toFixed(1)), d: d.toArray().map((v) => +v.toFixed(3)) });
     if (G.phase === 'drive') skiff.vel.addScaledVector(d, -3.5);
     shake = Math.max(shake, 0.5);
   }
@@ -364,6 +394,8 @@ const timer = new THREE.Timer();
 // With friends only what you do yourself pauses (Esc, P, the microphone panel), not a click in the chat beside the game:
 // your beasts stand still, the friend's game goes on and he is told.
 let paused = false, hadLock = false, usesMouse = !mobile;
+// Ask for the mouse. The browser may refuse (just after Esc, or without a real click): that is no error.
+const capture = () => { try { canvas.requestPointerLock?.()?.catch?.(() => {}); } catch { /* needs a real click */ } };
 // A throw being aimed is dropped, not thrown, when focus, the mouse or the game itself stops.
 function cancelAim() { throwHeld = false; story.maze.aiming = false; input.release(); }
 function setPaused(on, asked = true) {
@@ -376,12 +408,16 @@ function setPaused(on, asked = true) {
 function resume() {
   if (!paused) return;
   setPaused(false); cancelAim(); input.endFrame();   // the key that resumes does nothing else
-  if (G.phase === 'foot' && usesMouse) { try { canvas.requestPointerLock?.()?.catch?.(() => {}); } catch { /* needs a real click */ } }
+  if (G.phase === 'foot' && usesMouse) capture();
   safety.restore();
 }
 addEventListener('blur', () => { cancelAim(); setPaused(true, false); });
 document.addEventListener('visibilitychange', () => { if (document.hidden) { cancelAim(); setPaused(true, false); } });
-document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && G.phase !== 'lobby') setPaused(true, document.hasFocus()); });   // Esc in fullscreen never reaches the page
+document.addEventListener('fullscreenchange', () => {
+  if (!document.fullscreenElement && G.phase !== 'lobby') setPaused(true, document.hasFocus());   // Esc in fullscreen never reaches the page
+  // Asked for on the click that opens or joins a room. If that failed before the browser answered, nobody is playing.
+  if (document.fullscreenElement && G.phase === 'lobby' && !pressed) { safety.wanted = false; document.exitFullscreen?.().catch(() => {}); }
+});
 document.addEventListener('pointerlockchange', () => {
   const locked = !!document.pointerLockElement;
   if (locked) usesMouse = true;
@@ -443,7 +479,7 @@ function frame() {
       if (input.consume('scan')) doScan();
       let fire = input.consume('sonic');
       if (input.consume('click')) {
-        if (G.phase === 'foot' && document.pointerLockElement !== canvas) { canvas.requestPointerLock?.(); safety.restore(); }   // never from a finger (input.js)
+        if (G.phase === 'foot' && document.pointerLockElement !== canvas) { capture(); safety.restore(); }   // never from a finger (input.js)
         else if (G.chapter !== 2) fire = true;   // down there a stray click must not roar; X still fires
       }
       // No sonic blast in the maze: it is a stealth level, and the cannon would only wake everything.
@@ -455,7 +491,7 @@ function frame() {
       const held = G.phase === 'foot' && G.chapter === 2 && input.throwHeld;
       if (throwHeld && !held && G.phase === 'foot') {
         const s = story.maze.throwStone(camera);
-        if (s) net.send({ k: 'throw', o: s.pos.toArray().map((v) => +v.toFixed(2)), y: +foot.yaw.toFixed(3), p: +foot.pitch.toFixed(3) });
+        if (s) sendFrom({ k: 'throw', o: s.pos.toArray().map((v) => +v.toFixed(2)), y: +foot.yaw.toFixed(3), p: +foot.pitch.toFixed(3) });
       }
       throwHeld = held; story.maze.aiming = held;
     }
@@ -516,7 +552,7 @@ function frame() {
     const sk = calm ? 0 : shake * 0.35 + skiff.boostT * 0.04;
     camera.position.x += (Math.random() - 0.5) * sk; camera.position.y += (Math.random() - 0.5) * sk;
     camera.lookAt(v2.copy(skiff.pos).addScaledVector(f, 9).setY(skiff.pos.y + 1.1));
-    camera.fov = damp(camera.fov, wide(62) + skiff.speed * 0.24 + skiff.boostT * 10, 4, dt); camera.updateProjectionMatrix();
+    camera.fov = damp(camera.fov, wide(62) + skiff.speed * 0.24 + (calm ? 0 : skiff.boostT * 10), 4, dt); camera.updateProjectionMatrix();
   }
 
   if (G.phase === 'foot') {
@@ -533,6 +569,7 @@ function frame() {
   world.update(dt, camera.position, story.cave);
   tools.update(dt, camera, shockPass);
   remotes.update(dt, G.time);
+  remotes.lend(G.chapter === 2 && world.relic.taken ? spareLight : null, dt, camera.position, inSight);   // after world.update, which keeps it dark
 
   // ---- network
   tellFriends(dt);
@@ -568,10 +605,11 @@ function frame() {
     const d = h.mesh.position.distanceTo(foot.pos); if (d < near) { near = d; beacon = h.mesh.position; }
   }
   hud.mark('marker2', beacon, camera);
-  // The nearest friend, with his name. Never in the maze: not knowing where he is belongs there.
+  // The nearest friend, with his name. Never in the maze: not knowing where he is belongs there. And never through
+  // the rock: the Hollow lies in the same space as the canyon, 1200 m to the side.
   let friend = null; near = 1500;
   if (remotes.count && !story.inMaze) for (const r of remotes.map.values()) {
-    if (!r.last || r.place === 'maze') continue;
+    if (!r.last || r.place === 'maze' || BELOW.includes(r.place) !== (G.chapter === 2)) continue;
     const p = r.avatar.visible ? r.avatar.position : r.skiff.position, d = p.distanceTo(G.phase === 'foot' ? foot.pos : skiff.pos);
     if (d > 12 && d < near) { near = d; friend = r; friendAt.copy(p).y += 2.4; }
   }
@@ -627,7 +665,7 @@ function frame() {
   S.uShadow.value.setRGB(0.95 - 0.06 * abyss, 0.96 - 0.02 * abyss, 1.02 + 0.05 * abyss);
   S.uHigh.value.setRGB(1.05 + 0.04 * abyss, 1.0, 0.92 - 0.04 * abyss);
   S.uSat.value = 0.92 - 0.12 * abyss;
-  shockPass.enabled = shockPass.uniforms.uW.value.some((w) => w.w > 0);
+  shockPass.enabled = !calm && shockPass.uniforms.uW.value.some((w) => w.w > 0);   // reduced motion: the rings fly, the picture is not bent
   setFlameScale(innerHeight * renderer.getPixelRatio(), camera.fov);
 
   input.endFrame();
@@ -637,14 +675,15 @@ function frame() {
   }
   redraw = false;
   composer.render(dt);
-  // Step the quality down only in calm play: not in a chase or a scare, nor in the first seconds of a new place.
+  // Step the quality down only in calm play: not in a chase, a scare, a near miss or the hush after one, nor in the
+  // first seconds of a new place.
   const place = G.phase + G.chapter; if (place !== lastPlace) { lastPlace = place; settle = 4; }
   settle -= dt;
-  quality.frame(real * 1000, !playing || settle > 0 || document.hidden || !!story.fade || !!story.taken || (hollow && (story.maze.chasing || !!story.maze.shot.e)));
+  quality.frame(real * 1000, !playing || settle > 0 || document.hidden || !!story.fade || !!story.taken || (hollow && (story.maze.chasing || !!story.maze.shot.e || story.maze.threat > 0.3 || story.maze.hushT > 0)));
 }
 renderer.setAnimationLoop(frame);
 $('lobby-msg').textContent = '';   // we started: clear any early "failed to start" note
 
 // Debug / test hooks (harmless in production; used by tests/smoke.mjs).
-window.__aetheris = { G, skiff, foot, world, tools, net, remotes, input, camera, story, hud, renderer, mic, micUI, comfort, settings, quality, warm, scenePass, flipSwitch, exitSkiff, boardSkiff, doScan, doSonic, mazeLib,
+window.__aetheris = { G, skiff, foot, world, tools, net, remotes, input, camera, story, hud, renderer, mic, micUI, comfort, settings, quality, warm, scenePass, shockPass, flipSwitch, exitSkiff, boardSkiff, doScan, doSonic, mazeLib,
   warp(z) { const x = centerX(z); skiff.pos.set(x, world.terrainHeight(x, z) + 2.4, z); skiff.vel.set(0, 0, 0); skiff.yaw = 0; camPos.copy(skiff.pos); } };

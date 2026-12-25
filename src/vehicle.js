@@ -155,10 +155,12 @@ export class Skiff {
   }
 
   // A friend's sonic push. Never faster than the skiff can fly by itself with full boost, or than it already was.
+  // Upward the same: a pulse from below lifts it, it does not throw it into the sky.
   addImpulse(v) {
-    const top = Math.max(95, Math.hypot(this.vel.x, this.vel.z));
+    const top = Math.max(95, Math.hypot(this.vel.x, this.vel.z)), up = Math.max(12, this.vel.y);
     this.vel.add(v); this.yawVel += (Math.random() - 0.5) * 3;
     const s = Math.hypot(this.vel.x, this.vel.z); if (s > top) { this.vel.x *= top / s; this.vel.z *= top / s; }
+    this.vel.y = Math.min(this.vel.y, up);
   }
 
   update(dt, input) {

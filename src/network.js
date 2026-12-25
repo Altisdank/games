@@ -5,6 +5,8 @@
 // Message shape: { k: kind, id: senderId, ...payload }. Every kind is defined and checked in netGuard.js:
 //   hello / welcome / state / scan / sonic / shatter / throw / take / relic / caught / fell / bye, and ping / full for the link itself.
 // A guest is nobody until its hello: it gets nothing and passes nothing on. Only the host may send welcome.
+// Every link speaks JSON. PeerJS's own packed format is refused before a link opens: the library unpacks a message
+// before the game sees it, and five bytes of that format can claim four billion entries.
 //
 // Sign of life: a ping every 2 s (frames stop in a hidden tab, so 'state' will not do); 10 s of silence is a lost link.
 // A guest that lost the host tries to get back in, without leaving the game; a host that said goodbye is gone.
@@ -14,9 +16,9 @@
 import { tr } from './i18n.js';
 import { clean, cleanId, Limiter } from './netGuard.js';
 // Raise the number when the maze or the messages change: old and new versions must not meet in one room.
-const PREFIX = 'aetheris-cd-v2-';
+const PREFIX = 'aetheris-cd-v3-';
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
-const MAX_GUESTS = 3, HELLO_MS = 5000, PING_MS = 2000, SILENT_MS = 10000, RETRY_FOR = 30000, RETRY_MS = 3000, TRY_MS = 6000;
+const MAX_GUESTS = 3, MAX_WAITING = 4, HELLO_MS = 5000, PING_MS = 2000, SILENT_MS = 10000, RETRY_FOR = 30000, RETRY_MS = 3000, TRY_MS = 6000;
 export const makeRoomCode = () => Array.from(crypto.getRandomValues(new Uint32Array(4)), (v) => ALPHABET[v % ALPHABET.length]).join('');
 export const cleanCode = (s) => (s || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -91,10 +93,11 @@ export class Net {
         peer.on('connection', (conn) => { if (!stale()) this._welcomeIn(conn); });
         peer.on('disconnected', () => { if (!stale()) setTimeout(() => { if (!stale()) try { peer.reconnect(); } catch { /* broker gone; existing links stay up */ } }, 2000); });
       } else {
+        peer.on('connection', (conn) => conn.close());   // only the host is called; a friend's id is no invitation
         peer.on('open', (id) => {
           if (stale()) return;
           this.id = id; answered = true;
-          const conn = peer.connect(PREFIX + code, { reliable: true }), link = { conn, ok: true, seen: now() };
+          const conn = peer.connect(PREFIX + code, { reliable: true, serialization: 'json' }), link = { conn, ok: true, seen: now() };
           this.conns.set('host', link);
           conn.on('open', () => { link.seen = now(); if (!stale()) conn.send({ ...this.hello(), k: 'hello' }); });
           conn.on('error', () => fail(tr('Rummet finns, men det gick inte att nå din vän.', 'The room is there, but your friend could not be reached.')));
@@ -114,29 +117,37 @@ export class Net {
   }
   // The host's door: a few guests at most, and only those that say hello.
   _welcomeIn(conn) {
+    if (conn.serialization !== 'json') { conn.close(); return; }   // before it opens: nothing of it is ever unpacked
     const id = conn.peer;
     // The sender picks its own peer id: it may not call itself host, nor take over somebody else's place.
     const no = !cleanId(id) || id === 'host' || this.conns.has(id);
-    if (no || this.conns.size >= MAX_GUESTS) { conn.on('open', () => { if (!no) conn.send({ k: 'full', id: 'host' }); setTimeout(() => conn.close(), 500); }); return; }
+    if (no || this.guests >= MAX_GUESTS) { conn.on('open', () => { if (!no) conn.send({ k: 'full', id: 'host' }); setTimeout(() => conn.close(), 500); }); return; }
+    // A place is taken by a hello, not by a knock. Of those who have not said it yet only a few are kept:
+    // the one who has stood there longest goes when another comes.
+    const waiting = [...this.conns].filter(([, w]) => !w.ok);
+    if (waiting.length >= MAX_WAITING) this._gone(waiting[0][0]);
     const c = { conn, ok: false, seen: now() }, mine = () => this.conns.get(id) === c;
     this.conns.set(id, c);
     const quiet = (ms) => setTimeout(() => { if (mine() && !c.ok) this._gone(id); }, ms);
-    quiet(20000); conn.on('open', () => quiet(HELLO_MS));
+    quiet(20000); conn.on('open', () => { c.seen = now(); quiet(HELLO_MS); });
     conn.on('data', (raw) => {
       if (!mine()) return;
       c.seen = now();
       const d = this._take(raw, id); if (!d) return;
       if (d.k === 'bye') return this._gone(id);
       if (d.k === 'ping' || d.k === 'welcome' || d.k === 'full' || (!c.ok && d.k !== 'hello')) return;
+      if (!c.ok && this.guests >= MAX_GUESTS) { conn.send({ k: 'full', id: 'host' }); return this._gone(id, 500); }   // the last place went while it stood at the door
       c.ok = true;
       this._relay(d, id); this.onMessage(d);
     });
     conn.on('close', () => { if (mine()) this._gone(id); }); conn.on('error', () => { if (mine()) this._gone(id); });
   }
-  _gone(id) {
+  // after: ms before the link itself is shut, so that a last word gets out.
+  _gone(id, after = 0) {
     const c = this.conns.get(id); if (!c) return;
     this.conns.delete(id); this._seen.delete(id); this.limit.forget(id);
-    try { c.conn.close(); } catch { /* already closed */ }
+    const shut = () => { try { c.conn.close(); } catch { /* already closed */ } };
+    if (after) setTimeout(shut, after); else shut();
     if (c.ok) { const d = { k: 'bye', id }; this._relay(d); this.onMessage(d); }
   }
   // A guest without a host: try to get back in for half a minute while the game goes on.
@@ -164,7 +175,8 @@ export class Net {
     // Our own page stood still (a hidden tab, a locked phone): the silence was ours, so everyone gets a new chance.
     if (slept) { for (const c of this.conns.values()) c.seen = t; for (const id of this._seen.keys()) this._seen.set(id, t); return; }
     if (this.local) { for (const [id, s] of this._seen) if (t - s > SILENT_MS) { this._seen.delete(id); this.onMessage({ k: 'bye', id }); } return; }
-    for (const [id, c] of [...this.conns]) if (t - c.seen > SILENT_MS) { if (this.isHost) this._gone(id); else this._lost(this.peer); }
+    // Only a link that is open can be silent: one still on its way in has its own twenty seconds (_welcomeIn).
+    for (const [id, c] of [...this.conns]) if (c.conn.open && t - c.seen > SILENT_MS) { if (this.isHost) this._gone(id); else this._lost(this.peer); }
   }
 
   _relay(d, except) { for (const [id, c] of this.conns) if (id !== except && c.ok && c.conn.open) c.conn.send(d); }
