@@ -3,7 +3,8 @@
 import * as THREE from 'three';
 import { centerX, STALL_Z, FISSURE_Z } from './world.js';
 import { HX, HALL_Z, CLIMB_Z, EXIT_Y, buildHollow, buildHatch, buildFinale } from './hollow.js';
-import { MazeRun, MAZE_HINTS, MAZE_TOUCH_HINTS } from './mazeRun.js';
+import { MazeRun } from './mazeRun.js';
+import { CHECKPOINTS, ROWS } from './maze.js';
 import { TUNE } from './tuning.js';
 import { sstep } from './util.js';
 import { tr } from './i18n.js';
@@ -14,7 +15,6 @@ const caveFog = new THREE.Color(), black = new THREE.Color(0);
 
 // The same nudges for touch screens, where there are no keys to name.
 const TOUCH_HINTS = {
-  ...MAZE_TOUCH_HINTS,
   stalled: ['Motorn är död i dimman. Tryck på Kliv ut och gå mot markören.', 'The drive is dead in the fog. Tap Exit and head for the marker.'],
   city: ['Markören är ljuspelaren. Håll in Rep och svinga dig dit.', 'The marker is the pillar of light. Hold Rope and swing there.'],
   swing: ['Vänd dig mot nästa avsats, håll in Rep och släpp när du är på väg upp.', 'Face the next ledge, hold Rope, and let go as you rise.'],
@@ -27,8 +27,7 @@ const TOUCH_HINTS = {
 
 // Vesper's nudge per situation: [Swedish, English]
 const HINTS = {
-  ...MAZE_HINTS,
-  drive: ['Följ markören. Portarna visar vägen mot graven.', 'Follow the marker. The gates lead the way to the trench.'],
+  drive: ['Följ markören. Portarna visar vägen ner i djupet.', 'Follow the marker. The gates lead the way to the trench.'],
   stalled: ['Motorn är död i dimman. Kliv ut med E och gå mot markören.', 'The drive is dead in the fog. Step out with E and head for the marker.'],
   city: ['Markören är ljuspelaren. Håll R eller höger musknapp och svinga dig dit.', 'The marker is the pillar of light. Hold R or the right mouse button and swing there.'],
   hatch: ['Bakom sockeln, ringen i golvet. Gå rakt in i den.', 'Behind the pedestal, the ring in the floor. Walk straight into it.'],
@@ -40,6 +39,60 @@ const HINTS = {
   flight: ['Håll mellanslag för att stiga, C för att sjunka. Flyg in i ringarna mot ankaret.', 'Hold space to climb, C to sink. Fly the rings up to the anchor.'],
 };
 
+// The last words, before the card: [speaker, Swedish, English]
+const ENDING = [
+  ['VESPER', 'Skärvan är hemma. Himlen läker … jag ser stjärnor genom havet.', 'The shard is home. The sky is mending … I can see stars through the sea.'],
+  ['LAMPLIGHTER', 'Fråga henne nu, flygare. Fråga vilket år det är.', 'Ask her now, Drifter. Ask her what year it is.'],
+  ['VESPER', 'Året? Det är … samma vinter som när du somnade. Det har det alltid varit.', 'The year? It is … it has always been the winter you fell asleep.'],
+  ['LAMPLIGHTER', 'Hon stannade med klockorna. Det gjorde jag med. Men du gick vidare, och nu går de igen.', 'She stopped with the clocks. So did I. But you kept walking, and now they run again.'],
+];
+const ENDING_MAX = 32;   // seconds: the card comes by then whatever happens
+
+// ------------------------------------------------------------------ saved run (solo only)
+const SAVE = 'aetheris-run';
+const count = (v, max) => (Number.isFinite(v) ? Math.max(0, Math.min(max, Math.floor(v))) : 0);
+// Written on the way down, at every checkpoint and under the open sky. cp: null = still in the swing cave.
+export function saveRun(story) {
+  const { G, maze } = story;
+  if (G.mode !== 'solo' || G.chapter < 2 || G.won) return;
+  const run = { v: 1, rows: ROWS, chapter: G.chapter, cp: G.chapter === 2 && maze.entered ? maze.cp : null, beacons: G.beacons, gates: G.gates, caught: story.caughtCount, elapsed: Math.round(G.time - G.startTime) };
+  try { localStorage.setItem(SAVE, JSON.stringify(run)); } catch (e) { /* storage blocked: no saving */ }
+}
+export function clearRun() { try { localStorage.removeItem(SAVE); } catch (e) { /* storage blocked */ } }
+// The saved run, or null if there is none or it makes no sense.
+export function loadRun() {
+  let s = null;
+  try { s = JSON.parse(localStorage.getItem(SAVE)); } catch (e) { /* blocked or broken */ }
+  if (!s || s.v !== 1 || (s.chapter !== 2 && s.chapter !== 3)) return null;
+  const cp = Array.isArray(s.cp) ? CHECKPOINTS.find(([c, r]) => c === s.cp[0] && r === s.cp[1]) : null;
+  if (s.chapter === 2 && s.cp && (!cp || s.rows !== ROWS)) return null;   // saved in a maze that has been rebuilt since
+  return { chapter: s.chapter, cp: cp ? [...cp] : null, beacons: count(s.beacons, 4), gates: count(s.gates, 99), caught: count(s.caught, 9999), elapsed: count(s.elapsed, 1e6) };
+}
+// Call once, right after a solo game has begun (phase 'cockpit'). Returns false if there was nothing to continue.
+export function continueRun(story, run = loadRun()) {
+  if (!run) return false;
+  const { G, world, foot, skiff, hud, maze } = story;
+  // Everything chapter 1 leaves behind it: the skiff awake with its door open, the shard taken, the driver on foot.
+  for (const sw of skiff.group.userData.switches) if (!sw.userData.on) { sw.userData.on = true; sw.userData.flip?.(); }
+  skiff.ignition = 3; skiff.occupied = false; skiff.vel.set(0, 0, 0);
+  skiff.group.userData.cockpit.visible = false; skiff.group.userData.spine.visible = true;
+  world.openDoor(); world.takeRelic();
+  let left = run.beacons;
+  for (const h of world.hiddens) if (left > 0 && h.kind === 'beacon' && !h.taken) { world.takeHidden(h); left--; }
+  Object.assign(G, { phase: 'foot', cam: 'foot', beacons: run.beacons, gates: run.gates, startTime: G.time - run.elapsed });
+  story.caughtCount = run.caught;
+  // What has been said stays said.
+  hud.queue.length = 0; hud.radioT = 0;
+  const said = ['wake', 'ignite', 'launch', 'gate', 'crystal', 'salt', 'descent', 'trench', 'stall', 'fissure', 'relic'];
+  if (run.chapter === 3) said.push('hollow', 'entrance', 'maze', 'climb'); else if (run.cp) { said.push('hollow'); if (run.cp[1] >= 7) said.push('entrance', 'maze'); }
+  for (const key of said) hud.fired.add(key);
+  foot.enter(world.relic.pos.x, world.relic.pos.z, 0);
+  if (run.chapter === 3) { story.enterHollow(true); story.enterSky(); return true; }
+  story.enterHollow(true);
+  if (run.cp) { if (run.cp[1] >= 7) maze.resumeAt(...run.cp); else maze.respawn(); foot.torchOn = true; }
+  return true;
+}
+
 export class Story {
   constructor(d) {
     Object.assign(this, d);   // G, scene, world, foot, skiff, hud, audio, mobile
@@ -50,9 +103,14 @@ export class Story {
     this.scene.add(this.foot.line);
     this.taught = new Set(); this.teachT = 0; this.teachText = '';
     this.best = 1e9; this.stuck = 0; this.key = ''; this.way = 0; this.caughtCount = 0; this.caughtBy = []; this.hintCount = 0;
-    this.fade = null;
+    this.fade = null; this.teachMin = 0; this.endT = 0;
+    this.maze.onPick = () => { this.teachT = 0; };             // the next thing to say is how to throw it
+    this.maze.onCheckpoint = () => saveRun(this);
     this.foot.onRope = () => this.audio.rope();
-    this.foot.onLand = (vy) => { if (vy < -9) this.audio.footstep(true); if (this.stage === 'maze') this.maze.loud('land'); };
+    this.foot.onLand = (vy) => {   // in the maze every landing is heard by the Blind, so you hear it too
+      const maze = this.stage === 'maze'; if (maze || vy < -9) this.audio.footstep(true, maze ? 'run' : undefined);
+      if (maze) this.maze.loud('land');
+    };
   }
 
   // How the air looks inside the Hollow (null outside it).
@@ -72,17 +130,22 @@ export class Story {
   get openSky() { return this.G.chapter !== 2 && this.foot.pos.z > -780; }
 
   transition(fn) { if (!this.fade) this.fade = { t: 0, fn }; }
-  teach(id, desktop, touch, secs = 9) {
-    if (this.taught.has(id)) return;
-    this.taught.add(id); this.teachText = this.mobile ? touch : desktop; this.teachT = secs;
+  // One at a time: a new lesson waits until the last has been up for four seconds, unless it is urgent.
+  teach(id, desktop, touch, secs = 9, urgent = false) {
+    if (this.taught.has(id) || (this.teachT > this.teachMin && !urgent)) return;
+    this.taught.add(id); this.teachMin = secs - 4; this.teachText = this.mobile ? touch : desktop; this.teachT = secs;
   }
 
-  enterHollow() {
+  // The Hollow is closed in: nothing beyond a few hundred metres needs drawing there.
+  reachOf(far) { const c = this.foot.camera; c.far = far; c.updateProjectionMatrix(); }
+
+  enterHollow(resumed = false) {
     this.G.chapter = 2;
     this.hollow.group.visible = true; this.hatch.group.visible = false;
     this.foot.zone = this.hollow; this.foot.place(HX, 30, -4, 0);
-    this.maze.reset();
+    this.maze.reset(); this.reachOf(600);
     this.hud.say('hollow');
+    if (!resumed) saveRun(this);
   }
   enterSky() {
     this.G.chapter = 3;
@@ -90,7 +153,8 @@ export class Story {
     const z = -385, x = centerX(z);
     this.foot.zone = this.world; this.foot.place(x, this.world.groundAt(x, z, 50), z, Math.PI);
     this.foot.torchOn = false; this.way = 0;
-    this.hud.warn(''); this.hud.say('sky');
+    this.maze.end(); this.reachOf(4000);
+    this.hud.warn(''); this.hud.say('sky'); saveRun(this);
   }
   callSkiff() {
     if (this.G.phase !== 'foot') return;
@@ -114,18 +178,20 @@ export class Story {
   }
   respawnAfter(by) {
     this.transition(() => {
-      this.maze.respawn();
-      this.hud.toast(by.kind === 'watcher' ? tr('Den såg ditt ljus. Försök igen, i mörkret.', 'It saw your light. Try again, in the dark.') : tr('Den hörde dig. Försök igen, tystare.', 'It heard you. Try again, quieter.'));
+      this.maze.respawn(); this.teachT = 0;
+      this.hud.toast(this.maze.verdict(by)); saveRun(this);
     });
   }
 
   finish() {
-    this.G.won = true; this.audio.relic();
+    this.G.won = true; this.audio.relic(); if (this.G.mode === 'solo') clearRun();
     const G = this.G, min = Math.floor((G.time - G.startTime) / 60), sec = String(Math.floor((G.time - G.startTime) % 60)).padStart(2, '0');
     $('end-stats').textContent = tr(
       `Skärvan bärgad, labyrinten överlistad, himlen läkt. Tid ${min}:${sec}, fyrar ${G.beacons} av 4, gånger tagen: ${this.caughtCount}.`,
       `Shard recovered, the maze outwitted, the sky mended. Time ${min}:${sec}, beacons ${G.beacons} of 4, times caught: ${this.caughtCount}.`);
-    $('endcard').classList.add('show');
+    // The voices first; the card covers the view when they are done.
+    this.hud.queue.length = 0; this.hud.radioT = Math.min(this.hud.radioT, 1.6); for (const line of ENDING) this.hud.radio(...line);
+    this.endT = ENDING_MAX;
   }
 
   // Where to go now: { key, text, target }
@@ -145,18 +211,19 @@ export class Story {
       const s = this.stage, p = foot.pos;
       if (s === 'swing') return { key: s, text: tr('Kapitel 2, Hålan där under: svinga dig över djupet', 'Chapter 2, The Hollow Below: swing across the deep'), target: p.z > -52 ? V(HX, 25, -62) : p.z > -106 ? V(HX, 17, -118) : V(HX, 1, -172) };
       if (s === 'maze') return this.maze.goal();
-      const target = p.y < 11 ? V(HX, 13, -379) : p.y < 23 ? V(HX, 25, -342) : V(HX, EXIT_Y + 1.5, -386);
+      const target = p.y < 11 ? V(HX, 13, CLIMB_Z - 49) : p.y < 23 ? V(HX, 25, CLIMB_Z - 12) : V(HX, EXIT_Y + 1.5, CLIMB_Z - 56);
       return { key: s, text: tr('Klättra upp mot dagsljuset', 'Climb to the daylight'), target };
     }
-    if (world.relic.taken) return { key: 'hatch', text: tr('Ankarskärvan är din. Gå ner genom ringen i golvet', 'The shard is yours. Go down through the ring in the floor'), target: this.hatch.pos };
     // Stepped out before the fog: the pillar is a long walk away, the skiff is right there.
-    if (G.phase === 'foot' && skiff.pos.z > STALL_Z && foot.pos.z > -800) return { key: 'reboard', text: tr('Gå ombord på svävaren igen och flyg ner i graven', 'Get back in your skiff and drive down into the trench'), target: skiff.pos };
+    if (G.phase === 'foot' && skiff.pos.z > STALL_Z && foot.pos.z > -800) return { key: 'reboard', text: tr('Gå ombord på svävaren igen och flyg ner i djupet', 'Get back in your skiff and drive down into the trench'), target: skiff.pos };
+    // The shard may have been taken by a friend while you were still on your way.
+    if (world.relic.taken && G.phase === 'foot') return { key: 'hatch', text: G.shard === 'friend' ? tr('Din vän tog ankarskärvan. Gå ner genom ringen i golvet', 'Your friend took the shard. Go down through the ring in the floor') : tr('Ankarskärvan är din. Gå ner genom ringen i golvet', 'The shard is yours. Go down through the ring in the floor'), target: this.hatch.pos };
     if (G.phase === 'foot') return { key: 'city', text: tr('Till fots: hämta ankarskärvan vid ljuspelaren', 'On foot: take the Anchor Shard at the pillar of light'), target: world.relic.pos };
     if (G.cam === 'cockpit') return { key: 'launch', text: tr('Starta svävaren', 'Launch the skiff'), target: V(world.deck.x, world.deck.y + 2, world.deck.minZ - 8) };
-    if (skiff.stalled && skiff.speed < 9) return { key: 'stalled', text: tr('Kliv ut och fortsätt till fots', 'Step out and continue on foot'), target: world.relic.pos };
+    if (skiff.stalled && skiff.speed < 9) return { key: 'stalled', text: tr('Kliv ut och fortsätt till fots', 'Step out and continue on foot'), target: world.relic.taken ? this.hatch.pos : world.relic.pos };
     const gate = world.gates.find((g) => !g.passed && g.z < skiff.pos.z - 8 && skiff.pos.z - g.z < 130);
     const z = Math.max(STALL_Z - 20, skiff.pos.z - 90);
-    return { key: 'drive', text: tr('Följ kanjonen ner i graven', 'Follow the canyon down into the trench'), target: gate ? gate.mesh.position : V(centerX(z), world.terrainHeight(centerX(z), z) + 4, z) };
+    return { key: 'drive', text: tr('Följ kanjonen ner i djupet', 'Follow the canyon down into the trench'), target: gate ? gate.mesh.position : V(centerX(z), world.terrainHeight(centerX(z), z) + 4, z) };
   }
 
   // Short line of help for this very moment.
@@ -184,7 +251,7 @@ export class Story {
     if (G.phase !== 'foot') return;
     if (g.key === 'city') this.teach('run', tr('<b>Skift</b> springer, <b>mellanslag</b> hoppar (håll för längre hopp). <b>Piltangenter</b> eller klick för att se dig om', '<b>Shift</b> runs, <b>space</b> jumps (hold for longer). <b>Arrows</b> or click to look around'), tr('<b>Spring</b> och <b>Hoppa</b>. Dra till höger för att se dig om', '<b>Run</b> and <b>Jump</b>. Drag on the right to look around'), 7);
     if (foot.aim && this.teachT <= 0 && !this.inMaze) this.teach('rope', tr('Krok i sikte. Håll in <b>R</b> eller <b>höger musknapp</b> för att svinga, släpp för att flyga', 'Hook in sight. Hold <b>R</b> or the <b>right mouse button</b> to swing, let go to fly'), tr('Krok i sikte. Håll in <b>Rep</b> för att svinga, släpp för att flyga', 'Hook in sight. Hold <b>Rope</b> to swing, let go to fly'), 12);
-    if (this.inMaze) this.maze.lessons((id, d, t, secs) => this.teach(id, d, t, secs));
+    if (this.inMaze) this.maze.lessons((...a) => this.teach(...a));
     if (g.key === 'climb') this.teach('climb', tr('Håll <b>R</b> på en krok och sedan <b>mellanslag</b> för att hala upp dig', 'Hold <b>R</b> on a hook, then <b>space</b> to reel yourself up'), tr('Håll <b>Rep</b> och sedan <b>Hoppa</b> för att hala upp dig', 'Hold <b>Rope</b>, then <b>Jump</b> to reel yourself up'), 12);
   }
 
@@ -208,14 +275,13 @@ export class Story {
       const s = this.stage, p = foot.pos;
       maze.tick(dt, G.time, foot.camera);
       if (s === 'maze') {
-        hud.say('maze');
         const r = maze.update(dt, !!this.fade || !!this.taken);
         warn = r.warn;
         if (r.caught) this.caught(r.caught);
       } else maze.idle(dt);
       if (s === 'climb') {
         if (p.z < CLIMB_Z - 4) hud.say('climb');
-        if (p.y >= EXIT_Y - 0.1 && foot.grounded && p.z < -372) this.transition(() => this.enterSky());
+        if (p.y >= EXIT_Y - 0.1 && foot.grounded && p.z < CLIMB_Z - 42) this.transition(() => this.enterSky());
       }
     }
     if (G.chapter === 3 && !G.won) {
@@ -225,6 +291,10 @@ export class Story {
         if (skiff.pos.distanceTo(finale.goal) < 26) this.finish();
       }
     } else if (G.won) finale.update(G.time, true);
+    if (this.endT > 0) {
+      this.endT -= dt;
+      if (this.endT <= 0 || (!hud.queue.length && hud.radioT <= 0.3)) { this.endT = 0; $('endcard').classList.add('show'); }
+    }
 
     // a lesson from the caves above (the rope) does not follow you into the maze
     if (this.inMaze !== this.wasInMaze) { this.wasInMaze = this.inMaze; this.teachT = 0; }
@@ -237,13 +307,19 @@ export class Story {
     const dist = target ? target.distanceTo(G.phase === 'foot' ? foot.pos : skiff.pos) : 1e9;
     if (g.key !== this.key) { this.key = g.key; this.best = dist; this.stuck = 0; }
     else if (dist < this.best - 3) { this.best = dist; this.stuck = 0; }
-    else if (!maze.chasing) this.stuck += dt;
-    if (this.stuck > TUNE.hintAfter && HINTS[g.key]) { this.stuck = 0; this.hintCount++; hud.radio(this.inMaze ? 'LAMPLIGHTER' : 'VESPER', ...((this.mobile && TOUCH_HINTS[g.key]) || HINTS[g.key])); }
+    else if (!maze.busy) this.stuck += dt;
+    if (this.stuck > (this.inMaze ? maze.hintAfter(g.key) : TUNE.hintAfter)) {
+      const line = this.inMaze ? maze.hint(g.key) : (this.mobile && TOUCH_HINTS[g.key]) || HINTS[g.key];
+      if (line) { this.stuck = 0; this.hintCount++; hud.radio(this.inMaze ? 'LAMPLIGHTER' : 'VESPER', ...line); }
+    }
     if (playing) this.lessons(g);
     this.teachT -= dt;
-    hud.prompt(!playing ? '' : this.teachT > 0 && G.phase === 'foot' ? this.teachText : this.context(g));
+    // A stone within reach goes before any lesson, and is said loud.
+    const reach = this.inMaze && !maze.chasing && maze.reach, now = reach || (this.inMaze && maze.learning);
+    hud.prompt(!playing ? '' : !now && this.teachT > 0 && G.phase === 'foot' ? this.teachText : this.context(g), reach);
     hud.warn(warn);
-    hud.threat(maze.threat, this.inMaze, maze.stalkers.list.some((e) => e.sees));   // only a Watcher with your light in its eyes means Seen
+    const L = maze.stalkers.list;   // only a Watcher with your light in its eyes means Seen; heard, or hunted by ear, is Heard
+    hud.threat(maze.threat, this.inMaze, L.some((e) => e.sees), L.some((e) => e.hears || (e.state === 'chase' && e.kind === 'blind')));
     return { target: this.fade || G.won ? null : target };
   }
 }
