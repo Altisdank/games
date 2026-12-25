@@ -1,5 +1,6 @@
 // Stones to throw: picked up at the `o` cells (each one grows back), carried two at a time.
 // A stone makes its noise where it first hits floor, wall or roof, then drops and can be picked up again.
+// One that goes over the edge of a pit is heard as it passes below the floor, and is gone.
 // It does no damage: it only tells the things in the dark where to go.
 // So nobody misses them: every stone has a fleck that pulses, the nearest one carries a chalk mark within
 // a few metres (also in the dark), and aiming draws the arc with a ring where it will strike.
@@ -25,7 +26,8 @@ const markTexture = (key) => chalkTexture((g) => {
 export class Stones {
   constructor(group, zone) {
     this.group = group; this.zone = zone; this.carried = 0;
-    this.onNoise = null; this.onGhostHit = null;   // onNoise(position): yours struck something; onGhostHit(position): a friend's did
+    this.onNoise = null; this.onGhostHit = null;   // onNoise(position, how): yours struck something; onGhostHit(position, how): a friend's did. how: 'drop' when it went down a pit
+    this.overDrop = false;                         // the throw being aimed would go down a pit
     this.geo = new THREE.DodecahedronGeometry(0.13, 0);
     this.glintGeo = new THREE.OctahedronGeometry(0.034, 0);
     this.mat = new THREE.MeshStandardMaterial({ color: 0x9a9c9e, roughness: 0.7, flatShading: true, emissive: 0x2c3036 });
@@ -38,6 +40,7 @@ export class Stones {
     this.ring = new THREE.Mesh(new THREE.RingGeometry(0.36, 0.5, 28), new THREE.MeshBasicMaterial({ color: 0xe2d9c4, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false, depthTest: false, fog: false }));
     this.ring.add(new THREE.Mesh(new THREE.CircleGeometry(0.09, 10), this.ring.material));
     this.ring.visible = false; this.ring.renderOrder = 5; group.add(this.ring);
+    this.chalk = this.ring.material.color.clone(); this.rust = new THREE.Color(0xb4623c);   // the ring over a drop
     this.markMaps = [markTexture(true), markTexture(false)];
     this.mark = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.markMaps[0], color: 0xf2e8d0, transparent: true, opacity: 0, depthWrite: false, fog: false }));
     this.mark.visible = false; this.mark.renderOrder = 5; group.add(this.mark);
@@ -85,10 +88,11 @@ export class Stones {
   }
   drop(s) { this.flying.splice(this.flying.indexOf(s), 1); this.group.remove(s.mesh); }
 
-  // One small step of flight. Returns what it struck: 'floor' | 'wall' | 'roof' | ''.
+  // One small step of flight. Returns what it struck: 'floor' | 'wall' | 'roof' | 'drop' (below the floor of the maze: down a pit) | ''.
   step(p, v, h) {
     v.y -= TUNE.maze.stone.gravity * h;
     const nx = p.x + v.x * h, ny = p.y + v.y * h, nz = p.z + v.z * h;
+    if (inMaze(nz) && ny < -1) { p.set(nx, ny, nz); return 'drop'; }
     if (inMaze(nz) && blocksBody(tileAtPos(nx, nz))) { v.x *= -0.2; v.z *= -0.2; p.y = ny; return 'wall'; }
     if (ny > roofAt(nz) - 0.15) { v.y = -Math.abs(v.y) * 0.2; v.x *= 0.5; v.z *= 0.5; return 'roof'; }
     const floor = this.zone.groundAt(nx, nz, p.y) + 0.1;
@@ -104,21 +108,24 @@ export class Stones {
       if (s.rest > 0) { if ((s.rest -= dt) <= 0) this.drop(s); continue; }
       if (s.ghost && (s.age += dt) > GHOST_AGE) { this.drop(s); continue; }
       const n = Math.max(1, Math.ceil(s.vel.length() * dt / 0.2));
+      let gone = false;
       for (let i = 0; i < n; i++) {
         const hit = this.step(s.pos, s.vel, dt / n);
-        if (hit && !s.hit) { s.hit = true; (s.ghost ? this.onGhostHit : this.onNoise)?.(s.pos); }
-        if (hit === 'floor') break;
+        gone = hit === 'drop';
+        // Over the edge it is heard once, as it goes down, even if it struck something on the way.
+        if (hit && (!s.hit || gone)) { s.hit = true; (s.ghost ? this.onGhostHit : this.onNoise)?.(s.pos, gone ? 'drop' : hit); }
+        if (hit === 'floor' || gone) break;
       }
       s.mesh.position.copy(s.pos); s.mesh.rotation.x += dt * 9;
-      const landed = s.vel.lengthSq() === 0, lost = s.pos.y < -25;
-      if (landed && s.ghost) s.rest = 3;
+      const landed = s.vel.lengthSq() === 0, lost = gone || s.pos.y < -25;
+      if (landed && s.ghost && !lost) s.rest = 3;
       else if (landed || lost) {
         this.drop(s);
-        if (landed) this.pickups.push(this.addPickup(s.pos.x, s.pos.y, s.pos.z, false));   // thrown stones stay and can be used again
+        if (landed && !lost) this.pickups.push(this.addPickup(s.pos.x, s.pos.y, s.pos.z, false));   // thrown stones stay and can be used again
       }
     }
     this.showMark(dt, near);
-    this.arc.visible = !!aim && this.carried > 0; this.ring.visible = false;
+    this.arc.visible = !!aim && this.carried > 0; this.ring.visible = false; this.overDrop = false;
     if (this.arc.visible) this.drawArc(aim);
   }
 
@@ -147,6 +154,8 @@ export class Stones {
     const from = Math.min(SKIP, k); this.arc.geometry.setDrawRange(from, Math.min(k + 1, ARC_POINTS) - from); attr.needsUpdate = true;
     // The ring lies on what it strikes, and grows with distance so it is seen across a gallery.
     this.ring.visible = !!hit; if (!hit) return;
+    // Over a drop the ring lies in the mouth of the pit, rust red: this one goes down.
+    this.overDrop = hit === 'drop'; this.ring.material.color.copy(this.overDrop ? this.rust : this.chalk);
     if (hit === 'wall') {
       if (blocksBody(tileAtPos(pos.x + was.x * 0.012, pos.z))) normal.set(-Math.sign(was.x), 0, 0); else normal.set(0, 0, -Math.sign(was.z));
     } else normal.set(0, hit === 'roof' ? -1 : 1, 0);

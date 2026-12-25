@@ -106,6 +106,7 @@ export class Story {
     this.fade = null; this.teachMin = 0; this.endT = 0;
     this.maze.onPick = () => { this.teachT = 0; };             // the next thing to say is how to throw it
     this.maze.onCheckpoint = () => saveRun(this);
+    this.maze.onBlack = () => { if (!this.fade) this.fade = { t: 0.7, fn: null }; };   // a fall: black at once, then the light comes back
     this.foot.onRope = () => this.audio.rope();
     this.foot.onLand = (vy) => {   // in the maze every landing is heard by the Blind, so you hear it too
       const maze = this.stage === 'maze'; if (maze || vy < -9) this.audio.footstep(true, maze ? 'run' : undefined);

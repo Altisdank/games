@@ -11,22 +11,32 @@
 //
 // Per creature: off = left out (tests, sleepers behind your checkpoint), dead = killed (until a new run),
 // why = what gave you away when it caught you ('light' | 'sound' | 'voice' | 'touch'; story.js says it).
+//
+// The bridge rooms (design/bridge.md): a stone that goes down a pit draws whoever hears it to the edge nearest
+// itself. A Watcher looks down and goes back. A Blind one leans out, gropes ('reach'), and if nothing else catches
+// its ear it steps into the air ('fall') and is dead. The others within earshot howl, run to that edge and are
+// furious for a while: faster, sharper of hearing, slower to give up. Stillness, silence and darkness work as ever.
 import * as THREE from 'three';
-import { ENEMIES, cellX, cellZ, colOf, rowOf, idx, idxAt, tileAt, enemyOk, pathCells, sightClear, distanceField, clearAt } from './maze.js';
+import { ENEMIES, CELL, COLS, ROWS, BRIDGE_W, cellX, cellZ, colOf, rowOf, idx, idxAt, tileAt, enemyOk, pathCells, sightClear, distanceField, clearAt, floorAt, pitAt, ROOMS } from './maze.js';
 import { TUNE } from './tuning.js';
 import { tr } from './i18n.js';
 import { clamp, lerp, angleLerp } from './util.js';
 import { stareBody, listenerBody, setXray } from './creatures.js';
 
 const GONE = { state: 'patrol', sus: 0, sees: false, hears: false, spilt: false, los: false, close: false, lunge: 0, snapT: 0, d: Infinity, pathDist: Infinity };
+// What the pits and a death do to one of them: nothing of it outlives a retry.
+const CALM = { edge: null, reach: 0, fall: 0, howl: 0, fury: 0, furyT: 0, furyAt: null, howlT: 0, howlIn: 0, cried: false };
+const GRAVITY = 13;        // a body in the air (the player's own falls use the same)
 const BREATH = { blind: 2.6, watcher: 2.5 };   // seconds, when the audio does not say how long a breath is
-// Room for its body, and floor it may walk on: it is never pushed into a niche.
-const roomAt = (x, z) => clearAt(x, z, 0.55) && enemyOk(tileAt(colOf(x), rowOf(z)));
+// Room for its body, and floor it may walk on: it is never pushed into a niche, nor off a bank or a bridge.
+const roomAt = (x, z) => clearAt(x, z, 0.55) && enemyOk(tileAt(colOf(x), rowOf(z))) && floorAt(x, z, 0.3);
+const NB4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 const goalV = new THREE.Vector3(), spillV = new THREE.Vector3(), prevV = new THREE.Vector3();
 
 export class Stalkers {
   constructor(group, audio) {
     this.audio = audio; this.onSlam = null;   // onSlam(c, r): bars rattled at that cell
+    this.onFell = null;                       // onFell(e, at): one of them went over an edge at `at` and is dead
     this.list = ENEMIES.map((d) => {
       const mesh = d.kind === 'watcher' ? stareBody(d.id.length + d.id.charCodeAt(1)) : listenerBody(d.id.charCodeAt(1)); group.add(mesh);
       group.add(mesh.userData.drool);   // saliva lives in world space
@@ -48,38 +58,45 @@ export class Stalkers {
       const [c, r] = e.route[0];
       e.pos.set(cellX(c), 0, cellZ(r));
       e.home = e.face ? Math.atan2(-e.face[0], e.face[1]) : 0;
-      Object.assign(e, GONE, { yaw: e.home, leg: 0, dir: 1, path: [], goalKey: -1, repath: 0, lost: 0, t: 0, stride: 0,
+      Object.assign(e, GONE, CALM, { yaw: e.home, leg: 0, dir: 1, path: [], goalKey: -1, repath: 0, lost: 0, t: 0, stride: 0,
         blocked: null, unreachable: false, slamT: 0, voiceT: 1 + Math.random() * 4,
         breathT: Math.random() * 2, sniffCd: grace > 0 ? TUNE.maze.sniffRest : 0, linger: 0, visit: false, stuckT: 0,
         by: '', why: '', lured: false, rush: 0, closeT: 0, moveT: 0, nicheT: 0 });
       e.mesh.position.copy(e.pos); e.mesh.rotation.y = e.yaw;
     }
     this.grace = grace; this.waiting = grace > 0 ? TUNE.maze.graceWait : 0; this.panic = 0; this.threat = 0; this.chasing = null; this.nearest = Infinity; this.closest = null; this.holding = false;
+    this.fury = 0;   // 0..1: how furious the angriest one alive is
   }
   // Dead, and nothing it saw or heard lives on in the warnings.
   kill(id) {
     const e = this.list.find((e) => e.id === id); if (!e || e.dead) return null;
-    e.dead = true; Object.assign(e, GONE); if (this.chasing === e) this.chasing = null; if (this.closest === e) this.closest = null;
+    e.dead = true; e.pos.y = 0; Object.assign(e, GONE, CALM); if (this.chasing === e) this.chasing = null; if (this.closest === e) this.closest = null;
     return e;
   }
   reveal() { this.seen = TUNE.maze.scanShow; }
 
-  // A sound at `at`: 'stone' | 'land' | 'scan' | 'sonic'. Whoever hears it along the floor reacts.
-  hear(at, kind) {
+  // A sound at `at`: 'stone' | 'land' | 'fall' (your own scream as you go down a pit) | 'scan' | 'sonic'.
+  // Whoever hears it along the floor reacts. down: the stone went over the edge of a pit.
+  hear(at, kind, down = false) {
     // Your own noise starts the clock after a retry. A stone does not (it may have been in the air when it took
     // you, or be a friend's), but a lure thrown early still works.
     if (this.grace > 0 && kind !== 'stone') { this.waiting = 0; return; }
-    const field = distanceField(colOf(at.x), rowOf(at.z));
+    const field = distanceField(colOf(at.x), rowOf(at.z)), pit = down ? pitAt(colOf(at.x), rowOf(at.z)) : -1;
     for (const e of this.list) {
-      if (e.off || e.dead) continue;
+      if (e.off || e.dead || e.state === 'fall') continue;
       const radius = e.S.hear[kind];
       const d = Math.max(Math.hypot(at.x - e.pos.x, at.z - e.pos.z), field[idxAt(e.pos.x, e.pos.z)]);
-      if (!radius || d >= radius) continue;
+      // The long rattle down a pit fills its room: whoever is in that room hears it, wherever it stands.
+      const row = rowOf(e.pos.z), inRoom = pit >= 0 && row >= ROOMS[pit].r0 && row <= ROOMS[pit].r1;
+      if (!radius || (d >= radius && !inRoom)) continue;
       if (kind === 'stone') {
         if (e.kind === 'watcher' && e.state === 'chase' && e.sees) continue;   // it keeps its eyes on your light
         e.sus = e.state === 'chase' ? 0.5 : clamp(e.sus, TUNE.maze.investigateAt + 0.01, 0.6);
-        this.go(e, 'investigate', at); e.lured = true; e.rush = 0;   // the sound beats the smell of you
-      } else if (kind === 'land') {
+        // Down a pit: it goes to the edge nearest itself, not round to where the sound seemed to come from.
+        const edge = pit >= 0 ? this.edgeFor(e, pit, at) : null;
+        this.go(e, 'investigate', edge ? edge.at : at); e.lured = true; e.rush = 0;   // the sound beats the smell of you
+        e.edge = edge;
+      } else if (kind === 'land' || kind === 'fall') {
         e.by = 'sound'; e.sus = Math.min(0.9, e.sus + 0.5);
         if (e.state !== 'chase') { this.go(e, 'investigate', at); e.lured = false; }
       } else { e.by = 'sound'; e.sus = 1; e.lost = 0; this.go(e, 'chase', at); }
@@ -101,7 +118,7 @@ export class Stalkers {
   }
   go(e, state, at = null, quiet = false) {
     if (e.state !== state) {
-      e.t = e.closeT = e.moveT = e.stuckT = e.rush = 0; e.lured = false;
+      e.t = e.closeT = e.moveT = e.stuckT = e.rush = 0; e.lured = false; e.edge = null; e.reach = 0;
       if (state === 'chase' && !quiet) { this.cry(e); this.sound(e, (pan, vol, m) => this.audio.jaw(pan, Math.max(vol, 0.3), 'snap', m)); }
       if (e.state === 'sniff') { e.close = false; e.visit = false; e.sniffCd = TUNE.maze.sniffCooldown; }
     }
@@ -122,15 +139,21 @@ export class Stalkers {
     const awake = this.grace <= 0 && p.pos.y < 4, muffle = p.niche ? M.nicheMuffle : 1, voice = p.voice || 0;
     this.safe = p.safe ?? tileAt(colOf(p.pos.x), rowOf(p.pos.z)) === 'C';   // nothing comes to smell you at a checkpoint
     const still = p.sound === 'still' && voice <= 0;
-    let caught = null, threat = 0, closest = null;
+    // Planks carry every step that is not a sneak: heard that much further.
+    const loud = p.sound === 'walk' || p.sound === 'run' || p.sound === 'air', boards = p.boards && loud ? M.bridge.boards : 1;
+    let caught = null, threat = 0, closest = null, fury = 0;
     this.chasing = null; this.nearest = Infinity;
     for (const e of this.list) {
       if (e.off || e.dead) { e.mesh.visible = false; e.mesh.userData.drool.visible = false; Object.assign(e, GONE); continue; }
       const S = e.S, dx = p.pos.x - e.pos.x, dz = p.pos.z - e.pos.z, d = e.d = Math.hypot(dx, dz);
       const pd = e.pathDist = Math.max(d, this.field[idxAt(e.pos.x, e.pos.z)]);
       e.los = sightClear(e.pos.x, e.pos.z, p.pos.x, p.pos.z);
+      // In the air over a pit it knows nothing and takes nobody.
+      if (e.state === 'fall') { e.sees = e.hears = e.spilt = e.close = false; this.plunge(e, dt); this.animate(e, dt); continue; }
+      this.rage(e, dt); fury = Math.max(fury, e.fury);
+      const mad = e.furyT > 0 && loud ? M.fury.hear : 1;
       // What it can hear of you: the Blind every step, a Watcher only running; both hear your voice.
-      const steps = (e.kind === 'blind' ? S.hear[p.sound] : p.sound === 'run' ? S.hear.run : 0) || 0;
+      const steps = ((e.kind === 'blind' ? S.hear[p.sound] : p.sound === 'run' ? S.hear.run : 0) || 0) * boards * mad;
       const spoken = voice > 0 ? lerp(M.voice.near, M.voice.far, voice) * S.voiceEar : 0;
       const radius = Math.max(steps, spoken) * muffle;
       // It snapped at you a moment ago: right beside you even a careful step is heard, and stopping comes too late.
@@ -170,7 +193,7 @@ export class Stalkers {
       if (e.state !== 'chase' && d < M.holdDist && e.los && (!closest || d < closest.d)) closest = e;
       this.nearest = Math.min(this.nearest, pd);
     }
-    this.threat = clamp(threat, 0, 1); this.xray();
+    this.threat = clamp(threat, 0, 1); this.fury = fury; this.xray();
     // One close and you hold your breath; it leaves and you let it out.
     const hold = !!closest && awake;
     if (hold !== this.holding) { this.holding = hold; this.audio.holdBreath(hold ? 'catch' : 'release'); }
@@ -201,9 +224,10 @@ export class Stalkers {
       // You froze and it is at your face: it stops, and smells for what it was chasing.
       if (e.lost >= M.freeze && e.los && !e.unreachable && e.d < e.S.sniffStop + 0.2) { this.go(e, this.safe ? 'search' : 'sniff'); e.linger = 0; }
       // Lost: run on to the last point, then search there.
-      else if (e.lost > e.S.lose) { this.go(e, 'investigate'); e.rush = M.rush; }
+      else if (e.lost > e.S.lose * (e.furyT > 0 ? M.fury.lose : 1)) { this.go(e, 'investigate'); e.rush = M.rush; }
       return;
     }
+    if (e.howlT > 0) return;   // it stands and howls: nothing else until that is over
     if (e.state === 'sniff') {
       // A sound or your light while its face is at yours: it has you. Further off, it just heard something.
       // Neither kind hears a careful step, but this close it feels you move. First a moment to read the warning.
@@ -220,13 +244,21 @@ export class Stalkers {
     if (spill && !perceive && e.sus > M.investigateAt) { this.go(e, 'investigate', spill); e.lured = false; }
     else if (perceive && e.sus > M.investigateAt && e.state !== 'investigate') this.go(e, 'investigate');
     // Close, it cannot see or hear you, but it smells something: it comes to find out.
-    else if (awake && !this.safe && !perceive && !spill && e.sniffCd <= 0 && !(e.state === 'investigate' && e.lured) && e.los && e.pathDist < e.S.scent && !e.blocked) { this.go(e, 'sniff'); e.linger = 0; e.target.set(p.pos.x, 0, p.pos.z); }
-    if (e.state === 'search' && e.t > M.search) this.go(e, 'return');
+    else if (awake && !this.safe && !perceive && !spill && e.sniffCd <= 0 && !(e.state === 'investigate' && e.lured) && e.state !== 'reach' && e.los && e.pathDist < e.S.scent && !e.blocked) { this.go(e, 'sniff'); e.linger = 0; e.target.set(p.pos.x, 0, p.pos.z); }
+    if (e.state === 'search' && e.t > (e.furyT > 0 ? M.fury.search : M.search)) this.go(e, 'return');
+    // At the edge, groping for what fell: nothing else caught its ear (that would have changed its mind above), so out it steps.
+    if (e.state === 'reach' && e.t > M.bridge.reach) this.stepOut(e);
   }
 
   move(e, dt) {
     const S = e.S, M = TUNE.maze;
+    if (e.howlT > 0) return;
     if (e.state === 'search') { e.yaw += Math.sin(e.t * 2.2) * dt * 1.8; return; }   // turns, sniffs
+    if (e.state === 'reach') {   // at the lip, leaning out over the dark, one arm feeling for it
+      e.reach = Math.min(1, e.reach + dt / 0.45);
+      if (e.edge) e.yaw = angleLerp(e.yaw, Math.atan2(-e.edge.dx, -e.edge.dz), Math.min(1, dt * 5));
+      return;
+    }
     if (e.state === 'sniff') {
       // Walk up to an arm's length from you, then stand there, facing you, as long as it takes.
       const d = Math.hypot(e.target.x - e.pos.x, e.target.z - e.pos.z);
@@ -242,7 +274,7 @@ export class Stalkers {
     }
     const patrolling = e.state === 'patrol' || e.state === 'return';
     const goal = patrolling ? goalV.set(cellX(e.route[e.leg][0]), 0, cellZ(e.route[e.leg][1])) : e.target;
-    const speed = patrolling ? S.patrol : e.rush > 0 ? S.chase : S[e.state];
+    const speed = (patrolling ? S.patrol : e.rush > 0 ? S.chase : S[e.state]) * (e.furyT > 0 && !patrolling ? M.fury.speed : 1);
     e.rush = Math.max(0, e.rush - dt);
     if (!this.walk(e, goal, speed, dt)) {
       // You are standing in its way and it has already smelled you: it walks its round the other way.
@@ -254,7 +286,86 @@ export class Stalkers {
       e.state = 'patrol';
       if (e.route.length > 1) this.nextLeg(e);
       else e.yaw = angleLerp(e.yaw, e.home, Math.min(1, dt * 3));   // a sleeper settles back into its post
-    } else if (e.state === 'investigate') this.go(e, 'search');
+    } else if (e.state === 'investigate') {
+      // What it heard went down the pit: one with eyes looks down from the lip, one without leans out after it.
+      if (e.edge && e.lured && e.kind === 'blind') { const edge = e.edge; this.go(e, 'reach'); e.edge = edge; this.sound(e, (p, v, m) => this.audio.sniff(p, v, m)); }
+      else this.go(e, 'search');
+    }
+  }
+
+  // ---- the pits
+  // The edge of pit number `pit` nearest this one by its own walking: { at: where it stands, dx, dz: out over the drop }.
+  // Null if it cannot get to any (a caged one).
+  edgeFor(e, pit, noise) {
+    const from = distanceField(colOf(e.pos.x), rowOf(e.pos.z), enemyOk, false);
+    let best = null, bd = Infinity;
+    for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
+      const d = from[idx(c, r)]; if (!(d < Infinity)) continue;
+      for (const [dc, dr] of NB4) {
+        if (tileAt(c + dc, r + dr) !== '~' || pitAt(c + dc, r + dr) !== pit) continue;
+        // of two edges equally near, the one that faces the sound
+        const k = d + 0.02 * Math.hypot(cellX(c + dc) - noise.x, cellZ(r + dr) - noise.z);
+        if (k < bd) { bd = k; best = { c, r, dc, dr }; }
+      }
+    }
+    if (!best) return null;
+    const { c, r, dc, dr } = best, out = (tileAt(c, r) === '+' ? BRIDGE_W / 2 : CELL / 2) - 0.5;   // half a metre from the lip
+    return { at: new THREE.Vector3(cellX(c) + dc * out, 0, cellZ(r) - dr * out), dx: dc, dz: -dr, c, r };
+  }
+  // Out over the edge: it claws at the lip for a moment, then there is only air.
+  stepOut(e) {
+    const edge = e.edge; this.go(e, 'fall'); e.edge = edge; e.reach = 1; e.fall = 0.001; e.cried = false;
+    e.fallLen = this.sound(e, (pan, vol, m) => this.audio.fallCry?.(pan, Math.max(vol, 0.5), m), 80) || 1.8;
+    this.cue(e, 'skriker, faller', 'screaming, falling');
+  }
+  plunge(e, dt) {
+    const B = TUNE.maze.bridge, edge = e.edge || { dx: 0, dz: 0 };
+    e.fall += dt; e.reach = Math.max(0, e.reach - dt * 2);
+    // Out over the lip while it claws (clear of the rock below), then down, still drifting out a little.
+    const out = (e.fall <= B.claw ? 2.2 / B.claw : 0.8) * dt;
+    e.pos.x += edge.dx * out; e.pos.z += edge.dz * out;
+    if (e.fall > B.claw) e.pos.y = -0.5 * GRAVITY * (e.fall - B.claw) ** 2;
+    if (e.fall >= B.plunge) {
+      const at = e.edge ? e.edge.at.clone() : new THREE.Vector3(e.pos.x, 0, e.pos.z);   // the edge it went over: where the others gather
+      this.soundAt(at, 80, (pan, vol) => this.audio.bodyFall?.(pan, Math.max(vol, 0.35)));
+      this.kill(e.id); this.enrage(at, e); this.onFell?.(e, at);
+    }
+  }
+  // One of them is dead at `at`: every living one that can hear it along the floor howls, runs there and is furious.
+  // friend: it died in a friend's game (no body here): the same fury.
+  enrage(at, dead = null) {
+    const F = TUNE.maze.fury, field = distanceField(colOf(at.x), rowOf(at.z));
+    const near = this.list.filter((e) => !e.off && !e.dead && e !== dead && e.state !== 'fall' && field[idxAt(e.pos.x, e.pos.z)] < F.range)
+      .sort((a, b) => field[idxAt(a.pos.x, a.pos.z)] - field[idxAt(b.pos.x, b.pos.z)]);
+    // Each gets its own place along the bank, the nearest takes the edge itself.
+    const c0 = colOf(at.x), r0 = rowOf(at.z), spots = [[c0, r0]];
+    for (let k = 1; k < COLS && spots.length < near.length; k++) for (const s of [-1, 1]) if (enemyOk(tileAt(c0 + s * k, r0)) && tileAt(c0 + s * k, r0) !== '+') spots.push([c0 + s * k, r0]);
+    let wait = 1;
+    near.forEach((e, i) => {
+      const [c, r] = spots[Math.min(i, spots.length - 1)];
+      e.howlIn = wait; wait += 0.4 + Math.random() * 0.8;   // they answer one after another, the nearest first
+      e.howlT = 0; e.furyT = F.time + e.howlIn + F.howl; e.cried = i >= 4;   // four voices at most
+      e.furyAt = new THREE.Vector3(cellX(c), 0, cellZ(r));
+    });
+    return near.length;
+  }
+  // Its fury, each frame: the wait for its turn, the howl, then the run to where the other died.
+  rage(e, dt) {
+    const F = TUNE.maze.fury;
+    if (e.furyT <= 0) { e.fury = Math.max(0, e.fury - dt / 3); e.howl = Math.max(0, e.howl - dt * 3); return; }
+    e.furyT -= dt;
+    if (e.howlIn > 0) {
+      if ((e.howlIn -= dt) > 0) return;
+      e.howlT = F.howl; this.cue(e, 'ylar', 'howling');
+      if (!e.cried) { e.cried = true; this.sound(e, (pan, vol, m) => this.audio.howl?.(e.kind, pan, Math.max(vol, 0.3), m), 90); }
+    }
+    if (e.howlT > 0) {
+      e.howlT -= dt; e.howl = Math.min(1, e.howl + dt * 5);
+      // Then to the edge at a run, unless it is already after you (a chase needs no telling).
+      if (e.howlT <= 0 && e.state !== 'chase' && e.furyAt) { this.go(e, 'investigate', e.furyAt); e.rush = 30; e.lured = true; e.sniffCd = Math.min(e.sniffCd, F.sniffCooldown); }
+    } else e.howl = Math.max(0, e.howl - dt * 3);
+    e.fury = e.furyT > 3 ? Math.min(1, e.fury + dt * 2) : Math.min(e.fury, e.furyT / 3);
+    if (e.furyT <= 0) { e.furyT = 0; e.furyAt = null; }
   }
 
   // around: skip the points it can only reach through the cell you stand in.

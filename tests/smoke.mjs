@@ -446,7 +446,7 @@ section('bridge', async () => {
   const side = at(bc - 1, br) === '~' ? -1 : 1, n = await caughtN(page);
   await walkCells(page, [[bc, br + 1], [bc + side, br + 1]], 'walk', 4); await W(page, 4500);
   const back = await ev(page, () => { const a = __aetheris, M = a.mazeLib, f = a.foot; return { y: +f.pos.y.toFixed(1), grounded: f.grounded, tile: M.tileAtPos(f.pos.x, f.pos.z) }; });
-  check(Math.abs(back.y) < 0.5 && back.grounded && back.tile !== '~' && back.tile !== '+' && await caughtN(page) === n, `a step off the side puts you back on the bank, not caught (${JSON.stringify(back)})`);
+  check(Math.abs(back.y) < 0.5 && back.grounded && back.tile !== '~' && back.tile !== '+' && await caughtN(page) === n && /You fell/.test(await text(page, 'toast')), `a step off the side puts you back on the bank, not caught, and you are told (${JSON.stringify(back)})`);
   // a stone down the drop: a Blind goes to the edge, steps out and dies; the others are furious; the player, still and dark, is not caught
   await ev(page, () => __aetheris.story.maze.stalkers.reset(0));
   const foes = () => ev(page, () => __aetheris.story.maze.stalkers.list.map((e) => ({ id: e.id, kind: e.kind, dead: !!e.dead, fury: e.fury || 0, sealed: !!e.sealed, y: e.pos.y })));
@@ -457,7 +457,10 @@ section('bridge', async () => {
   await page.waitForFunction((n) => __aetheris.story.maze.stalkers.list.filter((e) => e.dead).length > n, before, { timeout: 90000, polling: 200 }).catch(() => {});
   let f = await foes(); const dead = f.filter((e) => e.dead);
   check(left === 0 && dead.length === before + 1 && dead.every((e) => e.kind === 'blind'), `a stone down the drop brings one Blind over the edge (dead: ${dead.map((e) => e.id).join(',') || 'none'})`);
-  check(f.some((e) => !e.dead && e.fury > 0), `the others are furious (${f.filter((e) => e.fury > 0).map((e) => e.id).join(',') || 'none'})`);
+  // they answer one after another, from about a second after the body lands
+  await page.waitForFunction(() => __aetheris.story.maze.stalkers.list.some((e) => !e.dead && e.fury > 0), null, { timeout: 60000, polling: 100 }).catch(() => {});
+  f = await foes(); const warn = await text(page, 'warn');
+  check(f.some((e) => !e.dead && e.fury > 0) && /They know/.test(warn), `the others are furious, and the screen says so (${f.filter((e) => e.fury > 0).map((e) => e.id).join(',') || 'none'}; "${warn}")`);
   await shot(page, '31-bridge-fury');
   // caught: the dead stay dead, the fury is over, the warning is gone
   const st = await ev(page, () => { const a = __aetheris; a.story.maze.respawn(); return a.story.maze.stalkers.list.map((e) => ({ dead: !!e.dead, fury: e.fury || 0 })); });

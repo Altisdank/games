@@ -468,7 +468,8 @@ function frame() {
   foot.voice = G.phase === 'foot' && G.chapter === 2 ? voice : 0; story.maze.voiceOn = mic.on;
   if (mic.on && G.chapter === 3) { mic.stop(); hud.toast(tr('Mikrofonen är av nu. Här uppe lyssnar inget.', 'The microphone is off now. Nothing up here is listening.')); }
   if (G.phase === 'foot') foot.update(dt, G.time, input);
-  if (G.phase === 'foot' && foot.fell) hud.toast(foot.fell !== 'fissure' ? tr('Du föll. Tillbaka till senaste säkra plats.', 'You fell. Back to the last safe spot.')
+  if (G.phase === 'foot' && foot.fell === 'drop') story.maze.playerFell?.(foot.fellAt);   // into a pit of the maze: the maze answers
+  else if (G.phase === 'foot' && foot.fell) hud.toast(foot.fell !== 'fissure' ? tr('Du föll. Tillbaka till senaste säkra plats.', 'You fell. Back to the last safe spot.')
     : mobile ? tr('Klyftan är för bred att springa över. Skanna för att se bron, hoppa i fart eller svinga över med Rep.', 'Too wide to run across. Scan to see the bridge, take a running Jump, or swing over with Rope.')
       : tr('Klyftan är för bred att springa över. Tryck Q för att se bron, hoppa i fart eller svinga över med R.', 'Too wide to run across. Press Q to see the bridge, take a running jump (space), or swing over with R.'));
 

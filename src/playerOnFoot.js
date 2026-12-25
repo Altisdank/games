@@ -48,7 +48,7 @@ export function createTorch({ mobile = false } = {}) {
   const EN = 12, ePos = new Float32Array(EN * 3), eSeed = [];
   for (let i = 0; i < EN; i++) eSeed.push(Math.random());
   const eg = new THREE.BufferGeometry(); eg.setAttribute('position', new THREE.BufferAttribute(ePos, 3));
-  const embers = new THREE.Points(eg, new THREE.PointsMaterial({ color: 0xffa04a, size: 0.012, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+  const embers = new THREE.Points(eg, new THREE.PointsMaterial({ color: 0xffa04a, size: 0.012, map: sparkTexture(), transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
   embers.frustumCulled = false; embers.position.y = 0.4;
   g.add(handle, head, band, fl, embers);
   const light = new THREE.PointLight(0xffa257, 0, 70, 1.5);
@@ -79,6 +79,15 @@ export function createTorch({ mobile = false } = {}) {
   return g;
 }
 
+// A spark: a soft round dot, so the embers are not little squares.
+function sparkTexture() {
+  const c = document.createElement('canvas'); c.width = c.height = 32;
+  const g = c.getContext('2d'), fill = g.createRadialGradient(16, 16, 0, 16, 16, 16);
+  fill.addColorStop(0, '#fff'); fill.addColorStop(0.45, '#fff'); fill.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = fill; g.fillRect(0, 0, 32, 32);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+
 // Dark twisted hemp, drawn once. Unlit: the torch beside the hand would turn it into a glowing beam.
 function ropeTexture() {
   const c = document.createElement('canvas'); c.width = 32; c.height = 32;
@@ -94,7 +103,8 @@ export class OnFoot {
     this.yaw = 0; this.pitch = 0;
     this.active = false; this.mantleT = 0; this.grounded = false; this.torchOn = true; this.crouching = false;
     this.noise = 0; this.stride = 0; this.sound = 'still'; this.onStep = null; this.onRope = null; this.onLand = null;
-    this.safe = new THREE.Vector3();
+    this.steps = 0;        // counts every step taken (the maze listens for steps on planks)
+    this.safe = new THREE.Vector3(); this.fellAt = new THREE.Vector3();   // fellAt: where the last fall began to count
     this.rope = null; this.aim = null; this.aimFar = null; this.coyote = 0; this.buffer = 0; this.eye = TUNE.foot.eye;
     this.torch = createTorch({ mobile });
     this.hands = new Hands(camera, this.torch); this.hands.rig.visible = false;
@@ -212,9 +222,9 @@ export class OnFoot {
 
     // Slide along walls: try the full move, then each axis.
     const sx = v.x * dt, sz = v.z * dt;
-    if (z.walkable(p.x + sx, p.z + sz)) { p.x += sx; p.z += sz; }
-    else if (z.walkable(p.x + sx, p.z)) { p.x += sx; v.z = 0; }
-    else if (z.walkable(p.x, p.z + sz)) { p.z += sz; v.x = 0; }
+    if (z.walkable(p.x + sx, p.z + sz, p.y)) { p.x += sx; p.z += sz; }
+    else if (z.walkable(p.x + sx, p.z, p.y)) { p.x += sx; v.z = 0; }
+    else if (z.walkable(p.x, p.z + sz, p.y)) { p.z += sz; v.x = 0; }
     else v.x = v.z = 0;
     p.y += v.y * dt;
 
@@ -269,7 +279,7 @@ export class OnFoot {
     } else if (p.y > ground + 0.35) this.grounded = false;
     if (this.grounded && !this.rope) z.safeSpot(p, this.safe);
     this.fell = z.fallen(p, v.y, !!this.rope);
-    if (this.fell) { p.copy(this.safe); v.set(0, 0, 0); this.release(); this.grounded = true; this.slipT = this.mantleT = 0; this.spent = false; }
+    if (this.fell) { this.fellAt.copy(p); p.copy(this.safe); v.set(0, 0, 0); this.release(); this.grounded = true; this.slipT = this.mantleT = 0; this.spent = false; }
 
     // A creep with the stick is a sneak, and hopping at a run is as loud as running.
     const hsp = Math.hypot(v.x, v.z), moving = this.grounded && hsp > 0.35 && len > 0.05;
@@ -277,8 +287,8 @@ export class OnFoot {
     // What can be heard of you: 'still' | 'sneak' | 'walk' | 'run' | 'rope' | 'air'
     this.sound = this.rope ? 'rope' : !this.grounded ? (maze && hsp > walk + 1 ? 'run' : 'air') : !moving ? 'still' : slow ? 'sneak' : hsp > walk + 1 ? 'run' : 'walk';
     this.noise = { still: 0, sneak: 0.04, walk: 0.4, run: 0.85, rope: 0.6, air: 0.3 }[this.sound];
-    if (moving && !slow) { this.stride += hsp * dt; if (this.stride > 2.6) { this.stride = 0; this.onStep && this.onStep(this.sound === 'run', this.sound); } }
-    else if (moving) { this.creep += hsp * dt; if (this.creep > 1.7) { this.creep = 0; maze && this.onStep && this.onStep(false, 'sneak'); } }
+    if (moving && !slow) { this.stride += hsp * dt; if (this.stride > 2.6) { this.stride = 0; this.steps++; this.onStep && this.onStep(this.sound === 'run', this.sound); } }
+    else if (moving) { this.creep += hsp * dt; if (this.creep > 1.7) { this.creep = 0; this.steps++; maze && this.onStep && this.onStep(false, 'sneak'); } }
 
     this.bobAmp = damp(this.bobAmp, moving && !slow && !calm ? 0.05 : 0, 10, dt);
     this.creepAmp = damp(this.creepAmp, moving && slow && !calm ? 0.02 : 0, 10, dt);

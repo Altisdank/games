@@ -23,8 +23,8 @@ export const TUNE = {
     torchRange: 18, torchPower: 34, torchDecay: 1.35, fog: 0.07, ambient: 0.04, dimLight: 7, dimRange: 7, adaptDelay: 0.8, adaptTime: 3.5,   // torch out: the eye adapts and the near stone comes back   // walls are close: a softer flame
     // scent: path metres at which one that does not perceive you still comes to smell you (near miss).
     // voiceEar: how well it hears your voice (microphone), times the voice radius below.
-    watcher: { sight: 28, cone: 110, near: 6, fillNear: 0.6, fillFar: 1.2, hear: { stone: 28, run: 8 }, patrol: 1.6, investigate: 2.4, chase: 6.2, lose: 0.5, scent: 4, voiceEar: 0.7, sniffStop: 2.6, keepOff: 1.4 },
-    blind: { hear: { sneak: 2.5, walk: 14, run: 24, air: 14, stone: 28, land: 14, scan: 60, sonic: 120 }, patrol: 1.8, investigate: 2.6, chase: 5.4, lose: 3, scent: 6, voiceEar: 1, sniffStop: 2.5, keepOff: 1.4 },
+    watcher: { sight: 28, cone: 110, near: 6, fillNear: 0.6, fillFar: 1.2, hear: { stone: 28, run: 8, fall: 18 }, patrol: 1.6, investigate: 2.4, chase: 6.2, lose: 0.5, scent: 4, voiceEar: 0.7, sniffStop: 2.6, keepOff: 1.4 },
+    blind: { hear: { sneak: 2.5, walk: 14, run: 24, air: 14, stone: 28, land: 14, fall: 30, scan: 60, sonic: 120 }, patrol: 1.8, investigate: 2.6, chase: 5.4, lose: 3, scent: 6, voiceEar: 1, sniffStop: 2.5, keepOff: 1.4 },
     investigateAt: 0.35, decay: 0.35, search: 4, spill: 4, spillCap: 0.9,
     catchLit: 1.3, catchAlways: 0.9, nicheMuffle: 0.3,
     // Near misses (per kind above, body centre to you): it stops sniffStop from you and lingers, the neck
@@ -43,6 +43,16 @@ export const TUNE = {
     warnDist: 16, threatDist: 24,
     stone: { carry: 2, pickup: 1.8, speed: 20, up: 5, gravity: 18, regrow: 20 },
     scanAhead: 12, scanShow: 2.5,
+    // The bridge rooms (design/bridge.md). fall: metres below the floor at which a fall ends (black, back on the bank).
+    // boards: walking or running on the planks is heard this many times further (sneaking is not).
+    // reach: seconds it gropes over the edge before it steps out. claw: seconds it hangs on at the lip.
+    // plunge: seconds from the step into the air to the hit far below. Your own scream as you fall: hear.fall above.
+    bridge: { fall: 6, boards: 2, reach: 1.2, claw: 0.6, plunge: 2.5 },
+    // Fury, when one of them has died: within `range` metres along the floor they howl for `howl` seconds, run to
+    // the edge where it went, and for `time` seconds chase `speed` times faster (still slower than your run), hear
+    // walking and running `hear` times further, keep a lost trail `lose` times longer and search `search` seconds.
+    // Sneaking, stillness and darkness work exactly as before.
+    fury: { range: 60, howl: 1.5, time: 45, speed: 1.12, hear: 1.3, lose: 2, search: 7, sniffCooldown: 7 },
   },
   hintAfter: 25,
   flight: { climb: 24, ceiling: 170 },
