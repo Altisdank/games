@@ -141,7 +141,7 @@ All at the game's output; every step must be heard as a step. This is what the m
 - **Muffled:** low-pass 1500 Hz, Q 0.5, for beasts round a corner (650 Hz removed the Stare completely). Knock and drag keep 650 Hz.
 - **Loading** (`src/sounds.js`): 4 s after the sound has started, one file at a time, with addresses relative to the module (the public page lies in a subfolder). It fails quietly, once per file, and never blocks play. Reversed copies are made once after decoding.
 - **Loops:** cut a little longer than the loop and crossfade the ends 2 s with equal power. The file holds the loop plus 0.15 s of itself at each end, and `loopStart` / `loopEnd` lie inside, so the silence that MP3 adds at the ends is never played.
-- **Cutting** (`scripts/cut-sounds.mjs`): ffmpeg to mono float at 48 kHz (four files decode over full scale: never via 16 bit), cut, HP 30 Hz, 3 to 5 ms fade in and 10 ms out, peak to -3 dBFS, MP3 mono 96 kbps, loops 64 kbps. The script holds the same cut list as this table, so files can be made again from `raw/`.
+- **Cutting** (`scripts/cut-sounds.mjs`): ffmpeg to mono float at 48 kHz (twelve files pass full scale when mixed to mono, by up to 3 dB: never via 16 bit), cut, HP 30 Hz, 3 to 5 ms fade in and 10 ms out, peak to -3 dBFS, MP3 mono 96 kbps, loops 64 kbps. The script holds the same cut list as this table, so files can be made again from `raw/`.
 - **Room:** about 23 s of single sounds and 58 s of loops, estimated 0.75 MB. Limit 1.5 MB.
 - **Shipping:** only `assets/audio/game/` goes into `www/` and the desktop build. `raw/` (11 MB) never does. The desktop build opens the page from disk: whether loading works there must be tried once in the real program; if not, the computed sounds play.
 
