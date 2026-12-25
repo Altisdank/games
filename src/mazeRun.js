@@ -1,7 +1,7 @@
 // One run through the Hollow maze: checkpoints, gates and guidance, stones, the things in the dark,
 // warnings, lessons, ambience and the scan route. story.js owns the chapters and hands the maze over to this.
 import * as THREE from 'three';
-import { GATES, EXIT, ENEMIES, CHECKPOINTS, CELL, ROWS, EXIT_FIELD, ROOMS, cellX, cellZ, colOf, rowOf, tileAt, idx, stepToExit, blocksBody, tileAtPos, HALL_Z, CLIMB_Z, atPit } from './maze.js';
+import { GATES, EXIT, ENEMIES, CHECKPOINTS, CELL, ROWS, EXIT_FIELD, ROOMS, cellX, cellZ, colOf, rowOf, tileAt, idx, stepToExit, blocksBody, tileAtPos, HALL_Z, CLIMB_Z, atPit, roomRow } from './maze.js';
 import { Stalkers } from './stalkers.js';
 import { Stones } from './stones.js';
 import { Fear } from './fear.js';
@@ -17,10 +17,13 @@ const GATE_TEXT = [
   ['sleeper', 'Ta dig förbi den sovande', 'Get past the sleeper'],
   ['galleries', 'Korsa gallerierna', 'Cross the galleries'],
   ['bridge', 'Ta dig över bron', 'Get across the bridge'],
-  ['deep', 'Följ handavtrycken till sista dörren', 'Follow the handprints to the last door'],
+  ['deep', 'Följ handavtrycken till nästa dörr', 'Follow the handprints to the next door'],
   ['chasm', 'Över avgrunden, till dagsljuset', 'Across the chasm, to the daylight'],
   ['wind', 'Ta dig ut', 'Get out'],
 ];
+const PASSAGE = ['Följ gången', 'Follow the passage'];   // past the first door, until the first scare is over: nobody has heard of a sleeper yet
+// The lessons that say the same as a warning (by its key). Every other lesson waits until the warning has gone.
+const AGREES = { ear: ['outrun'], voice: ['outrun'], eye: ['outsee'], near: ['sneak', 'planks'] };
 const LAST_ROW = ENEMIES.find((e) => e.id === 'b4').route[0][1], LURE_ROW = LAST_ROW - 2;   // the last sleeper's door; from two rows before it the help is about him
 const ROOM_ROW = ENEMIES.find((e) => e.id === 'b1').route[0][1] - 2;   // the first sleeper's room begins here; in the corridors before it, help about its door would come too soon
 // Help when you are stuck, by objective. Each line is said once, the last of a list at most twice.
@@ -30,8 +33,8 @@ export const MAZE_HINTS = {
   galleries: [
     ['Ögon ser ljus: släck facklan nära dem. De som klickar hör steg: smyg nära dem. Nischerna gömmer dig.', 'Eyes see light: torch off near them. The clicking ones hear steps: sneak near them. The niches hide you.'],
     ['Vilse? Q visar vägen en kort stund, men de som hör kommer dit.', 'Lost? Q shows the way for a moment, but the ones that hear will come.']],
-  deep: [['En hör, en ser ljus. Smyg i mörkret och låt dem gå förbi. Handavtrycken och pilarna leder till sista dörren.', 'One hears, one sees light. Sneak in the dark and let them pass. The handprints and arrows lead to the last door.']],
-  lure: [['Den sista sover i dörren. Kasta en sten förbi den, längs raden, lite uppåt. Smyg sedan igenom.', 'The last one sleeps in the door. Throw a stone past it, along the row, aimed a little up. Then sneak through.']],
+  deep: [['En hör, en ser ljus. Smyg i mörkret och låt dem gå förbi. Handavtrycken och pilarna leder till nästa dörr.', 'One hears, one sees light. Sneak in the dark and let them pass. The handprints and arrows lead to the next door.']],
+  lure: [['En av dem sover i dörröppningen. Kasta en sten förbi den, längs raden, lite uppåt. Smyg sedan igenom.', 'One of them sleeps in the doorway. Throw a stone past it, along the row, aimed a little up. Then sneak through.']],
   bridge: [['Varje steg på plankorna hörs långt bort. Smyg över när klickandet är längst bort. Eller kasta en sten ner i djupet och hör vad som följer efter.', 'The planks carry every step. Sneak across when the clicking is furthest off. Or throw a stone down into the dark and hear what follows it.']],
   chasm: [
     ['En hör, en ser. Ha facklan släckt på bron och smyg. Ta stenen på ön och kasta ner den i djupet: den som hör följer efter den.', 'One hears, one sees. Keep the torch out on the bridge, and sneak. Take the stone on the island and throw it down: the one that hears follows it.'],
@@ -110,7 +113,7 @@ export class MazeRun {
     this.hints = {}; this.busy = false; this.caughtId = ''; this.caughtRow = 0; this.relight = false; this.scanHeard = false; this.sinceEnter = 0; this.parting = false; this.hushed = false; this.wasAim = false;
     this.steps = this.foot.steps; this.creak = 0; this.downSaid = false; this.furyT = 0;
     // Scripted moments (design/scares.md), once per run: the entrance, the first scare, the first visit.
-    this.entered = false; this.scared = false; this.visited = false; this.inside = false; this.dread = 0; this.jolt = 0; this.yank = null;
+    this.entered = false; this.scared = false; this.settled = false; this.visited = false; this.inside = false; this.dread = 0; this.jolt = 0; this.yank = null;
     this.shot.stop(); this.hushT = 0; this.foot.held = false; this.foot.fear = 0; this.gutterAt = 0;
     this.kept = []; this.radioRest = 0;   // radio lines kept back while a scare has the ear
     this.fear.reset();
@@ -121,7 +124,7 @@ export class MazeRun {
   get threat() { return this.stalkers.threat; }
 
   goal() {
-    const row = rowOf(this.foot.pos.z), gate = this.gate, [key, sv, en] = GATE_TEXT[Math.min(gate, GATE_TEXT.length - 1)];
+    const row = rowOf(this.foot.pos.z), gate = this.gate, [key, ...name] = GATE_TEXT[Math.min(gate, GATE_TEXT.length - 1)], [sv, en] = key === 'sleeper' && !this.settled ? PASSAGE : name;
     const target = gate < GATES.length ? at(...GATES[gate], 1.5) : new THREE.Vector3(cellX(EXIT[0]), 1.5, CLIMB_Z - 6);
     return { key: key === 'deep' && row >= LURE_ROW ? 'lure' : key === 'sleeper' && row < ROOM_ROW ? 'cages' : key, text: tr(sv, en), target };
   }
@@ -226,6 +229,7 @@ export class MazeRun {
     // each has room around it. Lines about to be said are kept back, in order; the one on the screen ends as usual.
     this.radioRest = door || (this.fear.busy ?? this.fear.cue?.length > 0) ? RADIO_REST : Math.max(0, this.radioRest - dt);
     this.radioWait(this.radioRest > 0);
+    if (this.scared && this.hushT <= 0 && this.radioRest <= 0) this.settled = true;
     // The rules, over the radio: well before the first scare, or once it has settled.
     if (this.sinceEnter > 8 && this.hushT <= 0 && this.radioRest <= 0 && (r < 4 || this.scared)) this.hud.say('maze');
     // The first scare: the thing behind the bars throws itself at them and reaches through for you.
@@ -257,21 +261,27 @@ export class MazeRun {
     if (!this.parting && r >= EXIT[1] - 1) { this.parting = true; this.amb.quiet = 2; this.amb.moan = true; }
   }
 
+  // Is this lesson about the same thing as the warning on the screen?
+  agrees(id) { return !!AGREES[this.alarm]?.includes(id); }
   warning() {
     const st = this.stalkers, ch = st.chasing, list = st.list;
+    this.alarm = '';   // what kind of warning it is, for the lessons that may stand beside it
     if (st.closest && !ch) return this.voiceOn ? tr('Rör dig inte. Inte ett ljud. Den hör din röst.', 'Do not move. Not a sound. It can hear your voice.') : tr('Rör dig inte. Inte ett ljud.', 'Do not move. Not a sound.');
     if (list.some((e) => e.state === 'sniff' && e.visit && !e.close && e.pathDist < 16)) return tr('Något kommer. Stå helt still.', 'Something is coming. Stand completely still.');
     const light = list.some((e) => e.kind === 'watcher' && (e.sees || (e.spilt && !e.sealed)) && (this.scared || e.id !== 'w0'));   // it must not give the first scare away
     // One went over the edge: the first seconds belong to the howling, unless one of them has you already.
     if (this.furyT > 0 && !ch && !light && !list.some((e) => e.hears)) return tr('De vet. Släck och stå still.', 'They know. Go dark. Stand still.');
     // `chasing` only counts one that can reach you: a caged one is beaten by the dark or by stillness.
+    if (ch) this.alarm = ch.kind === 'watcher' ? 'eye' : this.foot.voice > 0 ? 'voice' : 'ear';
     if (ch && ch.kind === 'blind' && this.foot.voice > 0) return tr('Den följer din röst. Ta dig undan, sedan inte ett ljud.', 'It follows your voice. Get clear, then not a sound.');
     if (ch) return ch.kind === 'watcher' ? tr('Spring! Ta dig sedan ur dess synhåll.', 'Run! Then break its sight.') : tr('Den följer dina steg. Spring undan, stå sedan blickstilla.', 'It follows your steps. Run clear, then freeze.');
     if (light) return this.mobile ? tr('Den ser ditt ljus. Släck facklan.', 'It sees your light. Put out your torch.') : tr('Den ser ditt ljus. Släck facklan (F).', 'It sees your light. Put out your torch (F).');
     if (this.foot.voice > 0 && list.some((e) => e.hears)) return tr('Den hörde din röst. Var tyst.', 'It heard your voice. Be quiet.');
     if (list.some((e) => e.kind === 'blind' && e.hears)) return tr('Den hörde dig. Stå still.', 'It heard you. Be still.');
-    if (list.some((e) => e.pathDist < TUNE.maze.warnDist && (e.state !== 'patrol' || e.sus > 0.1))) return tr('Göm dig. Var tyst.', 'Hide. Stay quiet.');
-    return '';
+    if (!list.some((e) => e.pathDist < TUNE.maze.warnDist && (e.state !== 'patrol' || e.sus > 0.1))) return '';
+    this.alarm = 'near';
+    // A bridge room is bare from bank to bank: there is nothing to hide in.
+    return roomRow(rowOf(this.foot.pos.z)) ? tr('Var tyst. Smyg, eller stå still.', 'Stay quiet. Sneak, or stand still.') : tr('Göm dig. Var tyst.', 'Hide. Stay quiet.');
   }
   // Ctrl pressed while it could close the tab (desktop, no keyboard lock): it does not sneak then. Throttled.
   ctrlWarning() {
@@ -284,8 +294,8 @@ export class MazeRun {
   lessons(teach) {
     const p = this.foot.pos, r = rowOf(p.z), ch = this.chasing;
     if (ch && ch.kind === 'blind') teach('outrun',
-      tr('<b>Skift</b> springer, snabbare än alla här. Kom undan och <b>stå still</b>: då stannar den och vädrar.', '<b>Shift</b> runs faster than any of them. Get clear, then <b>stand still</b>: it stops and sniffs.'),
-      tr('Håll <b>Spring</b> och kom undan. <b>Stå sedan still</b>: då stannar den och vädrar.', 'Hold <b>Run</b> and get clear. Then <b>stand still</b>: it stops and sniffs.'), 7, true);
+      tr('<b>Skift</b> springer, snabbare än alla här. Kom undan och stå sedan still: då stannar den och vädrar.', '<b>Shift</b> runs faster than any of them. Get clear, then stand still: it stops and sniffs.'),
+      tr('Håll <b>Spring</b> och kom undan. Stå sedan still: då stannar den och vädrar.', 'Hold <b>Run</b> and get clear. Then stand still: it stops and sniffs.'), 7, true);
     else if (ch) teach('outsee',
       tr('<b>Skift</b> springer. Ta dig runt ett hörn och släck facklan med <b>F</b>.', '<b>Shift</b> runs. Get round a corner and put the torch out with <b>F</b>.'),
       tr('Håll <b>Spring</b>. Ta dig runt ett hörn och tryck på <b>Fackla</b>.', 'Hold <b>Run</b>. Get round a corner and tap <b>Torch</b>.'), 7, true);
@@ -306,7 +316,7 @@ export class MazeRun {
     const room = ROOMS.find((m) => r >= m.r0 && r <= m.r1);
     if (room && r < room.pit.r0) {
       const C = settings.sneakToggle ? { sv: 'tryck <b>C</b>', en: 'tap <b>C</b>' } : { sv: 'håll <b>C</b>', en: 'hold <b>C</b>' };
-      if (this.stones.carried > 0) teach('drop',
+      if (this.stones.carried > 0 && this.alarm !== 'near') teach('drop',   // with one near, only the quiet way over
         tr(`Varje steg på plankorna hörs långt bort: ${C.sv} och smyg. Eller kasta ner en sten i mörkret bredvid och lyssna.`, `The planks carry every step: ${C.en} and sneak. Or drop a stone into the dark beside them, and listen.`),
         tr('Varje steg på plankorna hörs långt bort: tryck <b>Smyg</b>. Eller kasta ner en sten i mörkret bredvid och lyssna.', 'The planks carry every step: tap <b>Sneak</b>. Or drop a stone into the dark beside them, and listen.'), 9, true);
       else teach('planks',
@@ -344,18 +354,20 @@ export class MazeRun {
   respawn() {
     const [c, r] = this.cp;
     for (this.gate = 0; this.gate < GATES.length && r >= GATES[this.gate][1];) this.gate++;   // the objective too: the last door may be ahead again
-    this.foot.place(cellX(c), 0, cellZ(r), faceOut(c, r)); this.foot.torchOn = false;
+    this.foot.place(cellX(c), 0, cellZ(r), faceOut(c, r)); this.foot.torchOn = false; this.darkEye();
     this.stones.carried = Math.max(1, this.stones.carried);
     this.stalkers.reset(TUNE.maze.grace, r);
     this.jolt = 0; this.yank = null; this.shot.stop(); this.hushT = 0; this.foot.held = false; this.relight = true; this.furyT = 0;
   }
+  // The eye has had the whole black to get used to the dark: the room can be made out as soon as the picture is back.
+  darkEye() { const f = this.foot, M = TUNE.maze; f.darkT = M.adaptDelay + M.adaptTime; f.adapt = 1; f.dim.intensity = M.dimLight; }
   // The same one again and again: once the picture is back, the way is shown, without a sound.
   showWay() { if (this.caughtRow >= 4) this.scanRoute(); }
 
   // Picks a saved run up again at checkpoint (c,r): what lies behind it has already happened.
   resumeAt(c, r) {
     this.cp = [c, r]; this.hollow.setCheckpoint(c, r);
-    this.entered = r >= 7; this.scared = r >= 8; this.visited = r >= 25; this.sinceEnter = 99;
+    this.entered = r >= 7; this.scared = this.settled = r >= 8; this.visited = r >= 25; this.sinceEnter = 99;
     this.respawn();
   }
 
