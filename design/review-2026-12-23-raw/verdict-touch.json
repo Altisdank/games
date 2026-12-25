@@ -1,0 +1,100 @@
+[
+ {
+  "id": "touch-1",
+  "verdict": "confirmed",
+  "how": "playerOnFoot.js 158-160 tests crouching before boost, and touchControls.js 68 latches crouch. Own run with real touch events (844x390, emulated): Sneak tapped, stick full, Run held gives crouch true, boost true, 2.3 m/s, sound 'sneak'.",
+  "severity": "high",
+  "fixNote": "Works and is small. Only when flying is off, as written (there the same button is Down). Decide the reverse order too: tapping Sneak while Run is held still latches sneak and should win."
+ },
+ {
+  "id": "touch-2",
+  "verdict": "confirmed",
+  "how": "Only throw and rope set aimId (touchControls.js 77). Own run: Run held and dragged 100 px, yaw 3.142 before and after; same for Jump. A partial way round exists: the stick moves sideways, so a corner can be strafed, but the view does not turn.",
+  "severity": "high",
+  "fixNote": "Works. vehicle.js never reads lookX/lookY, so the skiff is not affected. Capture the pointer for all hold buttons as for Rope, or pointerleave releases the button when the finger slides off with a mouse or pen. Remove the Map entry in both pointerup and pointercancel."
+ },
+ {
+  "id": "touch-3",
+  "verdict": "confirmed",
+  "how": "isTouchDevice is true for any maxTouchPoints > 0, and main.js 309 then skips requestPointerLock. Own run in a touch-enabled desktop context with a real mouse click and move in the maze: 0 lock requests, yaw change 0, body class 'touch'. Emulated: no real touch laptop. Arrow keys, WASD and G still work, so it is playable but badly.",
+  "severity": "high",
+  "fixNote": "Half a fix. input.js 55 ignores every touch pointer and leaves it to touchControls.js, so with '(pointer: coarse)' alone the laptop's screen goes dead, cockpit switches included. A tablet with a keyboard cover or a phone with a mouse may also change class. Better: keep the touch controls available, ask for the pointer lock on any real mouse click (that action never comes from a finger), and switch texts and buttons to the last input used. Emulated touch reports coarse as well (checked), so the media query cannot be proved here. Same item as ui-3, gameplay-1, qa-3: build once."
+ },
+ {
+  "id": "touch-4",
+  "verdict": "confirmed",
+  "how": "touchControls.js 90-91 uses one button for Exit, Board and Pick up at 0.35 or 1 opacity. Own run at 844x390 with one stone: Throw at x 702 at the first checkpoint (Rope shown), x 632 at the other five (Rope hidden); the greyed 'Board' is present at all six, where the skiff can never be. It is Throw that takes Rope's place, once, after the first stretch.",
+  "severity": "medium",
+  "fixNote": "Works, with one trap: if Pick up and Throw share one spot, a second tap on Pick up throws the stone just taken (press and release is a throw). Give them two fixed neighbouring spots, always; this is also simpler than the shared spot plus side-by-side exception. Hide the exit button only while in the maze: it is needed for boarding outside."
+ },
+ {
+  "id": "touch-5",
+  "verdict": "confirmed",
+  "how": "style.css 200 hides only #hud. Own run during the scare at 390x844: hud opacity 0, #touch stays drawn (scare-844.png and hand-390.png show the circles over the hand and jaw). The upright hand covers the whole width and most of the jaw in my own shot too, though the eyes stay visible. The hand is only in the first scare, not in the catch (shots.js 66).",
+  "severity": "medium",
+  "fixNote": "Both parts tried. body.hush #touch opacity 0 works and the buttons stay hit-testable. Hand at scale 0.55 and x 0.17 at 390x844 reads as a grab from the right with the jaw visible: (temporary, not saved) review/v-touch/hand-fix.png. Set it in camera() from the aspect, so landscape keeps scale 1; OUT is also multiplied by the narrow aspect, so check that the hand still enters from outside the picture."
+ },
+ {
+  "id": "touch-6",
+  "verdict": "confirmed",
+  "how": "style.css 46 and 168 both give top 30 %. Own run at 390x844: warning 253-287, toast 253-278, unreadable in ov-390-34.png. Reaching a checkpoint while a warning is up makes it happen; how often was not measured.",
+  "severity": "medium",
+  "fixNote": "Tried at four sizes. Clear at 390x844, 844x390 and 667x375, but at 360x640 the toast (269-294) sits directly on a two-line prompt (295-334), so a two-line toast collides. In landscape the 90vw toast at 62 % runs under the buttons when the text is long (667x375: text box to x 634, buttons from x 453). Use about 38 % upright, and in landscape also cap the toast width to about 46vw. Combine with ui-11."
+ },
+ {
+  "id": "touch-7",
+  "verdict": "confirmed",
+  "how": "Own run at 390x844 with a room name: room 158-370 x 16-34, mute 317-378 x 8-28, mic 313-378 x 40-70. A tap 10, 30 or 50 px in from the end of the room name hits #mute; 80 px in hits the room. With an emulated 44 px top inset mute, mic and room all start at y 44 and #vitals (top 44, no inset) starts on the objective. Whether a real phone reports an inset in fullscreen is not settled here; the plain overlap needs friends in a room but no cutout.",
+  "severity": "medium",
+  "fixNote": "Right idea, wrong numbers: a mute button 40 px high at --top + 24 px ends at + 64 px and overlaps the mic at + 56 px. Put the mic at + 68 px or make mute and mic one row. #vitals is empty on foot, so its overlap only shows in the skiff. In landscape the cutout is at the side: body.touch #radio has a fixed right 12px and needs the right inset too. Moving Sound and Mic into the pause screen (touch-14) removes most of this."
+ },
+ {
+  "id": "touch-8",
+  "verdict": "confirmed",
+  "how": "The portrait rule in style.css hides #stats, which carries the stone count (main.js 441, hud.js 119). Own run at 390x844 with two stones: #stats and #cds are display none. Neither pickUp nor stones.js shows a number elsewhere.",
+  "severity": "low",
+  "fixNote": "Works: pass the count and label the button. Better done together with touch-4. Severity low: you carry at most two, and the Throw button already says whether you have any. At 58 px wide 'Kasta 2' fits on the button."
+ },
+ {
+  "id": "touch-9",
+  "verdict": "confirmed",
+  "how": "main.js 369-387 sets vertical angles; only the maze has an upright value. Recomputed: 62 degrees gives 31 wide at 390x844, 72 gives 37, against 94 and 105 at 16:9. That it plays worse is likely but a matter of the hand, not tested.",
+  "severity": "medium",
+  "fixNote": "Works but has a price: 45 degrees wide at 390x844 needs 83.7 vertical, almost the 85 cap, so the widening with speed and boost (62 + 0.24 x speed + 10) all but disappears and the skiff gets small. Aim for about 38-40 wide, or add the speed part on top with a higher cap. The rotate hint is the cheap half and does more: do that first."
+ },
+ {
+  "id": "touch-10",
+  "verdict": "confirmed",
+  "how": "playerOnFoot.js 202-206 reels only with rope and jumpHeld together, and the lesson says 'Hold Rope, then Jump'. Centres from the baseline layout: 221 px apart upright, 197 px in landscape. With the left thumb on Jump there is no steering while reeling. It is awkward, not impossible: Jump and Rope can be held with a thumb each. Not played on a phone.",
+  "severity": "medium",
+  "fixNote": "Works: the Rope pointer is captured, so sliding onto Jump does not fire Jump, and 'armed' only needs Jump to have been up once on the rope. Two details: the slide also turns the view (about 20 degrees per 70 px), so stop feeding look while the finger is inside Jump; and do not overwrite touch.drift when another finger is holding Jump."
+ },
+ {
+  "id": "touch-11",
+  "verdict": "confirmed",
+  "how": "Code: main.js 33-35 sets pixel ratio and antialias once and nothing measures frame time. Own run: 8 label rewrites a frame in #touch (exit, throw, drift, sneak, boost, torch, scan, sonic) and 2 in the HUD (speed, stats). look.js 350 takes three extra picture samples when uBlur is on. What it costs on a phone cannot be told here.",
+  "severity": "medium",
+  "fixNote": "The write-only-on-change half is safe but its gain is probably small. The step-down is sound in principle, but no gain is proved and each step reallocates the render targets, which is itself a hitch: at most two steps, never in a chase, skip the first seconds of a chapter (shader compiling would trigger it) and hidden tabs, and ignore single long frames (use the median). Fix the known freezes first or they will trigger it wrongly."
+ },
+ {
+  "id": "touch-12",
+  "verdict": "confirmed",
+  "how": "playerOnFoot.js 248-250. Own run in the maze: stick 17 % gives 0.78 m/s 'still', 30 % gives 1.38 'walk', 60 % gives 2.76 'walk'. The Blind's hearing has no 'still' entry, so its radius is 0, and a silent dark player is not caught by contact unless chased (stalkers.js 96, 105, 128).",
+  "severity": "low",
+  "fixNote": "Works. On release len drops to 0 at once, so it still settles to 'still'. But 'moving' also drives the footsteps: with speed under sneak pace and not crouching, line 252 would play normal steps, so use the sound value there. Be aware that a thumb resting just past the 0.12 dead zone will then break 'Do not move' beside a sniffing creature: raise the dead zone slightly or require speed over about 0.35."
+ },
+ {
+  "id": "touch-13",
+  "verdict": "confirmed",
+  "how": "Own run at 844x390 with touch swipes: on the picture the lobby scrolls 0 px, on the card 160 px. Emulated phone.",
+  "severity": "low",
+  "fixNote": "Tried: #plate { pointer-events: none } makes the same swipe scroll 160 px. main.js only paints the plate, nothing listens on it. Shortening the card in landscape is worth adding, since nothing hints that there is more below."
+ },
+ {
+  "id": "touch-14",
+  "verdict": "confirmed",
+  "how": "setPaused(true) is called only from blur, hidden page, lost mouse lock and the mic panel, and look speed is the fixed 0.0052 (touchControls.js 49, 51): 214 px is 1.11 rad or 64 degrees. The Mic button does work as a hidden pause.",
+  "severity": "medium",
+  "fixNote": "Worth its cost; build with ui-7, camera-11 and access-14. Traps: #pause resumes on any click anywhere (main.js 274) and any key but Escape (275), so sliders and buttons inside must stop propagation. setPaused refuses in a room, so there it must open as a menu that does not freeze the game, otherwise co-op players lose Sound and Mic if those move there. Scale look in touchControls.js, or addLook will change mouse speed with the same number (fine only if that is wanted)."
+ }
+]

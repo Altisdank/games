@@ -1,0 +1,86 @@
+[
+ {
+  "id": "ai-1",
+  "verdict": "confirmed",
+  "how": "Own simulation: a Blind in chase, player still and silent, caught from 4, 8, 12 and 15 m (0.6 to 2.6 s), free from 18 m. Then in the real game in the browser: B3 set to chase from 12 m, player standing still; the screen showed 'Stop running. It follows your steps.', he was caught once by B3 and read 'It heard you. Try again, quieter.' Code: stalkers.js:128 waives stillness in 'chase', :243 skips keepOff in 'chase', lose is 3 s. design/maze.md says it should run to the last point, but also that a still, dark player is safe. Nuance: running and then sneaking on, out of the last heard spot, survived in all three tries.",
+  "severity": "high",
+  "fixNote": "The two conditions work: applied to a copy, no catch from any distance. A player who stops with the beast within about 2.5 m is still caught, which is fair. Side effect: when it is already closer than keepOff at 0.3 s it is pushed out to 1.9 m in one frame (a small visible jump). Build with ai-9: with a running sniff cooldown the charge now ends in the same frozen pose."
+ },
+ {
+  "id": "ai-2",
+  "verdict": "confirmed",
+  "how": "Own fixed-step simulation of the unmodified src/ modules in Node (review/v-ai/), not the finder's script. Real OnFoot plus Stalkers, torch out, 40 patrol phases. Rows 26-34: running chased 40/40, hopping 0/40. Galleries: 40/40 against 4/40. Less perfect timing: jump pressed 50 ms late 0/40 and 9/40; 100 ms late 27/40 and 11/40; 200 ms late 32/40 and 40/40. Pressing up to 140 ms early is buffered. Hopping still got caught by walking into beasts (14/40 and 20/40), but it got through rows 26-34 in 26/40 tries against 2/40 for running and 3/40 for sneaking. Cause as stated: 'air' is not in blind.hear and landing is capped at 0.9.",
+  "severity": "medium",
+  "fixNote": "air: 14 works: chased 40/40 at every timing in both places. It makes a jump as loud as a walk, which suits the existing 14 m landing. Medium, not high: an exploit that needs rhythm, and it does not hurt normal play. One number, so do it anyway."
+ },
+ {
+  "id": "ai-3",
+  "verdict": "confirmed",
+  "how": "main.js:185 throws a friend's stone as a ghost, stones.js:83 skips onNoise for ghosts, mazeRun.js:83 passes only the local player, and sendState has no sound level. Run in the browser: the same throw left B3 in 'patrol' as a ghost and sent it to 'investigate' as an own stone. Not run with two clients. It is a written design choice (maze.md, Multiplayer), not a fault. That wishes 12 and 13 'depend' on shared beasts is too strong: they work per player, only not together.",
+  "severity": "medium",
+  "fixNote": "The small step is right and cheap, but it lets a friend lure your beasts while you still cannot see what he sees. Sending 'fell' is sound because the ids are the same everywhere; ignore it for one already dead. The full host simulation is much bigger than stated: the host may be in another chapter, paused, in a hidden tab or gone, and Stalkers only updates while the local player is in the maze. It needs a hand-over rule. Do not make it a condition for the bridge rooms."
+ },
+ {
+  "id": "ai-4",
+  "verdict": "confirmed",
+  "how": "Own fixed-step simulation of the unmodified src/ modules in Node (review/v-ai/), not the finder's script. Watcher at the face (from a patrol in the same cell and from summon): walking or sneaking off in the dark is never caught; only running starts a chase, and that gives up. Blind at the face: sneaking away is free, walking is caught. Correction: a Watcher almost never comes to sniff by itself. Its scent is 4 and the test is pathDist < 4, while a neighbouring cell already counts as 4 m, so it only happens when it shares your cell.",
+  "severity": "medium",
+  "fixNote": "With 4.5 m after 0.6 s of lingering plus 1.5 s after the snap: sneaking Blind case caught, Watcher walk and sneak cases caught, running still escapes. e.linger must be read from the previous frame, as e.close is. If the owner wants near misses with the Watcher, also raise its scent to about 5; otherwise this fix is rarely seen for that kind."
+ },
+ {
+  "id": "ai-5",
+  "verdict": "confirmed",
+  "how": "Own fixed-step simulation of the unmodified src/ modules in Node (review/v-ai/), not the finder's script. Respawn at (9,17) and (8,37), standing still: sniff at 3.0 s and 22.6 s. Leaving at a walk after 4 or 6 s: caught by b1 (5.0 and 7.0 s); after 3, 10 or 20 s chased but free; after 0 to 2 s fine; sneaking away at any time fine. So it punishes walking off while it is at your face, one second beside a beast you must sneak past anyway.",
+  "severity": "medium",
+  "fixNote": "Both parts tried on a copy. Grace that waits for the first move (cap 12 s): safe for leaving up to 10 s, still caught after 20 s. No sniff on 'C' alone: chased but never caught. Both together: no catch in any case. Keep both. The distance rule for new rooms is already in design/bridge.md."
+ },
+ {
+  "id": "ai-6",
+  "verdict": "confirmed",
+  "how": "Own fixed-step simulation of the unmodified src/ modules in Node (review/v-ai/), not the finder's script. Lit, running player round the block at cols 2-6: chase lasts about 1 to 1.5 s, then 'investigate' at 2.4 m/s although the torch still burns, because lose is 0.5 s and move() uses S[e.state]. The comment in think() says 'run on to the last point'. Caveat: maze.md writes 0.5 s and investigate 2.4 on purpose, so it is a tuning question more than a fault, and W1 did catch the circling player after 11 to 12 s by meeting him.",
+  "severity": "medium",
+  "fixNote": "The rush works: tried with 4 s at chase speed, it reaches the last point and picks up the trail again (a second chase in both runs). The player's 7.4 still beats 6.2, so escape stays. keepOff applies in 'investigate', so still and dark stays safe. Clear e.rush when hear('stone') sends it elsewhere."
+ },
+ {
+  "id": "ai-7",
+  "verdict": "confirmed",
+  "how": "Own fixed-step simulation of the unmodified src/ modules in Node (review/v-ai/), not the finder's script. Lit and running-loud in the niche at (1,23) for 40 s: at the centre (2.74 m) and at the back (up to 4.2 m) neither W1 nor B2 ever catches, and st.chasing was empty in every frame. Two corrections: at the lip of the niche W1 does catch a lit player (1.25 m), so it is not total; and the warning is not gone, it falls through to 'It sees your light' or 'It heard you'. Only the chase line, the chase view and similar disappear. maze.md does say enemies never enter.",
+  "severity": "medium",
+  "fixNote": "The fix as written leaves a hole: with e.d < 3.2 a player at the back of the niche (3.5 to 4.2 m) was still never caught. Drop the distance and use e.unreachable, p.niche and pathDist <= 4 with the beast arrived in the cell outside, or a limit of 4.5. At the centre it catches after about 1.2 s; dark and silent stayed safe."
+ },
+ {
+  "id": "ai-8",
+  "verdict": "confirmed",
+  "how": "story.js respawnAfter picks the text from by.kind only. Run in the browser: torch never lit, sneaking into W2 gave a catch and the toast 'It saw your light. Try again, in the dark.' In simulation W1 caught 22 of 40 dark sneaking runs through the galleries (another route than the finder's 6 of 40), so it is common.",
+  "severity": "medium",
+  "fixNote": "e.why works. Set it where caught is set, and decide in this order: light (Watcher and p.lit), voice, sound, else touch. The touch line should fit both kinds; the proposed EN and SV pair does."
+ },
+ {
+  "id": "ai-9",
+  "verdict": "confirmed",
+  "how": "Own fixed-step simulation of the unmodified src/ modules in Node (review/v-ai/), not the finder's script. Stone thrown beyond a still player in column 14: B3 stands at 1.9 m in 'investigate' for 11.5 s with a fresh cooldown (sniff at 14.0 s, return at 18.0 s), 5.5 s with a cooldown of 8. It still breathes and animates, so it stands waiting rather than frozen. Whether it looks frozen is a matter of taste.",
+  "severity": "low",
+  "fixNote": "Going to 'search' at stuckT > 1 works: pinned 0.9 s, return at 7.3 s. The check must sit inside the 'if (!this.walk(...))' block, before its return. Worth doing with ai-1, which makes this pose more common."
+ },
+ {
+  "id": "ai-10",
+  "verdict": "confirmed",
+  "how": "Own fixed-step simulation of the unmodified src/ modules in Node (review/v-ai/), not the finder's script. W1 and B2 on patrol for 300 s: closest 0.01 m, 2.8 s within 1.2 m of each other, 4 separate times. walk() only looks at the player. The player rarely sees it: both must be within 26 m and in the light or near.",
+  "severity": "low",
+  "fixNote": "Waiting can jam the narrow rows and shift the patrol timing that the lures are tuned for. Cheaper: a soft sideways push of up to about 0.8 m between beasts when clearAt allows it, no waiting. Different cells round the death spot in a fury is right and cheap. Late in the queue."
+ },
+ {
+  "id": "ai-11",
+  "verdict": "confirmed",
+  "how": "The three blockers hold in code: groundAt gives -1000 where no platform lies (seen in the browser over the swing cave), stones below y -25 are removed without onNoise, the grid has no drop tile, and walk() leans when the path ends short. The maze floor itself is solid today (groundAt 0), so the hole has to be made too. design/bridge.md already has this design: tiles ~ and +, the 'fall' state, the dead stay dead.",
+  "severity": "high",
+  "fixNote": "Would work, but follow bridge.md where they differ: tile name ~, and the beast goes to the edge cell nearest itself. pathCells ends at the reachable cell nearest the sound, so with a bridge there it may walk out on the bridge or to the far bank instead of falling. enemyOk accepts unknown tiles by default, so ~ must be excluded there, and in the EXIT_FIELD filter and clearAt choices. The noise must fire once, when y passes -1: below the floor the stone can still strike a neighbouring '#' and fire it there."
+ },
+ {
+  "id": "ai-12",
+  "verdict": "confirmed",
+  "how": "Judged from the code, not built or played. e.S is one shared object per kind, so a per-beast copy or multiplier fits; the player runs 7.4 against 6.2 x 1.12 = 6.9 and 5.4 x 1.12 = 6.0, so running still wins. The dependency on ai-1 is real: today a still player is taken by any chasing Blind within about 15 m, and more speed widens that. design/bridge.md already has almost the same numbers.",
+  "severity": "high",
+  "fixNote": "Works and is cheap. Reuse the e.rush flag from ai-6 for the run to the death spot. Clear the fury both in reset() and when it runs out. Give each beast its own cell at the edge. The numbers need a playtest; nothing here can prove how it feels. Merge with bridge.md rather than keeping two specs."
+ }
+]

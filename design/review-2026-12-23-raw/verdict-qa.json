@@ -1,0 +1,100 @@
+[
+ {
+  "id": "qa-1",
+  "verdict": "confirmed",
+  "how": "Ran it with a fake Peer object and __allowPause. A failed join leaves net.room='ABCD'. When the host leaves, the corner still says 'room ABCD, 1 online' and a blur does not pause; with net.room=null the same blur pauses. So the host-left case is now run, not only traced. Also ran the third case: join pending, Play solo, the join then completes: mode flips from solo to coop and connected=true inside the solo game.",
+  "severity": "high",
+  "fixNote": "Fix is right: clear room in close(), call net.close() from onClosed. A failed Create leaves the room set the same way and is covered by close(). Set room=null and connected=false before peer.destroy(), and let onClosed run only once, so a late 'close' event cannot call it again. Going solo with a join pending must call net.close(), or the buttons must be disabled. A host whose friends all left still cannot pause; that is by design, but worth deciding."
+ },
+ {
+  "id": "qa-2",
+  "verdict": "confirmed",
+  "how": "Searched src/ for storage: only language, microphone sensitivity and sound on/off (audio.js, which the finding missed) are stored. cp and chapter live only in memory and begin() always sets phase 'cockpit'.",
+  "severity": "medium",
+  "fixNote": "This is a missing feature, not a fault, so medium: a leave-page question already guards an ordinary close. The idea works but is more than reusing enterHollow()/enterSky(): resume must also set ignition 3, door open, relic taken, skiff.occupied=false, phase and cam 'foot', restore cp after maze.reset() (which resets it) and then respawn(), and mark entered/scared/visited so the first scare does not replay. gate need not be saved (derived from the row each frame). Do it after the bridge rooms fix the checkpoint set, and version the save."
+ },
+ {
+  "id": "qa-3",
+  "verdict": "confirmed",
+  "how": "Ran two contexts with the same real mouse clicks and moves in the maze. No touch: pointer locked, yaw and pitch change, hold and release throws (2 to 1 stones). hasTouch: never locked, yaw and pitch stay 0, no stone thrown. Code agrees: maxTouchPoints>0 sets mobile, main.js skips the lock. Not tried on a real touch laptop; how many players have one is unknown. G still throws, and dragging a finger on the screen still looks.",
+  "severity": "high",
+  "fixNote": "Dropping !mobile at the click works, since that action never comes from a touch. In resume() do not drop it outright: that also runs on a phone tap; request the lock only if it was held before the pause. At pointerlockchange it can go, because hadLock is only true after a lock. Texts: story.mobile and mazeRun.mobile are read live, so they can be switched on first mouse or key use. '(pointer: coarse)' alone is not a safe swap for a phone with a mouse or a tablet with a keyboard."
+ },
+ {
+  "id": "qa-4",
+  "verdict": "confirmed",
+  "how": "Ran it: fed a 'relic' message, then ignition: in drive the objective is 'The shard is yours. Go down through the ring in the floor', marker 1163 m. goal() returns 'hatch' before every chapter 1 driving goal.",
+  "severity": "medium",
+  "fixNote": "The guard works, with one hole: on foot past the stall but before z -800 it falls to 'city', which says to fetch the shard that is gone; when the relic is taken, give that branch a text about following to the pillar, with the hatch as target. In the drive branch the 'stalled' target is still fine. Solo is unaffected: the relic can only be taken on foot in the city."
+ },
+ {
+  "id": "qa-5",
+  "verdict": "confirmed",
+  "how": "Ran it: aiming with G, blur, G released, resume with F: stones 2 to 1 and torch on. In a room: blur while aiming throws at once (2 to 1), so that part is now run too.",
+  "severity": "medium",
+  "fixNote": "Clearing _pressed and throwHeld in resume() works: input.js registers its keydown listener first, so the action is already queued when resume() runs. It does not stop held keys: with G as the resume key the throw still starts on the new press, which is acceptable. On blur in main.js throwHeld=false must run whether or not setPaused did anything, to cover rooms. Loss of focus through visibilitychange clears keys but not mouseThrow; clear that as well."
+ },
+ {
+  "id": "qa-6",
+  "verdict": "confirmed",
+  "how": "smoke-base.log has exactly these lines (ledge 2 FAIL at y 36, z -380; then 'ok climb ledge 3 (y -0, z -385)'), and the assertion accepts anything once chapter is 3. The teleport to y 36 when chapter 3 has not come is there.",
+  "severity": "medium",
+  "fixNote": "Fix works. After ending the loop at chapter 3, still count that the climb reached y 36 itself. Removing the teleport means a failed climb makes the later sky and skiff checks fail too, so do it together with qa-9 or keep the teleport after recording the failure."
+ },
+ {
+  "id": "qa-7",
+  "verdict": "confirmed",
+  "how": "Assertion is crouch && (fs || text). The baseline line shows the toast 'You fell...' and says ok, which is only possible with fs true; so the warning was never tested in that run.",
+  "severity": "medium",
+  "fixNote": "Right, and it belongs in Open work 1. The warning is throttled for 12 s (ctrlWarnT), so clear that as well as #toast. beforeunload can be tested by dispatching a cancelable Event and reading defaultPrevented (did so: works). Real Ctrl+W closing cannot be tested by synthetic keys in the page."
+ },
+ {
+  "id": "qa-8",
+  "verdict": "confirmed",
+  "how": "Read smoke.mjs and maze-shots.mjs and searched for __allowPause: never set in tests/. The co-op section stays in chapter 1, the touch section ends at stepping out, language is only toggled in the lobby.",
+  "severity": "medium",
+  "fixNote": "All four sections are feasible. ?net=local cannot cover failed join or host-left (the local channel never calls onClosed): for those put a fake window.Peer in the page, as review/v-qa/p.mjs does; it ran in well under two minutes. Set __allowPause only in the pause section, or a blur between two pages can freeze the others."
+ },
+ {
+  "id": "qa-9",
+  "verdict": "confirmed",
+  "how": "Read it: top-level awaits, no try/catch/finally around any section; summary, browser.close and server.close are only at the end. A timeout rejects the module and Node exits with a stack trace.",
+  "severity": "medium",
+  "fixNote": "Works, with a limit: chapter 1, the maze, the climb and the ending share one page and carry state on, so 'go on with a fresh page' and SMOKE_ONLY need each section to set up its own start (the SMOKE_QUICK jump does this for the maze). Close the failed page's context before the next one."
+ },
+ {
+  "id": "qa-10",
+  "verdict": "confirmed",
+  "how": "Ran it: after story.finish() a beforeunload event is still cancelled and #endcard has no button. begin() returns outside the lobby.",
+  "severity": "low",
+  "fixNote": "Fix works. Severity lowered: the browser's reload gives a new game at the cost of one question. The button must stop its click from also being the card's 'keep exploring' click, which hides the card. In a room, reload drops the player and for a host ends the room, so say so there. If qa-2 is built the save must be deleted before the reload."
+ },
+ {
+  "id": "qa-11",
+  "verdict": "confirmed",
+  "how": "Ran it in the game (W1 seeing, set off, torch out, 3 s on: warning still 'It sees your light...') and with sim.mjs (sees still true after 10 s; off still true after reset). Read: hear() does not skip off; fear.js checks e.dead, stalkers.js does not. Only tests set off today, so no player can meet it now.",
+  "severity": "low",
+  "fixNote": "Latent, so low today; it becomes a must when Open work 3 starts, and the proposed kill(e) is the right shape. Tests use off as a plain switch and set it back to false after reset(), so a separate dead flag that both loops skip is safer than reusing off. Also call go/clear before the skip so chasing and closest drop on the next update (they already do, being rebuilt each frame)."
+ },
+ {
+  "id": "qa-12",
+  "verdict": "confirmed",
+  "how": "Ran it: cp 8,25 then stepping on 9,17 gives 9,17. No order check in the code. But design/maze.md says 'entering one saves' and that open sections are never locked behind you, so the behaviour is as written; whether it is a fault is a design choice.",
+  "severity": "low",
+  "fixNote": "Fix works: EXIT_FIELD at the six plates falls strictly (300, 276, 184, 152, 108, 12), so the comparison is safe. Update design/maze.md with it. With it, a player who goes back for a stone and is caught is put further ahead, which is kind, not harmful. New bridge rooms must keep the field falling."
+ },
+ {
+  "id": "qa-13",
+  "verdict": "confirmed",
+  "how": "Reran review/qa/sim.mjs: 25 s, no browser, standing still 0 of 200 caught, and the smoke run does use reset(1e9). The approach works and is cheap.",
+  "severity": "medium",
+  "fixNote": "Worth it. The creature body stub and the module hook are needed, since creatures.js needs a canvas. Limits: the script moves a point with no collision, lure or player code, and never triggers the scripted visit, so it proves perception rules, not the played game. Its scripted 'sneak' route from 14,14 is caught 40 of 40 without a lure, as designed; so the lure must be scripted before 'beatable' can be claimed. Results are near deterministic (0 or 40 of 40), so vary the start delay rather than repeat."
+ },
+ {
+  "id": "qa-14",
+  "verdict": "confirmed",
+  "how": "maze-shots.mjs skips the slot without a word when BRIDGES is missing; pathCells and walk only use enemyOk; checkMaze has no drop tile. Nothing is broken: this is a test list for a feature not built.",
+  "severity": "medium",
+  "fixNote": "Worth it, but the rules it asserts (what furious means, state after a retry) must be decided in the design first, so write the checks with the design, not before it. The lure cannot work with enemyOk alone: a beast only goes over the edge if a drop cell counts as walkable for an investigating or chasing one. Make the bridge slot print 'skipped'."
+ }
+]

@@ -1,0 +1,100 @@
+[
+ {
+  "id": "creature-1",
+  "verdict": "confirmed",
+  "how": "Own Node test with the real stareBody: 60 sample points on each main eyeball, seen from the player's eye in real poses (patrol 7 m, investigate, chase 7/3/1.6 m, sniff 2.55 m). On average 3-17% of an eye is visible, never over 25%, and all of it only through the torn seams of creature-2. With the seams closed: 0% in every pose. Pictures agree: dim halo and glints only in 01/02-stare-bars, view-W1-*, scare-after. Overstated only in that the additive halo does read as an orange glow in the dark.",
+  "severity": "high",
+  "fixNote": "Must ship in the same change as creature-2: closing the skull alone removes the eyes completely. The close-up spot (x 0.09, y 0.085, z 0.46) was tested on a whole skull and is 74-93% visible in all six poses, so it works. But at that spot the unlit eyeballs look like flat yellow headlights stuck beside the skull (v-creature/catch-fixtrue-0.79.png, scare-0.5.png), so do not just reuse it as is: smaller ball (about 0.015), set half into the dark socket, with a brow over it, and keep the glow doing the work at distance. The halo is centred on the ball, so move it too."
+ },
+ {
+  "id": "creature-2",
+  "verdict": "confirmed",
+  "how": "Rebuilt the skull in Node and grouped the copies of each corner: 92 of 92 corners torn, widest gap 34 mm at drawn size; IcosahedronGeometry has no index, so index noise gives each copy its own offset. jitterStone uses the same per-index noise. Black slits and splinters are plain in catch-W1-lit-0.79.png and my own catch shots.",
+  "severity": "high",
+  "fixNote": "Cheap and safe: hash the ORIGINAL position in both places. Round it first (or use a smooth function), because fract(sin(x*127..)*43758) blows up the tiny float differences and the -0/+0 between copies and would tear some corners again. grime() already uses position and is fine. Build together with creature-1 or the eyes vanish. Keep flatShading."
+ },
+ {
+  "id": "creature-3",
+  "verdict": "confirmed",
+  "how": "Code: grime is per vertex on 92 corners; k1 hatch fades out by luminance uInkHi 0.06 in the maze (main.js:459); gum, tooth, eye and grab-hand materials are never patched. catch-B2-lit against catch-B2-dark shows single-colour tan facets lit and a far better picture unlit. How bad it feels is taste, but it is already the owner's Open work 5. Medium rather than high: the close-ups last about a second and creature-1/2 do more.",
+  "severity": "medium",
+  "fixNote": "Works, with three traps. (1) customProgramCacheKey in patchLook must include the new option, or three.js will reuse the program without it. (2) Raw object space is wrong for limbs: span() stretches a unit-length mesh, so noise would smear along them; use position times the object's scale, and include instanceMatrix for the spine and teeth. (3) It adds shader programs (gum, hand and face versions) and lag is Open work 2: prewarm them on entering the maze and keep it to one option. Do the cheap half first: in a close-up drop the torch light and light from the side with foot.dim, purely visually; do not touch torchOn, which the game rules read."
+ },
+ {
+  "id": "creature-4",
+  "verdict": "confirmed",
+  "how": "Code (creatures.js grabHand): straight 8-sided cylinders, each narrowing to 0.82 of its start and followed by a wider ball and segment, one flattened sphere for a palm, plain unpatched material. scare-0.5.png shows the collars and the egg palm over about a third of the frame. Also in Open work 5.",
+  "severity": "high",
+  "fixNote": "Good fix. Two warnings: a comment there says jagged geometry was tried and read 'as a heap of shards', so keep it smooth-shaded with modelled knuckles; and the curl is kept in the screen plane on purpose so it stays readable as a hand, so add only a little curl toward the viewer (rotation.x about 0.3-0.4). A one-piece finger needs either skinning or overlapping joint pieces; overlapping pieces are enough and keep clench() working. Depends on creature-3 for the shader, but the shape alone is worth doing first."
+ },
+ {
+  "id": "creature-5",
+  "verdict": "confirmed",
+  "how": "Own Node run: in chase at 4 m and 1.8 m the Stare has 2 of its 3 bridging strands off in every frame; the Listener loses 1 of 3 about half the time; the logs of the reviewer's game run agree for scare and catch. Overstated: one or two bridging strands and the three hanging threads remain, and in the sniff, where drool is seen best, all six are drawn. Medium, not high.",
+  "severity": "medium",
+  "fixNote": "The cause (hide when d > 0.36, line 181) is right. At jaw 1.3 the front strand's ends are roughly 0.8 m apart, so 0.8 would still flicker at the limit in the catch: use about 0.95 or fade the radius to 0 instead of a hard cut. Bridge strands are always at least 1.12 times the gap, so they already sag. More strands cost only a few triangles, but the buffer sizes come from strands.length, so add them in maw()'s anchor lists. Double radius applies only when wide open, otherwise the sniff shows ropes."
+ },
+ {
+  "id": "creature-6",
+  "verdict": "confirmed",
+  "how": "Own game run at 960x540, twelve frames: the catch eyes jump between y 0.74 and 1.19 (1.0 is the edge), so they are partly or wholly off screen in about half the frames; catch-fixfalse-0.79.png. The stated cause is mostly wrong: the values swing just as much at a frozen t of 0.4 (0.75 to 1.12). It is the camera shake (camera y 1.64-1.76) on eyes that sit too high, and the head pressing closer adds only 3 cm. So they flicker over the edge rather than slide off.",
+  "severity": "medium",
+  "fixNote": "The fix was tried live (up 0.10, aim 0): eyes stay at y 0.28-0.77 in every shaken frame, both eyes in the picture, jaw still fills the lower half (v-creature/catch-fixtrue-0.79.png). Portrait not tested. It makes the flat yellow eye discs and torn skull more visible, so build after creature-1 and -2."
+ },
+ {
+  "id": "creature-7",
+  "verdict": "confirmed",
+  "how": "Own game run: from t 0.05 the body is drawn at x 1203.3-1204.0 with the bars at 1204 and the face at 1201.9-1202.5, i.e. 1.5-2 m outside; the last shot frame has the body at 1205.09 and the next at 1206.25, a jump of 1.2 m. The eyes and head pose reset in the same frame. Same faults as camera-2 and camera-3: merge them. Head and neck through the bars is by itself wanted (it grabs him); the body in and in front of the bars is the fault.",
+  "severity": "medium",
+  "fixNote": "Works: with the body at 1204.9 the neck root (about 0.85 m ahead of it) is just inside the bars and the neck spans about 1.5 m, within what the body can normally do. That holds only if the player stays near x 1201.1: walking away stretches it, so hold him during the shot (camera-2). The clamp must be along the bars' own axis, not a fixed world x, if any other cage uses the shot, and must not apply to 'catch'. Blend position and yaw back over the last 0.2-0.27 s; stop() must still cut at once for respawn and leaving."
+ },
+ {
+  "id": "creature-8",
+  "verdict": "confirmed",
+  "how": "Measured on the built skull: at the front (z 0.61) its underside is at y -0.030 to -0.039 and its front face at z 0.615-0.629, while the teeth start at y -0.03, z 0.614, so half of each base stands outside the bone; further back (x 0.06, z 0.55) there is no skull above the tooth at all, while at z 0.4-0.5 the skull hangs 3-6 cm below the bases. The cut-off flat tops are plain in catch-W1-lit-0.79.png.",
+  "severity": "medium",
+  "fixNote": "The gum ridge alone solves most of it and costs one small mesh; do that first. It must be fitted to each kind (halfW is shared but skulls differ). Moving the row by half a tooth radius is only about a centimetre and hides little without the ridge. If the skull underside is flattened, do it in the same edit as creature-2."
+ },
+ {
+  "id": "creature-9",
+  "verdict": "confirmed",
+  "how": "Code: two 5-sided bars and a thin gum plate hinged at one point, nothing joining them to the head. catch-B2-lit-0.79.png shows both square bar ends floating beside the head with the corridor visible past them, and sniff-B2-lit.png shows the same at a normal near miss. Whether it reads as a trap or a mouth is taste, the gap is fact.",
+  "severity": "medium",
+  "fixNote": "Works and is cheap at two strips per body updated 12 times a second, but only update when near. Hinge ends sit at x 0.95 of halfW(0), wider than the Listener's dome there, so also pull them in or cover them with the joint ball; the balls alone fix half the problem. In the catch the head is widened by 1.75, so parent the cheek to the head group to inherit that. Do together with creature-8."
+ },
+ {
+  "id": "creature-10",
+  "verdict": "confirmed",
+  "how": "Own Node run: a jump of about 4 m gives a longest strand piece of 1.03 m on the first frame and over 0.3 m for 8-9 frames, on both kinds, in and out. But a jump of 1.5 m, which is what the normal end of the scare (1.2 m) and most catches are, gives 0.39 m for one frame and under 0.2 m after. So it is real at the start of the first scare, when the beast is still far back in its cage, and minor otherwise. Threads are about 1 cm thick and it lasts about 0.15 s: low.",
+  "severity": "low",
+  "fixNote": "Right and tiny, but place the reset on both sides of the shot. The drool update runs before the head is moved, so the jump is seen one frame late: that is fine with a per-frame anchor check. 0.5 m per frame is safe: normal head movement is far below it, though at a very low frame rate a twitch or chase could trigger a harmless reset."
+ },
+ {
+  "id": "creature-11",
+  "verdict": "confirmed",
+  "how": "style.css:152 has #warn at top 19%. 06-stare-chase.png: the line lies over the eyes and tooth roots; 01-stare-bars-lit.png and view-W1-lit.png: over the brow and eyes. In 02-stare-bars-dark.png it is just above the head, not across it. Only the tall one is affected; for the Listener the text is well clear (sniff-B2-lit.png).",
+  "severity": "medium",
+  "fixNote": "The proposed place would break the other case: at bottom 24% the text lands on the Listener's open mouth in the sniff, the best view of that beast. At 960 px wide it would also run into the radio box (its top is at about 75% of the height, and a centred long line reaches x 659 while the box starts at 554). Better: put it high, at about top 5-6%, and send the teaching prompt (now top 10%) elsewhere or hide it while a warning shows; or low only for warnings about the Watcher and at about bottom 30%. Touch layouts need their own value: buttons fill the lower right and the threat eye is at the top."
+ },
+ {
+  "id": "creature-12",
+  "verdict": "confirmed",
+  "how": "Code: hatch coordinates come from vWPos, which is modelMatrix times the vertex, and the creature skins use the same patch; so the lines do stay in the world as the body moves through them. Hatching on the skin is visible in the pictures (06-stare-chase, catch-B2-dark). How disturbing it is in motion could not be judged here.",
+  "severity": "low",
+  "fixNote": "Worth doing only as part of creature-3, on the same varying. Plain object space is not enough: limbs are unit meshes stretched by span(), so lines would stretch and jump between limb parts; multiply by the object's scale. The line direction also uses the world normal (inkN), which must come from the same space. Needs its own program cache key."
+ },
+ {
+  "id": "creature-13",
+  "verdict": "confirmed",
+  "how": "view-B2-lit.png at 7 m: the head is a small lump near the floor, mouth barely visible. Code agrees: look point 0.9 m below the head, idle jaw 0.14-0.22, group unscaled against 1.25 for the Stare. The idea fits the owner's order ('big drooling jaws').",
+  "severity": "medium",
+  "fixNote": "Looking less far down and an idle jaw of about 0.4 are free: do those. Scaling the head by 1.3 moves the snout tip 14 cm closer, from about 0.8 to 0.66 m in the sniff, which breaks the 0.8 m rule in scares.md, so raise gap from 1.25 to about 1.4 (reach is 1.55, so it is just possible). The close-up distances in shots.js (1.15 scare, 0.8 catch) need the same allowance, and apply() overwrites head.scale every tick, so put the scale there or on a child group. Consider leaving size alone and doing only the pose."
+ },
+ {
+  "id": "creature-14",
+  "verdict": "confirmed",
+  "how": "Code: only patrol, sniff, investigate/search and chase poses exist. In the Listener a stepping foot is given an absolute world height (0.02 plus the lift), so its limbs would stay at floor level while the body drops; drops land at world y 0.012. The Stare's feet are relative to the body and would simply fall with it, stiffly. design/bridge.md already specifies a 'fall' state, the 1.5 s howl and 'eyes and jaws redder and faster' but nothing about the poses.",
+  "severity": "medium",
+  "fixNote": "Needed, and right to build with the bridge rooms (Open work 3), not before as a separate task. Trim it: by bridge.md only Listeners fall, so no fall pose for the Stare. The design also needs two poses the finding misses: leaning over the edge and reaching for 1.2 s, and the howl. Fury must be per body: materials are shared per kind, so colour changes would hit all of a kind; the Stare's amber is already cloned, the Listener has no eyes, so use jaw, twitch speed and drool there. For drool over a drop, give Drool a floor height instead of the fixed 0.012."
+ }
+]

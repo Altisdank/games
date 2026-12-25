@@ -1,0 +1,100 @@
+[
+ {
+  "id": "ui-1",
+  "verdict": "confirmed",
+  "how": "Core holds, but it is overstated. Own run: walked from 5.5 m to the stone and pressed E after 1.8 s. The lesson 'Press E to pick up. Click to throw.' was still on screen with 8 s left, so a player who goes straight to the first stone does read about throwing while holding it (story.teach shows it 10 s; the finder's empty screenshot had teachT forced to 0). After that lesson: no prompt while carrying, no pick-up message (toast empty), no stone in the hand, an empty throw gives no text or sound (throwStone returns null), full hands beside a stone gives '' (canPick needs carried < 2). G is named only in the README. On touch a Throw button does appear while you carry.",
+  "severity": "high",
+  "fixNote": "Fix works. Two adjustments: story.update shows teachText instead of context() while teachT > 0, so set teachT to 0 on pick-up or the new hold/throw line stays hidden behind the old lesson. Gate the empty-hand toast to inMaze and to desktop (touch hides the button). respawn() also silently puts a stone in the hand, so the same prompt must cover that."
+ },
+ {
+  "id": "ui-2",
+  "verdict": "confirmed",
+  "how": "Code: warning() returns 'Stop running' for every blind chase, lessons() teaches 'outrun' for any chase, think() keeps chasing the last heard point for lose = 3 s at 5.4 m/s, and chase + d < 0.9 catches a still player. Own runs with B2 staged in row 24: both texts at once; standing still was caught from 6, 10 and 14 m, not from 18 or 22 m. More natural case, running 3.5 s first and then stopping as told: caught when the chase began 4 and 6 m behind, not at 10 m. Limit: the order is right when the lead is over about 16 m.",
+  "severity": "high",
+  "fixNote": "The proposed order is right: running 3.5 s and then sneaking on escaped from 4, 6 and 10 m, and running alone was never caught in an open corridor. A dead end after 10 m still gets you caught, so do not promise safety. Key the second text to foot.sound 'still'/'sneak' as proposed. The voice warning ('It follows your voice. Be quiet.') has the same flaw when you stand still, so change both."
+ },
+ {
+  "id": "ui-3",
+  "verdict": "confirmed",
+  "how": "isTouchDevice() is true for any maxTouchPoints > 0, which Chrome and Edge report on Windows touch laptops. The one flag drives the pointer lock (main.js 309 and resume), all texts, the buttons, pixel ratio and antialias. Own run with touch emulated and a real mouse click: no lock, yaw change 0. The laptop itself is not tested. Arrow keys turn the view but cannot look up or down, so aiming a throw upward is impossible.",
+  "severity": "high",
+  "fixNote": "(pointer: coarse) is the right test: tests/smoke.mjs uses ?touch, and an emulated phone matches it. It cannot be proved in headless Chromium, because emulated touch makes the primary pointer coarse too: check on a real touch laptop. The follow-up is not optional for people who use the laptop's screen: touch pointerdowns are ignored in input.js, so after the change touch does nothing there until the controls are added on first touch. That needs `mobile` to be changeable; it is passed by value to Story, MazeRun and OnFoot. Remove the 'ontouchstart' in window test as well."
+ },
+ {
+  "id": "ui-4",
+  "verdict": "confirmed",
+  "how": "Measured again: message top 717 of 720 px, 708 of 650 px, 801 of 950 px. On a 390x844 screen it is visible (728). #lobby does scroll (scrollHeight 784 and 775), so it can be found by scrolling, but nothing points to it. The aetherisFail start errors use the same element.",
+  "severity": "high",
+  "fixNote": "Moving #lobby-msg up is enough and safe (only ids are used). Its min-height 20 px plus margin costs space on short windows: let it collapse while empty (#lobby-msg:empty). scrollIntoView is then not needed."
+ },
+ {
+  "id": "ui-5",
+  "verdict": "confirmed",
+  "how": "Run again: after a click on #mic-on focus is BODY; Esc leaves the panel open; a T key gives paused false with the panel still open. Cause as described: the clicked button gets display:none and the guard listens on the panel only. Clicking any empty part of the panel also drops focus, so it happens without the microphone too. In co-op the game never pauses, so there only the Esc part differs.",
+  "severity": "medium",
+  "fixNote": "The window capture listener is the real fix and must stay: refocusing #mic-done alone misses a click on the panel background. stopPropagation in capture on window also stops the bubble listeners on window, and native Tab, Enter and slider keys keep working. The main.js guard is then a harmless extra."
+ },
+ {
+  "id": "ui-6",
+  "verdict": "confirmed",
+  "how": "Now run, not only traced. With a fake Peer that answers peer-unavailable, then 'play solo': net.room stays 'ABCD', a window blur does not pause, the corner says 'Solo, room ABCD, 1 online'. With net.room set to null by hand it pauses. Host leaving is by code: conn 'close' only sets connected = false.",
+  "severity": "medium",
+  "fixNote": "Clearing room in close() and in the guest's conn close is right but misses one path: when window.Peer is missing, _open rejects without calling close() and room stays set (run: same bug). Set this.room only on success, or clear it there too. Nothing needs net.room after a failure; the create loop sets it again for each try."
+ },
+ {
+  "id": "ui-7",
+  "verdict": "confirmed",
+  "how": "Code: setPaused(true) comes only from blur, hidden page, pointer lock lost on foot and the microphone panel. Run: Escape in the skiff leaves paused false. #pause holds a heading, one line and the mic button. Workaround that exists: the HUD's Mic button pauses in any phase, on a phone too, and closing its panel leaves the pause screen up; nobody would guess that. On a phone, switching app also pauses.",
+  "severity": "medium",
+  "fixNote": "The Escape part will not work as written: play starts in fullscreen, and there the browser uses Esc to leave fullscreen without giving the page a keydown. Pause on fullscreenchange (left fullscreen, playing) as well, and keep P as the dependable key. The resume listener in main.js 275 runs on any key but Escape, so P must be excluded there or it resumes and pauses at once. setPaused refuses in a room: co-op needs the same screen as a menu that does not freeze the game. location.reload() triggers the beforeunload question; set input.playing = false first. Stop the key and click events from the menu's buttons, or using them resumes."
+ },
+ {
+  "id": "ui-8",
+  "verdict": "confirmed",
+  "how": "Run again from row 0 to row 7: walking, the radio showed 'Two kinds...' at 1.5 s and 'Stop. Listen.' at 7.9 s; running, 1.3 s and 6.4 s. The stone line was never shown and the queue was empty after. say() replaces the queue and `fired` blocks a repeat. A detour to the stone at (5,4) usually gives the line time to appear, so it hits players who skip the stone, who need it most. The stone lesson and the 25 s stuck hint carry some of the same rule.",
+  "severity": "medium",
+  "fixNote": "say('entrance', true) moves the fault: the first scare is one row on (row 8), and with about 5 s of stone line queued first, 'Stop. Listen.' would play after the creature has already lunged. Better: let entrance go first and keep the unsaid maze line behind it (queue = [...new, ...old] for this beat), or shorten the maze beat to one line that includes the stone. Stone rule first only swaps which line is lost."
+ },
+ {
+  "id": "ui-9",
+  "verdict": "confirmed",
+  "how": "Run with ?room=ABCD: the code field is filled, #solo is the only visible .primary button, #join is at 647-707 of 720 px. Enter in #code: no message, phase stays lobby. No keydown handler or form in the code.",
+  "severity": "medium",
+  "fixNote": "Works. The Join label comes from data-sv/data-en through applyLang, so change those attributes (then applyLang), or the text flips back when the language changes. Keep 'play solo' visible as the ordinary button. A cheap first step is only the primary class and Enter."
+ },
+ {
+  "id": "ui-10",
+  "verdict": "confirmed",
+  "how": "Run: torch off, paused, F: torch on. Q to resume fires the scan (scanCd 3.15), which in the maze sends Listeners into a chase. Holding G to resume threw a stone (2 to 1 left).",
+  "severity": "medium",
+  "fixNote": "endFrame() in resume() clears the pressed actions (input.js registers its listener first, so the order is right) but not held keys: G still aims and throws on release, and R or right mouse still grabs the rope. Also drop the resuming key from the held set until it is released (add an input method that clears `keys`; key repeat re-adds it, so ignore e.repeat there too)."
+ },
+ {
+  "id": "ui-11",
+  "verdict": "confirmed",
+  "how": "Measured at 844x390 (emulated): toast 117-142 and warning 117-150, both centred at top 30 %, so they lie on the same line. A long warning spans x 239-604 against the radio box at 443-832, y 76-144. touch.png shows 'Hide. Stay quiet.' running under the radio text. How often a toast meets a warning in play was not measured: after 'caught' there are 3 s of grace, so checkpoint messages are the likelier case.",
+  "severity": "medium",
+  "fixNote": "Two corrections. #toast at 52 % (about y 203) is 90vw wide and would run into the button grid (starts about x 630): also narrow it to about 46vw in landscape. The 34vw radio is not enough: the longest warnings reach x 604 while the radio would start about x 545, so also cap #warn's width there. Hiding the radio during a warning works in CSS (#warn precedes #radio), but its timer runs on and the line is lost; prefer making room."
+ },
+ {
+  "id": "ui-12",
+  "verdict": "confirmed",
+  "how": "Fixed px sizes confirmed in style.css (stats 15, labels 14, marker 13-14, #mute 14 at .55). In 02-cockpit-frost.png 'Sound on', 'Flow' and the scanner labels are hard to read, and in 08-mirror-flats.png the marker distance is faint on sand, by my eye too; no contrast figure measured. The 1440p/4K part follows from fixed px only where the system does no scaling; most 4K setups scale, and browser zoom works.",
+  "severity": "medium",
+  "fixNote": "Changing only font sizes breaks the layout: #vitals is 240 px wide, .bar label 56 px, #radio max 440 px, #mute top 46 px and the eye 64x40 px. Put those in em too, or longer text will wrap or overlap. Several of the elements have their own px size and only scale once converted. Cheapest useful part: #mute opacity and a dark gradient behind #vitals while driving."
+ },
+ {
+  "id": "ui-13",
+  "verdict": "confirmed",
+  "how": "No maze lesson, hint or context text mentions Q or scan, and body.notools hides the bars until a tool is used. Run: Q in the maze draws the route (routeT about 2.2) with no text. Desktop only: on touch the Scan button is always visible in the maze (touch.png). Q was taught earlier, at the fissure.",
+  "severity": "low",
+  "fixNote": "The proposed text is wrong: not all of them hear it. Only Listeners have hear.scan (60 m along the floor); Watchers ignore it. In a run at row 27 the Listeners at 32 and 52 m went straight to chase, those at 68 and 116 m and all Watchers did not react. Write 'Lost? Q shows the way for a moment, but the ones that hear will come.' The hint fires on its own after 25 s without progress and holds one text per gate, so make it a second hint for that gate, not an addition to an already long line, and only when none is near."
+ },
+ {
+  "id": "ui-14",
+  "verdict": "confirmed",
+  "how": "Points of size 0.07 with distance shrink and no end mark in stones.js; aim.png shows one-pixel dots at the far end and nothing marks the landing. An idea worth its small cost, since throwing is something the owner asked to be obvious.",
+  "severity": "low",
+  "fixNote": "Would work: the arc uses the same step() as the real stone and stops at the first hit, which is where the noise is made. step() returns only 'wall'/'floor'/'roof', no normal, so turning the ring to a wall means working out the blocked axis; a ring facing the camera, or a small sphere, avoids that. Set fog: false (maze fog is dense) and hide the mark when no hit is found within the 48 points. Optional extra: larger far dots."
+ }
+]

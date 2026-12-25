@@ -1,0 +1,93 @@
+[
+ {
+  "id": "newplayer-1",
+  "verdict": "confirmed",
+  "how": "Own run, C + W, torch out: sneaking through the door at the left edge, middle and right edge of the cell was caught by b1 all 3 times. Code agrees: the most you can keep from its centre in the doorway is 1.5 m and a sneak is heard at 2.5 m (tuning.js:27), so sneaking alone cannot work. story.js:118 looks at by.kind only. Overstated: there are earlier stone hints than the one at 30 s: the radio line 'A stone can talk for you' on entering, and the prompt 'Hold to see the arc...' at rows 14-15 while a stone is carried (respawn gives one).",
+  "severity": "high",
+  "fixNote": "Text fix is right and cheap. But 'away from the door' is misleading: the player comes from the east, and a stone thrown back east draws b1 to him. Say 'past the door, along the row'. Checked: thrown west from (12,15) or (11,15), b1 leaves the door for (8,15) or (7,15) and searches there."
+ },
+ {
+  "id": "newplayer-2",
+  "verdict": "confirmed",
+  "how": "Own run, B2 in chase: run 0.5 s, then stand still = caught from 8 m and from 14 m, not from 20 m. Sneaking or walking on, and running then sneaking = not caught within 5 s, from 8, 14 and 20 m. The warning read 'Stop running. It follows your steps.' every time. Code: chase lasts 3 s after the last sound at 5.4 m/s, aimed at the last heard spot, and stillness does not protect in a chase (stalkers.js:128).",
+  "severity": "high",
+  "fixNote": "'Run! Then sneak away...' works by the numbers (run 7.4 against 5.4) and in the run. The essential part is to keep moving. The voice line (144) need not lose 'Be quiet': make it 'It follows your voice. Be quiet and move away.'"
+ },
+ {
+  "id": "newplayer-3",
+  "verdict": "confirmed",
+  "how": "Code read: stone lesson needs row <= 5 and a stone within 6 m; the only one up there is (5,4), 12 m from column 8. The aim lesson names no button on desktop. G throws (input.js:28) and no player text or index.html names it. mousedown counts only with the mouse already captured. Overstated: 'nobody tells me' holds only for the straight walk; near a stone 'Press E to pick up' always shows, and the first lesson does say 'Click to throw' if you pass (5,4).",
+  "severity": "high",
+  "fixNote": "Works. Stone at (8,4) is one character in GRID, one cell past the checkpoint (8,3). The smoke test should be rerun after it. Teaching on the first pick-up covers every route and is the important part; the permanent G prompt is optional."
+ },
+ {
+  "id": "newplayer-4",
+  "verdict": "confirmed",
+  "how": "Own run with W held at walking speed: 'entered' at 6.76 s, lunge at 7.65 s (0.9 s later), toast 'It cannot get out. Breathe.' at 9.63 s. The torch warning first shows at 6.91 s, i.e. BEFORE the lunge, and gives it away. Both texts are on screen together after the grab (sheet.png). How frightening it is is taste.",
+  "severity": "medium",
+  "fixNote": "The proposed delay does nothing for a walker: he leaves row 8 about 1 s after entering it, so 'trigger on leaving' fires at about 2 s, from a worse place (off the bars' axis) and next to the checkpoint. Start the entrance dread earlier instead (row 5 or 6, or in the hall), so it runs before row 8, and keep the lunge on row 8. Removing the toast is fine. Suppress the light warning for w0 before the scare; during the grab body.hush already hides it."
+ },
+ {
+  "id": "newplayer-5",
+  "verdict": "confirmed",
+  "how": "Own run: W held plus X tapped, no steering: z -944 after 22.1 s, 1 of 9 gates, no wall hit. Wrong in the story told: with W and NOTHING else the skiff had only reached z -835 after 118 s, with 1915 collision frames, so the sonic pulse is needed.",
+  "severity": "medium",
+  "fixNote": "The fix fails. Tested in a copy with the help at 0.25 rad/s: still 22.9 s with no steering and no wall hit; the bends are too gentle for that number to matter. Moving the gates onto the driving line makes it worse: they stand about 13 m to alternate sides (pass radius 8) so that you must steer for them; on the line they would pass themselves. To give the player something to do, remove the help altogether or let it act only near a wall, and/or lower top speed; test either before choosing."
+ },
+ {
+  "id": "newplayer-6",
+  "verdict": "confirmed",
+  "how": "Code: hud.js:39 replaces the queue and line 40 cuts the running line to 1.6 s. descent fires at z -540 and trench at -790, about 4.5 s apart at top speed, while the first descent line runs almost 6 s, so its second line ('Use the scanner') is always dropped at that speed.",
+  "severity": "low",
+  "fixNote": "Low: Q is also named in the flight prompt and again at the fissure. Appending to the queue would make the radio lag: the lines from launch to the stall take roughly 40 s against a flight of about 17-22 s, and dropping lines of passed places would drop this one again. Only swap the two descent lines; it also makes the Lamplighter's '... don't answer her' an answer to Vesper."
+ },
+ {
+  "id": "newplayer-7",
+  "verdict": "confirmed",
+  "how": "Code search: skiff.noise and foot.noise are read only at main.js:403 and passed to hud.update (444). Creatures use foot.sound inside the maze and are not updated outside it.",
+  "severity": "medium",
+  "fixNote": "Hiding the bar is a one-line change (hud.js:112). In the maze it is not that value the creatures use, so 'hide outside the maze' is not quite right either: the Hidden/Heard/Seen eye already does that job there. The far creature sound in the trench is the better answer to the story lines and is cheap; hud.js only shows values, so put it in story.js or main.js."
+ },
+ {
+  "id": "newplayer-8",
+  "verdict": "confirmed",
+  "how": "Reran the real modules in Node at 30 and 60 fps from five starting points: 10 of 10 reach the height of the exit ledge with one hold of R + space in 3-4 s; hook y 27 lets go at about y 26.5-27.5 and hook y 51 is taken at once.",
+  "severity": "medium",
+  "fixNote": "The proposed fix does NOT work. Tested in a copy with 'spent': one hold still ends on the exit ledge at y 36, because the reel leaves 15 m/s upward, which carries him about 10 m past the hook. Capping upward speed at 4 m/s on the automatic release as well stops it: he lands on the first ledge (y 12). A fresh press in mid-air then still takes hook 51 and skips two ledges, so clear 'spent' only when grounded (that last part not tested). Also reset it in place(). The smoke climb lets go by hand below the hook, so it should not be affected; rerun it."
+ },
+ {
+  "id": "newplayer-9",
+  "verdict": "confirmed",
+  "how": "Code: respawn() sets torchOn = false (mazeRun.js:183). A search of src/ and index.html finds the key F in one player text only, mazeRun.js:146, and no text says it lights the torch again.",
+  "severity": "low",
+  "fixNote": "Lower than said: the torch is on when you enter, so nearly every player gets 'Put out your torch (F)' at the first bars before any death. The fix works and is cheap; do only the one after the first respawn (when the torch is out) to save prompts in rows 0-5, where the stone lesson needs the space. On touch the button is always visible and labelled."
+ },
+ {
+  "id": "newplayer-10",
+  "verdict": "confirmed",
+  "how": "Code: gate index 3 covers rows 26-37 and shares key 'wind' with the last stretch; its hint is only about b4 in the door on row 36, while B3 and W2 patrol rows 27-33. The log shows the hint during B3's catches. I did not rerun the sprint; 19 catches come from a script that only runs.",
+  "severity": "medium",
+  "fixNote": "Works, but goal() picks the text by gate, so the row split needs a small condition there, plus the same key in the touch hints. The hint should name both dangers, since W2 with eyes walks there too: 'One hears, one sees light. Sneak in the dark and let them pass.' Also fix index 4 (rows 38-40): it still says 'Lure the last one away' after you have passed it."
+ },
+ {
+  "id": "newplayer-11",
+  "verdict": "confirmed",
+  "how": "Own run, key Q at five checkpoints: at (14,14) b0 and b1 chase, at (9,17) b1 and B2 chase and b1 caught me, at (8,25) b1, B2 and B3 chase. At (8,3) and (8,9) nothing reacts: the nearest Blind is 84-108 m away along the floor. No player text says that a scan is heard.",
+  "severity": "medium",
+  "fixNote": "The toast must depend on what happened: at (8,3) and (8,9) nobody hears it, so 'Everything without eyes heard it' would be false there. Show it the first time a Blind actually reacts, or word it 'Anything without eyes nearby hears it'. Teaching at (8,9) is safe as claimed."
+ },
+ {
+  "id": "newplayer-12",
+  "verdict": "confirmed",
+  "how": "Computed from the real terrain functions: walkable to wallFactor 0.3, which at the end wall is z -1168, where the ground is at y -81 against -150 at z -1150. No slope limit in playerOnFoot.js. Matches the logged run.",
+  "severity": "low",
+  "fixNote": "0.08 is too loose: the ground there is already at about -130, so you would still run up some 20 m. Use about 0.02 for z < -1140 (y about -145). Side walls north of -1140 are untouched."
+ },
+ {
+  "id": "newplayer-13",
+  "verdict": "confirmed",
+  "how": "Idea, judged on code only: caughtBy already holds the ids and respawnAfter gets the catcher, so counting is a few lines. Nothing changes between attempts today (stalkers.reset puts everyone back the same way).",
+  "severity": "medium",
+  "fixNote": "Step 1 (a concrete hint per beast after 2) is worth it and overlaps newplayer-1 and 10: build them as one table. Step 2 needs correcting: b1 and b4, where the help is needed most, have a one-point route, so there is no far end to start from; reset() also takes position from route[0], so a leg alone does not move the beast. For sleepers use a wider stone lure or a longer search time. The silent route line is easy: call scanRoute() without loud()."
+ }
+]

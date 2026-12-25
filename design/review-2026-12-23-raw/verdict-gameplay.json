@@ -1,0 +1,93 @@
+[
+ {
+  "id": "gameplay-1",
+  "verdict": "confirmed",
+  "how": "Code: touchControls.js:7 is true whenever maxTouchPoints > 0; main.js:309 and 265 skip pointer lock when mobile, input.js:49/53 need the lock for mouse look and throw. Own run: without touch a click on foot gave lock true and 'Press E'; with a touch screen lock false, sonic fired, 'Tap Board'. Small overstatement: dragging the on-screen Throw or Rope button with a mouse also aims, and G throws.",
+  "severity": "high",
+  "fixNote": "The (pointer: coarse) fix is right in principle and hollow.js:20 already uses it. NOT provable here: the emulated touch laptop also reports coarse, so check on a real touch laptop. With the fix a finger on such a laptop does nothing at all (input.js:55 drops touch pointers, no touch buttons), so the switch on first touch should come with it or soon after. Keep the ?touch override."
+ },
+ {
+  "id": "gameplay-2",
+  "verdict": "confirmed",
+  "how": "Re-ran the real OnFoot and Stalkers in Node with my own cases: plain run chased 40/40, run while mashing jump 0/40 (slow mash 2-3/40) at full speed, 7.2 m/s. But 'nearly silent' and 'short taps do not trigger onLand' are wrong: a human mash makes 3-4 landing noises per crossing (onLand does fire), peak suspicion is about 0.7 and the Blind comes to investigate in 33-39 of 40. Only frame-perfect taps are silent. So it removes the chase, not the hearing. Plain running already outpaces every creature, hence medium.",
+  "severity": "medium",
+  "fixNote": "The proposed fix works: mash chased 40/40 at 60 and 144 Hz, walk and sneak unchanged. Set only this.sound; camera bob, stride and footsteps use `moving` and stay as they are. Optional: airborne at walking speed counted as 'walk', but then walking with jumps is chased 39-40/40 (now 0/40), harsher than plain walking, so I would leave that out."
+ },
+ {
+  "id": "gameplay-3",
+  "verdict": "confirmed",
+  "how": "network.js:29 sets room before connecting; close() (81) and the guest close handler (68) never clear it; main.js:258 refuses to pause while net.room is set. Own run with a fake Peer answering peer-unavailable: room stayed 'ABCD', label 'Solo, room ABCD, 1 online', pause refused; after room = null it paused. The host-left case is from the code only.",
+  "severity": "medium",
+  "fixNote": "Fix is safe: error texts use the local `code`, and the host retry sets room again. The room button already returns early when room is null."
+ },
+ {
+  "id": "gameplay-4",
+  "verdict": "confirmed",
+  "how": "Own run: pressed against a wall and throwing straight at it, or 25 or 45 degrees off, the stone starts in a '#' cell, makes one noise that 0 cells can hear, and is gone. Against bars it is heard but lost. In the open it lands and stays. 'Exactly when a lure is needed' is overstated: it needs the view turned into the wall; a throw along the wall is fine. The aiming arc also collapses, a small warning.",
+  "severity": "medium",
+  "fixNote": "Tested the proposed fix: the stone starts in the player's cell, is heard and stays on the floor, for wall and bars. Right place: throwOrigin() in mazeRun.js. A co-op friend gets the corrected origin as well, since it is what is sent."
+ },
+ {
+  "id": "gameplay-5",
+  "verdict": "confirmed",
+  "how": "input.js queues the key while paused (its listener is registered first, main.js:91), frame() returns at 283 before endFrame(). Own run: Q to resume fired the scan (scanCd 2.95). Held throw with G, window blur, then another key: stones went from 2 to 1 after resume.",
+  "severity": "medium",
+  "fixNote": "The fix works because of that listener order. Clear input._mx/_my too if wanted. If the mouse is still held down after Esc, the aim simply starts again, which is fine."
+ },
+ {
+  "id": "gameplay-6",
+  "verdict": "confirmed",
+  "how": "hud.js:39 replaces the queue. Own run of the Hud: 'entrance' 6.1 s after 'maze' drops the 'Light is seen...' line; at 9 s it is shown. The overlap is narrow: the second line starts about 6.4 s in, so anyone who detours to the stone at (5,4) hears it. It is the only radio line about it, but not the only explanation: the prompt at the stone says 'They follow the sound' and the sleeper hint repeats it. Hence low.",
+  "severity": "low",
+  "fixNote": "Swap the two maze lines, or better, merge them into one short line, so nothing important is second. Queuing 'entrance' instead would play 'Stop. Listen.' several seconds late, close to the first scare at row 8: do not do that."
+ },
+ {
+  "id": "gameplay-7",
+  "verdict": "confirmed",
+  "how": "story.js:151 is tested before every launch, drive and reboard goal, and 'relic' / 'welcome' messages set relic.taken for everyone. Own run driving at z -150 with the relic taken: goal 'hatch' 965 m away, also in the cockpit instead of 'launch'; with the relic not taken: 'drive'. The marker does point the right general way and the help prompt still works, so confusing, not blocking. Co-op only.",
+  "severity": "medium",
+  "fixNote": "Fix works. When the 'city' goal is retargeted to the hatch, change its text too ('take the Anchor Shard at the pillar' would be wrong). The 'stalled' goal can stay, its target is next to the hatch."
+ },
+ {
+  "id": "gameplay-8",
+  "verdict": "confirmed",
+  "how": "story.js:118 looks at by.kind only. Own Node run: Watcher W1 caught a running player at 1.9 s, torch off, it never saw or spilt light (sees false, hears true), and that kind gives 'It saw your light'.",
+  "severity": "low",
+  "fixNote": "The proposed test by.sees at the catch is wrong in the common opposite case: a Watcher chases you for your light, you put it out at the last moment and it takes you within 0.5 s. I ran that: caught with sees false and hears false, so the fix would say 'It heard you'. Instead store the last sense on the creature where target is updated in stalkers.js:117 (e.by = e.sees ? 'light' : 'sound') and choose the text from that. Files: stalkers.js and story.js."
+ },
+ {
+  "id": "gameplay-9",
+  "verdict": "confirmed",
+  "how": "mazeRun.js:76 accepts any other C cell. Own run: cp went from 8,25 back to 9,17. The gate counter only moves forward, so the objective then points past the door you must redo.",
+  "severity": "low",
+  "fixNote": "r > this.cp[1] is safe today: checkpoints are at rows 3, 9, 14, 17, 25, 37, all different. design/maze.md says 'entering one saves', so update that line. Bridge rooms must keep rows increasing."
+ },
+ {
+  "id": "gameplay-10",
+  "verdict": "confirmed",
+  "how": "Own run standing still after respawn: b1 at the face at 3.6 s at (9,17), b4 at 3.6 s at (8,37); not caught in 20 s. The sleepers sit 4 m away, inside the 6 m scent range. Whether this is a fault or a good fright is taste; it costs nothing if you stay still or walk on.",
+  "severity": "low",
+  "fixNote": "The sniffCd fix works but only delays: with 14 s the visit came at 14.6 s. The scripted first visit is unaffected, since summon() zeroes it. A few extra seconds are enough."
+ },
+ {
+  "id": "gameplay-11",
+  "verdict": "confirmed",
+  "how": "No progress is stored: localStorage holds language, mute and microphone sensitivity (mute was missed by the finding). The idea is sound and worth it, but the loss is limited by the leave-page question already in input.js:71 and the planned Ctrl+W fix, so medium, not high.",
+  "severity": "medium",
+  "fixNote": "'start and call enterHollow() plus respawn()' is not enough. Continue must also turn on the three switches, take the relic, set skiff.occupied false, phase and cam to foot and call foot.enter() (as the test helper does), or the finale has no working skiff. Set cp after maze.reset() (enterHollow resets it), suppress the entrance and first-scare moments for later checkpoints, and save elapsed time, beacons and times caught or the end card lies. Solo only, as proposed."
+ },
+ {
+  "id": "gameplay-12",
+  "verdict": "confirmed",
+  "how": "Own run: a stone thrown over a void gave 0 noises and was removed; groundAt is -1000 there. stones.js:87 drops it as lost. Creatures keep y 0 and enemyOk() knows only walls, bars and niches; hollow.js fallen/safeSpot return a fallen player at no cost. This is a note for unbuilt work, not a fault in today's maze, which has no drop.",
+  "severity": "medium",
+  "fixNote": "Direction is right and needed for the bridge rooms. blocksBody must stay false for the drop tile (stones and the player use it) while enemyOk excludes it except for the lured beast. checkMaze, EXIT_FIELD/stepToExit and the scan route must also avoid the drop, or guidance leads the player over the edge. Noise at the lip or at the bottom is a design choice."
+ },
+ {
+  "id": "gameplay-13",
+  "verdict": "confirmed",
+  "how": "hop.mjs runs in plain Node here in under 2 s and gives the claimed numbers for run and mash; I reused it for my own cases and for a Watcher catch. tests/ has no such test: only smoke, maze-shots, perf and serve. The 14 random browser runs were not repeated.",
+  "severity": "medium",
+  "fixNote": "Worth its small cost. hop.mjs has absolute paths and uses a flat stub zone, so use relative paths and accept that wall sliding, hollow.js and story.js (respawn) are not covered: 'a catch always ends in a respawn' needs MazeRun/Story and more stubs, or stays in smoke.mjs. Stones and MazeRun checks need a small zone stub."
+ }
+]

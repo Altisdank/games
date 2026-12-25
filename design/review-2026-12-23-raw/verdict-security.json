@@ -1,0 +1,86 @@
+[
+ {
+  "id": "security-1",
+  "verdict": "confirmed",
+  "how": "Read network.js:30,56, remotePlayers.js:37-53, main.js:188,397,442. Re-ran it over real WebRTC (own run of e.mjs, local PeerJS broker): one state with an object as name stopped rendering on host (frame 423 for good) and guest (201), errors 87 to 568, still frozen 6 s after the sender left. Own run v.mjs against the real host path with a stub Peer: a state without p froze it at frame 830. One nuance: with a bad p and a normal name, the game recovers when the sender leaves (frame 866, 0 players), as the finding says.",
+  "severity": "medium",
+  "fixNote": "Fix is right, severity lowered: the shipped sender always builds valid fields, so it needs a hostile script (or a future version mismatch) in a private room. Must be done before new message kinds are added. Two corrections: do NOT clamp r and f[3]: yaw is never wrapped in vehicle.js and may exceed any small clamp; require finite and wrap instead. clean() must know every kind that is used today, 'throw' included (it is missing from the header comment in network.js). The host handler also writes d.id before checking that d is an object."
+ },
+ {
+  "id": "security-2",
+  "verdict": "confirmed",
+  "how": "Read main.js:162-171 (no sender check) and network.js:56 (relayed). Own WebRTC run: one packet gave mode clash, relic true, beacons 5 on host and guest. In v.mjs the goal became 'The shard is yours. Go down through the ring in the floor'. One detail is wrong: taken:[0] only hides the bridge mesh (world.js:588). Its platform (world.js:481) stays solid, so it can still be walked on, unseen.",
+  "severity": "medium",
+  "fixNote": "Checks work: the host stamps ids, so a guest cannot pose as 'host'. But it does not close the hole: any guest may still send 'relic' and 'take', which end the search in the same way; accept those only with that sender's last position near the shard or beacon. Counting only kind 'beacon' is right; the bridge is never 'taken' in normal play. A real welcome is also resent to everyone at each new hello, so it must stay idempotent."
+ },
+ {
+  "id": "security-3",
+  "verdict": "confirmed",
+  "how": "Read tools.js:64 and main.js:172-183: no receiver cooldown and dir is not normalised. It is worse than stated: 40 messages are not needed. In v.mjs ONE 'sonic' with d = [0,0,-25], aimed only from the two-decimal position the game broadcasts, gave the skiff 818 m/s. The finder's 40-shot log (1167 m/s, skiff ending at z -1130 with 'Step out') agrees with the code.",
+  "severity": "low",
+  "fixNote": "Normalising the direction is the most important part. Two numbers are wrong. A cap of 60 m/s would brake players: Flow boost runs to about 91 m/s (62/0.68, vehicle.js:188-190), so cap at max(speed before the hit, about 95). A strict 0.8 s gate against a 0.9 s cooldown can drop honest shots under jitter; use a small bucket (2 shots, refill one per 0.8 s). It only matters in Clash or after security-2, with a hostile script, hence low."
+ },
+ {
+  "id": "security-4",
+  "verdict": "confirmed",
+  "how": "Read network.js:13,54-59: every connection accepted, no cap or kick. Own WebRTC run: host had 2 connections but showed '2 online' while the silent peer had received 17 messages with the guest's name and position. v.mjs: two silent connections and the HUD said '1 online'. How fast codes can be guessed on the public broker was not measured, by the finder or me; rate limits there are unknown.",
+  "severity": "medium",
+  "fixNote": "Cheap parts worth doing: cap, hello within 5 s, no data before hello, show connections. Close on 'no valid hello' is safe because join() sends hello at once. A secret in the invite link plus host approval for typed codes costs UI in the host's flight and slows the common case (reading a code aloud); do it only if the owner wants strangers kept out. The cap number is the owner's choice. Severity is at the low end of medium: few live rooms, and only a chosen name, game position and IP leak."
+ },
+ {
+  "id": "security-5",
+  "verdict": "confirmed",
+  "how": "Read network.js:56,73 and main.js:153-161, tools.js:63-70. v.mjs: one 'hello' made the host send hello, welcome and the relayed hello to the friend, and hello and welcome back to the sender; each guest also answers without rate limit. Pulses are uncapped (three meshes each). remove() at remotePlayers.js:35 disposes nothing, and v.mjs geometries did not fall after removal (147 before and after); the finder's log of 16 more per re-join fits. The slowdown itself was not measured.",
+  "severity": "low",
+  "fixNote": "Lowered to low: needs a deliberate flood; nothing in the shipped game does it. The leak on leaving is real for honest players too and already belongs to the lag work: do that part regardless. Geometry is built per skiff, so it can be disposed; do not dispose the textures, which are shared. Drop excess messages rather than closing: a long freeze on the host (3 s when a friend joins) delivers a backlog of 50 or more honest messages at once. Never drop hello, take, relic or bye from an otherwise honest peer."
+ },
+ {
+  "id": "security-6",
+  "verdict": "confirmed",
+  "how": "Read mic.js:35-40 and 91-94. Own run with a stand-in stream and a forced throw: state 'asking', track 'live', both buttons hidden. A second click returns early at line 25. mic.stop() from code does end the track, so only the button is missing. The Firefox trigger is unproven: audio.js:28 makes the context at the default rate, so it would need the output device to change or a device pair with differing rates.",
+  "severity": "low",
+  "fixNote": "Fix works and is a few lines; worth it because it is about a live microphone. Lowered to low since the trigger is rare and nothing is recorded or sent. Give it its own text: the 'error' text says 'No microphone was found', which would be untrue. Showing 'Turn it off' while asking is safe: line 32 already stops a stream that arrives after a cancel."
+ },
+ {
+  "id": "security-7",
+  "verdict": "confirmed",
+  "how": "Read main.js:148,154-155,442, remotePlayers.js:40, hud.js:93,119 (textContent, so no injection). Looked at security/long.png: the name runs over the edge of the view and the room tag reads 'function Object() { [native code] }'. The toast fades after 4.5 s; only the Clash corner line stays.",
+  "severity": "low",
+  "fixNote": "Fix is right and nearly free inside security-1's clean(). Slice by code points ([...n].slice(0, 14)) so an emoji is not cut in half; \\p{C} also removes the joiners in some emoji, which is acceptable. The limit cannot stop a rude 14-letter name. Accept in 'welcome' only 'coop' or 'clash'."
+ },
+ {
+  "id": "security-8",
+  "verdict": "confirmed",
+  "how": "index.html has no such text; vendor/peerjs.min.js contains stun.l.google.com, eu-0.turn.peerjs.com and us-0.turn.peerjs.com; README says the broker is used only for the handshake. That a direct WebRTC link shows public addresses to the other end is how it works, not something I could show here with two machines.",
+  "severity": "low",
+  "fixNote": "Worth one line. Correct the wording: guests connect only to the host, so guests do not see each other's address, the host sees all of them and they see the host's. Suggest: 'The host and each guest connect directly and can see each other's internet address. Play with people you trust.' The writer should own both languages."
+ },
+ {
+  "id": "security-9",
+  "verdict": "confirmed",
+  "how": "Read main.js:282,331-332 and mic.js:19: level used only on foot in chapter 2, stop only at pagehide or chapter 3, no visibilitychange for the stream. Not tried with a real microphone or a recording sign.",
+  "severity": "low",
+  "fixNote": "The visibility part is fine. The chapter 1 part as written would break calibration: with track.enabled = false during the two seconds after the panel closes, the analyser reads silence, the floor becomes -80 dB and the player is then heard at almost any sound in the maze. Mute only in state 'on', and unmute whenever the panel is open. Do not stop and call start() at the maze entrance: some browsers would ask again in the middle of the scare. A muted track may keep the browser's recording sign lit, so the gain is small."
+ },
+ {
+  "id": "security-10",
+  "verdict": "confirmed",
+  "how": "Read stones.js:65-73: 'roof' returns without moving p. Own run in v.mjs: 20 made-up throws from y 500 and one normal throw; 8 s later exactly 20 were still flying, so the normal one was cleaned up. Honest throws start under the roof.",
+  "severity": "low",
+  "fixNote": "The age limit and cap of 8 are enough and cheap. Count the age only while flying, or the 3 s rest after landing is cut short. The 8 m check against the sender's last position adds code for little; skip it if clean() already demands finite numbers. Cheaper alternative: in step(), set p.y just under the roof before returning."
+ },
+ {
+  "id": "security-11",
+  "verdict": "confirmed",
+  "how": "Judged as an idea. tests/smoke.mjs uses ?net=local for its two pages and has no hostile messages. The method works: a.mjs and my v.mjs found the freezes this way in under a minute.",
+  "severity": "medium",
+  "fixNote": "Worth doing with security-1. ?net=local alone is not enough: it bypasses the host's handler, relay, cap and rate limit in network.js. Add the stub window.Peer from verdict-security/v.mjs (about 6 lines) for those. Frame count plus 'no page errors' are the right checks; do not test frame rate."
+ },
+ {
+  "id": "security-12",
+  "verdict": "confirmed",
+  "how": "Judged as an idea. network.js has no refusal or drop, and $('room').onclick only copies the link. v.mjs shows the mechanism works: closing one connection triggers the existing 'bye', connections went 2 to 1 and players 1 to 0.",
+  "severity": "low",
+  "fixNote": "net.locked and net.kick are a few lines, but a kicked person can walk back in with a new peer id unless the room is also locked, so kick should lock. The panel costs more than the network part (touch layout, two languages, pointer lock on foot), and tapping the room name must keep copying the invite. Behind Open work 1 to 5; a cap alone covers most of the need."
+ }
+]

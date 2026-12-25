@@ -7,7 +7,7 @@
   "line": 174,
   "title": "After you pick up a stone, nothing tells you that you hold it or how to throw it",
   "player": "You press E, the stone vanishes, and the only visible change is small text in the bottom left corner, 'Stones 1 of 2'. No stone in the hand, no message, no throw prompt. Throwing with empty hands does nothing and says nothing; standing at a stone with full hands gives no prompt either. The owner has asked twice for this to be obvious.",
-  "evidence": "context() returns '' unless a stone can be picked up; pickUp() only plays a sound. The one sentence about throwing ('Click to throw') is in the 'stone' lesson, shown once for 10 s near the first stone, usually before you hold one (story.teach never repeats). The 'aim' lesson comes only at rows 14-15 and never names the button ('Hold to see the arc'). G, the only throw key without a captured mouse, is named nowhere in the game (README only). Run: after E, prompt '' and toast '' (screenshot (temporary, not saved) ui/held.png); 2 of 2 beside a stone: prompt ''; G with 0 stones: no text at all.",
+  "evidence": "context() returns '' unless a stone can be picked up; pickUp() only plays a sound. The one sentence about throwing ('Click to throw') is in the 'stone' lesson, shown once for 10 s near the first stone, usually before you hold one (story.teach never repeats). The 'aim' lesson comes only at rows 14-15 and never names the button ('Hold to see the arc'). G, the only throw key without a captured mouse, is named nowhere in the game (README only). Run: after E, prompt '' and toast '' (screenshot (temporary, not saved) review/ui/held.png); 2 of 2 beside a stone: prompt ''; G with 0 stones: no text at all.",
   "sure": 95,
   "fix": "src/mazeRun.js context(): when stones.carried > 0 and nothing to pick up, return 'Hold <b>left mouse</b> or <b>G</b> to aim, let go to throw' (touch: 'Hold <b>Throw</b>...'), until the player has thrown twice; at a stone with full hands: 'Your hands are full'. throwStone(): toast 'No stone in your hand' when empty. Name the button in the 'stone' and 'aim' lessons, and mark the first lesson taught only after a pick-up. src/stones.js: show a stone mesh on the camera, lower left, while carried > 0. EN and SV."
  },
@@ -127,7 +127,7 @@
   "line": 168,
   "title": "On a phone lying down, warning, message and radio text are drawn on top of each other",
   "player": "'Hide. Stay quiet.' runs into the radio box, and a checkpoint or 'caught' message lands on exactly the same line as the warning, so neither can be read at the moment it matters.",
-  "evidence": "body.touch #warn has top 30 %, #toast also top 30 %. Measured at 844x390: toast 117-142, warn 117-151 (x 353-491), radio 76-145 (x 444-832). Screenshot (temporary, not saved) ui/touch.png shows warning and radio overlapping. Emulated phone size, no real phone.",
+  "evidence": "body.touch #warn has top 30 %, #toast also top 30 %. Measured at 844x390: toast 117-142, warn 117-151 (x 353-491), radio 76-145 (x 444-832). Screenshot (temporary, not saved) review/ui/touch.png shows warning and radio overlapping. Emulated phone size, no real phone.",
   "sure": 92,
   "fix": "style.css: body.touch #toast { top: 52% }; for landscape touch give #radio a fixed left edge right of the warning (width 34vw) or hide #radio while #warn.show is on (#warn comes before #radio in the HUD: #warn.show ~ #radio { opacity: 0 })."
  },
@@ -163,7 +163,7 @@
   "line": 94,
   "title": "Show where a thrown stone will land",
   "player": "The aiming arc shrinks to one-pixel dots just where it matters, so you cannot tell which corridor or side of a door the noise will come from.",
-  "evidence": "The arc is square points of 0.07 m that shrink with distance and there is no end mark. In (temporary, not saved) ui/aim.png the landing end is all but invisible.",
+  "evidence": "The arc is square points of 0.07 m that shrink with distance and there is no end mark. In (temporary, not saved) review/ui/aim.png the landing end is all but invisible.",
   "sure": 85,
   "fix": "src/stones.js: a flat ring mesh (about 0.5 m, same colour, unlit) at the first hit point of the arc, laid on the floor or turned to the wall, visible with the arc. Reuse the hit already found in update()."
  }

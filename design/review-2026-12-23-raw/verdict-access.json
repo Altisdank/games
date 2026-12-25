@@ -1,0 +1,100 @@
+[
+ {
+  "id": "access-1",
+  "verdict": "confirmed",
+  "how": "Ran it: with reducedMotion=reduce the highest computed opacity of #toast in the 0.8 s after hud.toast() was 0; with no-preference it was 1. style.css:178 shortens a 'forwards' animation whose last keyframe (line 48) is opacity 0.",
+  "severity": "high",
+  "fixNote": "Works as written: I injected the same steps(1) keyframes in reduced motion and got opacity 1 at 0.5 s and 0 after 5 s. Smallest fix in the list; do it first. Add the smoke check."
+ },
+ {
+  "id": "access-2",
+  "verdict": "confirmed",
+  "how": "Staged B2 and W1 alone with the player still, silent and dark. At 8 m on patrol, sees/hears/spilt false and sus 0: threat 0.40, label 'Heard', no warning text. B2 sniffing at arm's length, hears false: label 'Heard' beside 'Do not move. Not a sound.'. The distance field passes bars, so caged ones count too (code only). Also visible in 20c-maze-near-miss.png.",
+  "severity": "high",
+  "fixNote": "Direction is right; change the test. 'investigate' is also the state after it hears a thrown stone, so using it would say 'Heard' when your lure worked: use hears, or chase, or a raised sus not caused by a stone. 'spilt' means it saw your light, so it should not show the sound arcs. Keep the eye-shape key in hud.js (state + open) updated for the new 'near' state and check smoke tests that read the label."
+ },
+ {
+  "id": "access-3",
+  "verdict": "confirmed",
+  "how": "Read stalkers.sound(): pan and volume go only to audio; nothing in src/ makes captions or a direction. In the staged run a creature on patrol at 8 m and at 4 m gave an empty #warn. ambience() gives the wind as audio only. Lowered from high: the red ring, the eye, the creature itself in the torch and the text warnings still make the maze playable muted, once the eye is fixed (access-2).",
+  "severity": "medium",
+  "fixNote": "Would work, but pan alone cannot say 'behind': sound() must also pass the front/back component. Cues made while the HUD is hushed should be dropped. Renaming the goal to 'Follow the chalk arrows' is cheap (arrows and handprints exist, hollow.js:276-319), but both 'wind' entries and the Swedish need it. Build after access-2; default off."
+ },
+ {
+  "id": "access-4",
+  "verdict": "confirmed",
+  "how": "Read: matchMedia(...).matches is read once in main.js:101 and once in mazeRun.js:48, then handed to Fear and CloseShot as a constructor value. index.html has no warning and no setting; the only control on pause is the microphone. Lowered from high: the system setting does work and covers shake, view turn and pulse.",
+  "severity": "medium",
+  "fixNote": "Would work. Fear and CloseShot store this.calm, so they must read the live value. CSS media queries will not follow an in-game switch: put a class on body as well. The pause-screen button is unreachable by keyboard until access-6 is fixed, and must stop its click from resuming (as .micbtn does). The one-line warning on the start screen is worth doing even alone."
+ },
+ {
+  "id": "access-5",
+  "verdict": "confirmed",
+  "how": "Measured again. Stepping the real Fear at 60 fps: 2.47 beats/s at 8 m, 2.73 at 4 m, 2.83 when chased at 2.5 m (cap 170 bpm). Rendered pairs in the galleries: pulse 0 to 1 changes 11.7% of the screen, worst third-by-third window 22.6% (torch on), 19.9% (torch off). The second thump reaches at most 5.1% of a window, so it does not count as a flash. It therefore passes on both rate and area; the finding is a thin margin, not a fault, hence low.",
+  "severity": "low",
+  "fixNote": "The proposed numbers would hardly help the measure it cites: by the shader formula on dark stone, cap 0.45 still gives a red change of about 27 and the duller blood about 24, both over the 20 threshold, so the counted area stays nearly the same. A narrower ring (raise the 0.84 start in look.js) or a slower rise reduces it properly. The owner asked for a strong visible pulse, so leave the default and let the access-4 switch turn it off; keep the 170 bpm cap."
+ },
+ {
+  "id": "access-6",
+  "verdict": "confirmed",
+  "how": "Ran it: torch off, paused, F pressed: resumed and torchOn became true. Paused then Tab: pause closed. Paused then Shift: pause closed. frame() returns before input.endFrame() while paused, so presses queue. The microphone panel itself is safe: it stops keydown.",
+  "severity": "medium",
+  "fixNote": "Works with three additions: clear queued presses in resume() (input.js registers its keydown first, so the press is already queued and will be cleared); Space also sits in the held-key set, so prefer Enter only or clear held keys too; let a focused button keep its own Enter. Add the text in both languages."
+ },
+ {
+  "id": "access-7",
+  "verdict": "confirmed",
+  "how": "Ran it: after finish(), Enter, Escape and Space left #endcard with class 'show', and it still covers the middle of the screen. main.js:251 onclick is the only handler. Lowered from medium: the game is already won, controls still run underneath, and one click or tap closes it.",
+  "severity": "low",
+  "fixNote": "Do not use Space: it is the climb key in the last flight, so a player holding it at the finish would dismiss the card at once through key repeat. Use Enter or Escape, ignore e.repeat, and avoid the same key press also resuming from pause."
+ },
+ {
+  "id": "access-8",
+  "verdict": "confirmed",
+  "how": "Tabbed through the start screen with real key presses: #solo, #micbtn-lobby, #create and #join all matched :focus-visible, and outline, border image, colour, background and shadow were identical to the unfocused state. style.css:85 sets outline:none.",
+  "severity": "medium",
+  "fixNote": "Works; the :focus-visible selector outranks the rule that sets outline:none. It also covers #langbtn, whose border image is forced off, so the outline part is the needed one."
+ },
+ {
+  "id": "access-9",
+  "verdict": "confirmed",
+  "how": "Ran it: ArrowUp, ArrowDown, PageUp and PageDown left pitch at 0; ArrowLeft turned the view. pitch changes only through input.lookY. Lowered from medium: a flat throw still lands 10.0 m away (19.6 m at pitch 0.35), stones are heard at up to 28 m, and hook choice also weighs direction and distance. Whether keyboard-only play is ever blocked was not played through.",
+  "severity": "low",
+  "fixNote": "PageUp/PageDown is safe. Do not take the up/down arrows while Rope is held: they pump the swing for arrow-key players. place() already resets pitch, so no clean-up is needed."
+ },
+ {
+  "id": "access-10",
+  "verdict": "confirmed",
+  "how": "Read input.js:23-28: boost, rope, crouch and throw are read as held only; touchControls.js latches crouch, so the idea already exists on phones; look speed is the constant 0.0023 with no invert. True, but a missing option and not a fault, hence low.",
+  "severity": "low",
+  "fixNote": "Sneak toggle and look speed are cheap and worth it. C also means 'sink' in the last flight and must stay held there, so latch only on foot. Skip a run toggle and full key remapping: every hint text names keys. Coordinate with the Ctrl+W step, which rewrites the same lines."
+ },
+ {
+  "id": "access-11",
+  "verdict": "confirmed",
+  "how": "Stepped a copy of the real Hud: entrance at 4 s or 6 s after 'maze' means the rule line is never shown; at 7.5 s or 9 s it is. Row 7 starts 28 m in, about 6 s at 4.6 m/s from the threshold, so only a player who goes nearly straight loses it; picking up a stone on the way is enough to hear it. The hush at the first scare does hide the HUD for 2 s while the radio timer runs. Lowered from medium: the galleries hint, the stone and sneak lessons and the warnings repeat the rule.",
+  "severity": "low",
+  "fixNote": "Plain append is the wrong repair: with entrance at 6 s it moves 'Stop. Listen.' from 6.5 s to 11.8 s, after the first scare at row 8, and it would back up story lines in the fast canyon. Put the new beat first and the unsaid lines after it, for 'maze' to 'entrance' only (tested: 'Stop. Listen.' at 6.5 s, the rule at 11.3 s). Or swap the two maze lines so the rule comes first. Pausing radioT during hush is fine."
+ },
+ {
+  "id": "access-12",
+  "verdict": "confirmed",
+  "how": "Read: 'calm' appears only in main.js, mazeRun.js, shots.js and fear.js. Torch sine stack and random 80 ms dip to 72% (playerOnFoot.js:57-58), bob of 5 cm (line 254), +10 degrees on boost (main.js:381) and the shockwave pass (main.js:477) have no check for it.",
+  "severity": "low",
+  "fixNote": "Works and is small. Turn off the bob, the random dip and the boost widening. Keep some slow flame movement. Leave the speed-based field of view as it is. Do it with access-4 so there is one shared value."
+ },
+ {
+  "id": "access-13",
+  "verdict": "confirmed",
+  "how": "Measured on 08-mirror-flats.png: bone text on the ground beside it gives 3.1:1 under the gate count, 2.2:1 by the speed, and only 1.2 to 1.3:1 on the bright patch by the tool names. That is worse than reported there, though it ignores the dark text shadow, which keeps the words readable when I look at the shot. #mute at 55% opacity is 4.0:1 there and nearly vanishes over the frost in 02-cockpit-frost.png.",
+  "severity": "low",
+  "fixNote": "Works. Use the backing only when phase is not foot, so the bare look in the maze stays. #mute at .85 is safe."
+ },
+ {
+  "id": "access-14",
+  "verdict": "confirmed",
+  "how": "Idea judged: no settings screen exists; #micpanel already has the look, focus handling, Escape and keydown isolation; localStorage is already used for language, mute and sensitivity. The fix would work.",
+  "severity": "low",
+  "fixNote": "Worth it only small: one switch for shake and flashing first, then volume and look speed, then captions if access-3 is built. Two dependencies: access-6 before the pause button is of use, and the panel must pause the game when opened, as the microphone panel does. In co-op the game cannot pause, so do not promise that. It should not come before the owner's own open work (Ctrl+W, lag, bridge rooms)."
+ }
+]

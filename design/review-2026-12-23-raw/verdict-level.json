@@ -1,0 +1,86 @@
+[
+ {
+  "id": "level-1",
+  "verdict": "confirmed",
+  "how": "Own simulation with the real stalkers.js: respawn at (9,17) or (8,37), leave after 3 s or more walking or running = caught by b1/b4 in every case (delays 3-20 s); leaving within 0-2 s, or sneaking at any time, is always safe. Seen in the browser too: 6 s after respawn() the sleeper stands sniffing 2.5 m away with 'Do not move', and walking forward gives caughtBy b1 (9,17) and b4 (8,37). The warning is on screen, but the walk needed is the obvious one.",
+  "severity": "high",
+  "fixNote": "Fix works: with sleepers above the checkpoint off, every start time and pace from all four checkpoints is safe. Clearing e.off in reset() does not break tests/smoke.mjs: it always calls reset/fresh before setting off, and its 'home' check still passes because positions are still reset."
+ },
+ {
+  "id": "level-2",
+  "verdict": "confirmed",
+  "how": "Own simulation, fixed-path player, 80 start times from (8,25) to row 35, dark: west sneak 78/80, run 79/80; east (the way stepToExit, handprints and wind all give) sneak 5/80, walk 4/80, run 2/80. Lit: west run 37/40, east 0/40. 'Everyone' is too strong: a player may use stones or back off, which neither of us simulated.",
+  "severity": "high",
+  "fixNote": "The ring route works and checkMaze passes, but the finding hides what it does to sneaking: east sneak becomes 75/80 and west sneak drops to 13/80 (run: east 58/80, west 31/80). So the guided lane becomes the safe one and west the risky one, which is good, but it is not 'both depend on timing'. B3 then passes the checkpoint (8,25) about every 80 s; leaving it still works as often as today. It must indeed ship with the level-3 direction flip: ring alone, a still mid-corridor player keeps B3 near 39-84% of the time; ring plus flip, 13-16%."
+ },
+ {
+  "id": "level-3",
+  "verdict": "confirmed",
+  "how": "Own simulation, 200-240 s still in mid-corridor: within 8 m after contact W1 82%, W2 83%, B2 at (14,22) 100%, B3 63-85%. But 'unless you hug the wall' is false: 0.1 m off centre is enough for W1, 0.2 m for W2, about 0.5 m for B2 in column 14. B3 is mild either way. The scripted first visit does leave (12 m away after 23-33 s at all 5 cells tried). So it is a real trap in narrow spots, worst near (14,22) and (13,21), not the general rule.",
+  "severity": "medium",
+  "fixNote": "The direction flip works for W1 (35%), W2 (28%), B3 (37%). The extra B2 step is wrong: starting its route at (14,21) leaves (14,22) at 100% (worse than the flip alone, 67-70%). Instead do the flip and set keepOff to 1.4 for both kinds, so it can squeeze past inside a corridor with 1.45 m of room each side: then all four are 29-49% at every offset tried, B2 35%, with no route change. Look at a screenshot of a body passing at 1.4 m."
+ },
+ {
+  "id": "level-4",
+  "verdict": "confirmed",
+  "how": "Browser: walking straight from (8,0) to the door the nearest the player came to the stone was 12.0 m and the 'stone' lesson was not taught. Code: 'stone' needs r<=5 and 6 m; 'aim' needs a carried stone and never names a button; context() covers pick-up only; the 'door' radio hint comes only after 25 s stuck.",
+  "severity": "high",
+  "fixNote": "Works. The moved stone is 4 m from the path, and the smoke-test call must move with it, as said. 'stone' in rows 14-15 fires only once within 6 m of a pile, so (14,14) itself is too far (about 9 m): use 9-10 m there. Prefer moving the stone over a longer text."
+ },
+ {
+  "id": "level-5",
+  "verdict": "confirmed",
+  "how": "GRID has C only at (8,25) and (8,37) around the last gallery, and either lane is about 72 m = 31 s at sneak speed 2.3.",
+  "severity": "medium",
+  "fixNote": "Works: still for 300 s at (4,34) or (12,34) never caught; sneaking off 31/31, walking off 28-31 of 31, both with today's B3 route and with the level-2 ring. Combine with level-9 so the save cannot move back to (8,25)."
+ },
+ {
+  "id": "level-6",
+  "verdict": "confirmed",
+  "how": "Own throws with the real stones.js, then sneaking to the door after 2.5 s (5-degree steps): from (13,15) only 25 works, from (12,35) only 25, from (12,15) 10-25, from (4,35) only 25; from 30 degrees up it always hits the roof 2-3 cells away. Softened by the aiming arc and by the fact that you can carry the stone closer: from column 10 on row 35, 5-25 works.",
+  "severity": "medium",
+  "fixNote": "Works as claimed: column 11 gives 5-25 on row 15 and 10-25 on row 35. Walking to the new stone cells did not wake the sleepers in simulation, but (11,15) is 12 m from b1, inside its 14 m walk range, so do not go nearer: walking on to column 10 does wake it. The 'aim' lesson (level-4) should also say to throw past the door."
+ },
+ {
+  "id": "level-7",
+  "verdict": "confirmed",
+  "how": "Browser: B2 at 3 m and 5 m goes investigate, then sniff at 2.5 m; at 7 m it follows the stone. Simulation: same for B2 and B3 at 2-5 m; Watchers ignore the stone only at 2 m.",
+  "severity": "medium",
+  "fixNote": "THE PROPOSED FIX BREAKS THE GAME. 'investigate' has no way out when you stand on its goal: in simulation, a Blind that heard your steps, or a stone landing at your feet, then stood 1.9 m from the frozen player for the whole 120 s (today sniffing ends it after about 1 s). Instead: set e.lured = true in hear() for 'stone', clear it whenever e.sees or e.hears; skip the sniff only while investigate && lured; and in move(), when walk() fails in investigate with stuckT > 1.5, go to 'search'. Tested: lure works at 2-7 m, and the still player is left alone as today."
+ },
+ {
+  "id": "level-8",
+  "verdict": "confirmed",
+  "how": "Code: gate index 3 (row 26 on) and 4 (after row 37) both give key 'wind', and MAZE_HINTS.wind is only the last-sleeper line; story.js 239-241 shows it after 25 s without getting 3 m nearer in a straight line. A search of src/ and index.html finds no compass; 'west' appears only in the hint text. After the last door only 3 short rows remain, so the repeat there is unlikely.",
+  "severity": "low",
+  "fixNote": "Works, with one trap: choose the key by row inside MazeRun.goal(); do not add an entry to GATES, since hollow.js 250 draws a glowing gate frame for each and GATE_TEXT is matched by index. A key without a hint is safe (HINTS[g.key] is checked)."
+ },
+ {
+  "id": "level-9",
+  "verdict": "confirmed",
+  "how": "Browser: after (8,25), stepping on (14,14) changed cp from 8,25 to 14,14. Code at mazeRun.js 76 compares only for 'different'.",
+  "severity": "low",
+  "fixNote": "r > this.cp[1] is enough and works with reset() (starts at row 3) and the smoke test. The toast and sound should stay silent when nothing is saved."
+ },
+ {
+  "id": "level-10",
+  "verdict": "confirmed",
+  "how": "Read in code: safeSpot on a 1.6 m platform gives minX+2, 0.4 m past the edge, and playerOnFoot 246 puts you there; one floor ledge of 70 x 232 m; groundAt ignores platforms more than 1.3 m above; EXIT_FIELD passes every tile but # and =; CLIMB_Z and the shaft and story.js 148/218 numbers are literals; GATE_TEXT goes by index. Point 3 is too strong: the wall test ignores height, so a stone below the floor still 'hits' a # cell and makes its noise there; it is silent only if it falls to y -25 first. Nothing is wrong in the game today: this is a build checklist, not a defect.",
+  "severity": "medium",
+  "fixNote": "Right list, needed before any room. Warnings: (a) if the floor is built as one strip per row (4 m deep), 'skip platforms narrower than 5 m' would switch off safeSpot everywhere, so merge rows into deep pieces or mark bridge platforms noSafe. (b) Also move hollow.js 142 (walkable z > -395), the wind scale 320 in mazeRun 223, and the absolute rows in tests/smoke.mjs and tests/maze-shots.mjs."
+ },
+ {
+  "id": "level-11",
+  "verdict": "confirmed",
+  "how": "Own test in a patched copy of the grid (63 rows): checkMaze clean, guide route never on the drop. 20 start times each: noise at (6,30) kills the Listener 16/20, (11,31) 19/20, near your bank 0/20. Crossing without a lure: sneak 31/40, walk 20/40, run 20/40. How frightening it is cannot be judged here.",
+  "severity": "high",
+  "fixNote": "Would work, and the owner asked for it. The 0/20 for a short throw is the real design risk: do include 'edge cell nearest the beast'. Needs level-10 first, and the corrected level-7 for lures from close by. Large job: floor, rails, fall animation and sound are all new."
+ },
+ {
+  "id": "level-12",
+  "verdict": "confirmed",
+  "how": "Own test in the same copy: Listener falls 20/20 for noise at (8,54), 16/20 at (10,52), 17/20 at (4,56). But the finding missed that the Stare hears stones too (28 m): the same single stone also sent the Stare over in 40/40, 22/40 and 35/40 of cases, so often nobody is left to be furious (both fell in 40/40, 13/40, 29/40). Without a lure: sneak 16/40, run 0/40; with the Listener dead even running works 35/40. The fury and the cost on a real machine are not verified.",
+  "severity": "medium",
+  "fixNote": "As written the climax cancels itself. Let only the Blind fall for a stone (a Watcher sees the edge and stops at it), then trigger the fury. In a rough simulation of only 'the Stare goes to where the stone was thrown from', a player who steps aside in the dark and waits still crossed 40/40, so the fury needs more than that (keep hunting until the next checkpoint) and must be tuned by play. Build only after room 1 is good."
+ }
+]
