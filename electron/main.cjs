@@ -10,6 +10,8 @@ function createWindow() {
     webPreferences: { contextIsolation: true, nodeIntegration: false, backgroundThrottling: false },
   });
   win.loadFile(path.join(__dirname, '..', 'index.html'));
+  // In a browser the page asks before it is left during play. Electron shows no such question, it just refuses to close.
+  win.webContents.on('will-prevent-unload', (e) => e.preventDefault());
   win.webContents.on('before-input-event', (e, input) => {
     if (input.type === 'keyDown' && input.key === 'F11') win.setFullScreen(!win.isFullScreen());
   });

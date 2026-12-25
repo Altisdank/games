@@ -79,7 +79,10 @@ The specialists, one subagent each (matching `gamedev` skill in brackets):
 ## Where things are
 - Source: branch `aetheris-source` of `Altisdank/games`. The game is the branch root: `index.html`, `style.css`, `src/`, `vendor/` (three.js), `tests/`, `design/`, `assets/`.
 - Public page: https://altisdank.github.io/games/aetheris/ is the folder `aetheris/` on `main` (GitHub Pages). It shows the state of commit `aa85b1a` (2026-12-17).
-- To publish (only on his yes): copy `index.html`, `style.css`, `src/*.js` and any finished asset folder into `aetheris/` on `main`. `aetheris/vendor` there is a pruned copy of `vendor/`: leave it, and check that every import still resolves. Other games live on `main` too: touch only `aetheris/`.
+- To publish (only on his yes): copy `index.html`, `style.css`, all of `src/`, all of `vendor/` and `assets/audio/game/` into `aetheris/` on `main`. Never `assets/audio/raw/`, `design/` or `tests/`. Other games live on `main` too: touch only `aetheris/`.
+  - Copy `vendor/` whole, with both licence files, every time: the copy there only holds what an earlier version used, so a new three.js add-on would work in every test here and stop the public page. If it is ever pruned, keep `peerjs.min.js`: nothing imports it, but `index.html` loads it with a script tag.
+  - If the maze, the messages between players or the rules have changed since the last publish, `PREFIX` in `src/network.js` must have a new number, so that a friend with an old copy gets "no room found" and not a different maze.
+  - Then open the public page once and look at the console: no missing file, no error.
 
 ## The game now
 Three.js, no build step, PeerJS for co-op. You wake in a skiff, fly to the sunken city, go on foot (rope and ledges) and enter the hollow: a walled maze seen through your own eyes. Spec: `design/maze.md`. Look: `design/art.md`. Scripted scares: `design/scares.md`.
