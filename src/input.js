@@ -1,9 +1,12 @@
 // Unified input: keyboard + mouse + touch all feed one object the game reads.
 import { settings } from './settings.js';
 const keys = new Set();
-let mouseRope = false, mouseThrow = false;
+let mouseRope = false, mouseThrow = false, sneak = false;   // sneak: switched on by a tap (settings.sneakToggle)
 const CTRL_GUARD = ['KeyR', 'KeyS', 'KeyD', 'KeyA', 'KeyF', 'KeyW', 'KeyE', 'KeyG', 'KeyQ'];
+const sneakKeys = ['KeyC', 'ControlLeft', 'ControlRight'];
 const KEY_ACTIONS = { KeyE: 'exit', KeyF: 'torch', KeyQ: 'scan', KeyX: 'sonic', Space: 'jump', Digit1: 'sw0', Digit2: 'sw1', Digit3: 'sw2', KeyM: 'mute', KeyV: 'call' };
+
+const canSneak = (code) => sneakKeys.includes(code) && (code === 'KeyC' || safety.locked);
 
 export const input = {
   x: 0, y: 0, turn: 0, onFoot: false, boost: false, drift: false, rope: false, crouch: false, jumpHeld: false, throwHeld: false, lookX: 0, lookY: 0,
@@ -25,14 +28,16 @@ export const input = {
     this.drift = this.jumpHeld = k('Space') || this.touch.drift;
     this.rope = k('KeyR') || mouseRope || this.touch.rope;
     // Sneak: hold C. Ctrl too, but only while the browser has handed us the keyboard: otherwise Ctrl+W closes the tab.
-    this.crouch = k('KeyC') || (safety.locked && (k('ControlLeft') || k('ControlRight'))) || this.touch.crouch;
+    // Or a tap switches it (the player's choice), on foot only: in the air C is held to sink.
+    if (!this.onFoot) sneak = false;
+    this.crouch = (this.onFoot && settings.sneakToggle ? sneak : sneakKeys.some((c) => k(c) && canSneak(c))) || this.touch.crouch;
     this.throwHeld = k('KeyG') || mouseThrow || this.touch.throw;
     this.lookX = this._mx; this.lookY = this._my; this._mx = this._my = 0;
   },
   endFrame() { this._pressed.clear(); this.click = null; },
   addLook(dx, dy) { this._mx += dx * settings.look; this._my += dy * settings.look; },
   // Let go of everything held (focus or the mouse was lost, or the game resumes): nothing goes on by itself.
-  release() { keys.clear(); mouseRope = mouseThrow = false; this.touch.throw = false; },
+  release() { keys.clear(); mouseRope = mouseThrow = sneak = false; this.touch.throw = false; },
 };
 
 export function initInput(canvas) {
@@ -42,6 +47,8 @@ export function initInput(canvas) {
     if (input.playing && e.ctrlKey && CTRL_GUARD.includes(e.code)) e.preventDefault();   // Ctrl held to sneak must not reload, save or bookmark
     if (input.playing && !e.repeat && (e.code === 'ControlLeft' || e.code === 'ControlRight') && !safety.locked) input.onWarn?.();
     if (!e.repeat && KEY_ACTIONS[e.code]) input.press(KEY_ACTIONS[e.code]);
+    if (!e.repeat && input.onFoot && canSneak(e.code)) sneak = !sneak;
+    if (e.code.startsWith('Shift')) sneak = false;   // running wins over a sneak left on
     keys.add(e.code);
     if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
   });
