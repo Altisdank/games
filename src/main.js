@@ -570,6 +570,12 @@ function frame() {
     hud.tunnel(maze ? tunnel : null, tunnelBlack);
   } else hud.tunnel(null);
   world.update(dt, camera.position, story.cave);
+  // The hand on the tram: nails over the sill as it is drawn in, from where it lay.
+  const lay = world.city?.dread;
+  if (lay && lay.state !== lay.told) {
+    if (lay.state === 'drawn') { lay.mesh.getWorldPosition(v1).applyMatrix4(camera.matrixWorldInverse); audio.scrape?.(v1.x / Math.max(1, v1.length()), 0.5); }
+    lay.told = lay.state;
+  }
   tools.update(dt, camera, shockPass);
   remotes.update(dt, G.time);
   remotes.lend(G.chapter === 2 && world.relic.taken ? spareLight : null, dt, camera.position, inSight);   // after world.update, which keeps it dark
