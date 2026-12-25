@@ -1,8 +1,8 @@
-// All sound (Web Audio API). Chapters 1 and 3 are computed. The maze plays recorded clips (sounds.js), and every one of
+// All sound (Web Audio API). Chapters 1 and 3 are computed. The maze and the ending play recorded clips (sounds.js), and every one of
 // those methods still has its computed sound, for when a file is missing or not loaded yet. The plan: design/sound-final.md.
 // Solar zones: a D-dorian pad + cello line + arpeggio whose brightness and tempo follow your speed and Flow.
 // Abyss: the music drains away into a sub drone, radio static and distant knocks.
-import { Sounds, pick, LOOPS, LOOP_RATE, LOOP_GAIN } from './sounds.js';
+import { Sounds, pick, LOOPS, LOOP_RATE, LOOP_GAIN, THEME, RINGS } from './sounds.js';
 import { settings } from './settings.js';
 const mtof = (m) => 440 * Math.pow(2, (m - 69) / 12);
 const CHORDS = [[50, 57, 60, 64, 65], [46, 53, 57, 62, 65], [53, 57, 60, 64, 69], [48, 55, 59, 62, 64]]; // Dm9 Bbmaj7 Fmaj7 Cmaj9
@@ -25,6 +25,7 @@ export class GameAudio {
     this.cues = []; this.hushT = 0; this.air = 1; this.duckT = 0; this.duckK = 1; this.enterT = 0; this.beast = Infinity;
     this.barsT = 0; this.snapT = 0; this.torchT = 0; this.breathN = 0; this.foot = 1; this.limp = 1; this.howls = [];
     this.pebble = { n: 0, wait: 0, still: 99, armed: false }; this.stoneT = 0; this.caughtT = 0; this.droolT = 0;
+    this.ending = false; this.th = null; this.clock = null; this.rings = 0; this.stillT = 0;   // the ending: see endTheme
     this.inMaze = false;   // on foot in the maze itself: set by mazeEnter, or by the maze when a saved run is picked up in there
     try { this.muted = localStorage.getItem('aetheris-muted') === '1'; } catch (e) { /* storage blocked */ }
     // A hidden tab goes quiet; the engine and drone would otherwise keep sounding.
@@ -43,17 +44,18 @@ export class GameAudio {
     this.outG = G(this.paused ? 0 : 1, ctx.destination);   // pause
     lim.connect(G(0.785, this.outG));
     this.master = G(this.masterGain(), lim);
+    this.restG = G(1, this.master);   // all but what sounds right at your ear: the silence at the end closes it
     // Feedback delay as a cheap cavernous "reverb".
     const delay = ctx.createDelay(1); delay.delayTime.value = 0.37;
     const fb = G(0.42, delay); const dlp = ctx.createBiquadFilter(); dlp.type = 'lowpass'; dlp.frequency.value = 2200;
-    delay.connect(dlp); dlp.connect(fb); dlp.connect(this.master);
+    delay.connect(dlp); dlp.connect(fb); dlp.connect(this.restG);
     this.send = G(0.5, delay);
-    this.music = G(0, this.master); this.music.connect(this.send);
-    this.sfx = G(0.9, this.master); this.sfx.connect(this.send);
+    this.music = G(0, this.restG); this.music.connect(this.send);
+    this.sfx = G(0.9, this.restG); this.sfx.connect(this.send);
     // The maze's ambience has its own bus, so it can drop to silence while the creatures stay loud.
     // hushG: the silences; duckG: a moment's dip under a stone. Apart from amb, which the maze sets every frame.
     this.hushG = G(1, this.sfx); this.duckG = G(1, this.hushG); this.amb = G(1, this.duckG);
-    this.me = G(1, this.master);   // the Drifter himself: heart, breath, voice, steps
+    this.me = G(1, this.restG);   // the Drifter himself: heart, breath, voice, steps
     this.nearSend = G(0.2, this.send);
     // What the game itself is playing (for the microphone: our own sound must not count as your voice).
     this.outA = ctx.createAnalyser(); this.outA.fftSize = 512; this.master.connect(this.outA); this.outBuf = new Float32Array(512);
@@ -69,11 +71,11 @@ export class GameAudio {
 
     // engine: two saws + sub through a lowpass
     this.engF = ctx.createBiquadFilter(); this.engF.type = 'lowpass'; this.engF.frequency.value = 120;
-    this.engG = G(0, this.master); this.engF.connect(this.engG);
+    this.engG = G(0, this.restG); this.engF.connect(this.engG);
     this.eng = [0, 9, -1200].map((det, i) => { const o = ctx.createOscillator(); o.type = i === 2 ? 'sine' : 'sawtooth'; o.frequency.value = 55; o.detune.value = det; o.connect(this.engF); o.start(); return o; });
 
     // abyss bed: sub drone + band-passed static
-    this.abyG = G(0, this.master);
+    this.abyG = G(0, this.restG);
     const sub = ctx.createOscillator(); sub.type = 'sine'; sub.frequency.value = 36.7; const sub2 = ctx.createOscillator(); sub2.type = 'sine'; sub2.frequency.value = 38.2;
     const subG = G(0.2, this.abyG); sub.connect(subG); sub2.connect(subG); sub.start(); sub2.start();
     const ns = ctx.createBufferSource(); ns.buffer = nb; ns.loop = true; this.statF = ctx.createBiquadFilter(); this.statF.type = 'bandpass'; this.statF.frequency.value = 1800; this.statF.Q.value = 3;
@@ -95,7 +97,7 @@ export class GameAudio {
   masterGain() { return this.muted ? 0 : 0.8 * this.volume * this.volume; }
   setVolume(v) { this.volume = Math.max(0, Math.min(1, v)); if (this.master) this.master.gain.setTargetAtTime(this.masterGain(), this.ctx.currentTime, 0.03); }
   // The context keeps running (the microphone uses it); only what is heard stops, and the timers with the game.
-  setPaused(on) { this.paused = !!on; if (this.started) this.outG.gain.setTargetAtTime(on ? 0 : 1, this.ctx.currentTime, on ? 0.05 : 0.1); }
+  setPaused(on) { const was = this.paused; this.paused = !!on; if (this.th && was !== this.paused) this.holdTheme(this.paused); if (this.started) this.outG.gain.setTargetAtTime(on ? 0 : 1, this.ctx.currentTime, on ? 0.05 : 0.1); }
 
   // ---- generic voices ------------------------------------------------
   tone(freq, t, dur, { type = 'sine', vol = 0.2, dest = this.sfx, attack = 0.01, slideTo = 0, lp = 0, vib = 0 } = {}) {
@@ -462,12 +464,105 @@ export class GameAudio {
   rope() { if (!this.started) return; const t = this.ctx.currentTime; this.play('rope', this.near(0)); this.noise(t, 0.16, { vol: 0.18, freq: 900, slideTo: 4200, q: 3 }); this.tone(520, t + 0.1, 0.12, { type: 'triangle', vol: 0.08 }); }
   callSkiff() { if (!this.started) return; const t = this.ctx.currentTime; this.tone(440, t, 0.5, { type: 'triangle', vol: 0.18, slideTo: 880 }); this.tone(60, t + 0.3, 2.4, { type: 'sawtooth', vol: 0.2, slideTo: 140, lp: 500, attack: 1.2 }); }
 
+  // ---- the ending (design/ending.md) ------------------------------------
+  // shardLeave to beamLight are called once each, on their beats; endTheme(false) ends whatever of it is still going.
+  // From the shard on, the music of the flight is silent and the engine low.
+  // A bowed string, computed: two saws a little apart (one weaker, or they would cancel in slow beats), a vibrato that comes late, held until `dur` and then let go.
+  // m: MIDI note; to: the note it slides to.
+  bow(t, dur, m, vol, dest, { to = m, a = 0.5, rel = 0.6, lp = 1100 } = {}) {
+    const ctx = this.ctx, f = ctx.createBiquadFilter(), g = ctx.createGain(), l = ctx.createOscillator(), lg = ctx.createGain(), end = t + dur + rel;
+    a = Math.min(a, dur / 2); f.type = 'lowpass'; f.frequency.value = lp; f.Q.value = 0.4;
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + a); g.gain.setValueAtTime(vol, t + dur); g.gain.linearRampToValueAtTime(0, end);
+    l.frequency.value = 4.6 + Math.random() * 0.6; lg.gain.setValueAtTime(0, t); lg.gain.linearRampToValueAtTime(9, t + Math.min(dur, 1.6)); l.connect(lg); l.start(t); l.stop(end + 0.05);   // 9 cents
+    for (const [det, k] of [[-3, 1], [6, 0.45]]) { const o = ctx.createOscillator(), og = ctx.createGain(); og.gain.value = k * 1.3; o.type = 'sawtooth'; o.frequency.setValueAtTime(mtof(m), t); if (to !== m) o.frequency.exponentialRampToValueAtTime(mtof(to), t + dur); o.detune.value = det; lg.connect(o.detune); o.connect(og); og.connect(f); o.start(t); o.stop(end + 0.05); }
+    f.connect(g); g.connect(dest);
+  }
+  // The recorded string (a C2), one bow after another for as long as the note lasts, every other one backwards.
+  // Only its first 2.7 s: after that the player's bow nearly stops. Without the file: the computed string.
+  cello(t, dur, m, vol, dest, { to = m, a = 0.5, rel = 0.6, lp = 1500 } = {}) {
+    if (!this.sounds.buf.has('cello')) { this.bow(t, dur, m, vol * 0.42, dest, { to, a, rel, lp: lp * 0.6 }); return; }
+    const all = dur + rel, turn = 0.5, rate = (x) => 2 ** ((m + (to - m) * Math.min(1, x / dur) - 36) / 12), n = Math.ceil((all - turn) / (2.6 / Math.max(rate(0), rate(dur)) - turn)), len = (all + (n - 1) * turn) / n;
+    for (let i = 0; i < n; i++) { const s = i * (len - turn), r0 = rate(s), r1 = rate(s + len); this.clip({ clip: 'cello', rate: [r0, r1], from: 0.1, to: 0.1 + len * (r0 + r1) / 2, rev: i % 2, in: i ? turn : a, out: i < n - 1 ? turn : rel, lp }, t + s, vol, 1, dest); }
+  }
+  // Struck metal. The lasting partials are octaves, fifths and twelfths, so that it is in tune with the theme; the two that are not die at once.
+  bell(t, m, vol, dest, len = 5) { for (const [p, v, d] of [[0.5, 0.5, 1], [1, 1, 0.9], [1.5, 0.3, 0.6], [2, 0.55, 0.6], [3, 0.3, 0.4], [4.07, 0.2, 0.12], [5.43, 0.15, 0.06]]) this.tone(mtof(m) * p, t, len * d, { vol: vol * v, attack: 0.004, dest }); }
+  // The chains of the anchor, far off.
+  chainCreak(pan, vol) { if (!this.ok(vol)) return; const t = this.ctx.currentTime, d = this.side(pan); if (this.play('chainCreak', d, vol)) return; this.tone(150, t, 0.9, { type: 'sawtooth', vol: 0.09 * vol, slideTo: 105, lp: 800, vib: 22, attack: 0.1, dest: d }); }
+  // The shard floats across: one held G, thin and high, for as long as it is on its way.
+  shardLeave() { if (!this.started) return; this.ending = true; const t = this.ctx.currentTime; this.bow(t, 1.8, 67, 0.05, this.sfx, { a: 0.7, rel: 0.5, lp: 1800 }); this.tone(mtof(79), t, 2.3, { vol: 0.03, attack: 0.9 }); this.tone(mtof(86), t + 0.3, 2, { vol: 0.012, attack: 0.9 }); }
+  // It goes into the keel: stone set in stone, and the deep C of the whole anchor under it.
+  shardHome() {
+    if (!this.started) return; this.ending = true; const t = this.ctx.currentTime, d = this.side(0);
+    if (!this.play('shardHome', d)) this.noise(t, 0.25, { vol: 0.5, type: 'lowpass', freq: 500, slideTo: 120, dest: d });
+    this.tone(110, t, 0.5, { vol: 0.4, slideTo: 36, dest: d }); for (const [m, v] of [[36, 0.16], [43, 0.09], [48, 0.06]]) this.tone(mtof(m), t + 0.05, 2.6, { type: 'triangle', vol: v, attack: 0.12, dest: d });
+  }
+  // A ring locks (0, 1, 2: inner first). The clockwork starts with the first and is a little stronger for each.
+  ringLock(i = 0) {
+    if (!this.started) return; this.ending = true; const t = this.ctx.currentTime, d = this.side(0); i = Math.max(0, Math.min(2, i | 0));
+    if (!this.play('ringLock', d)) this.noise(t, 0.12, { vol: 0.5, type: 'lowpass', freq: 1400, slideTo: 300, dest: d });
+    this.tone(120, t, 0.35, { vol: 0.3, slideTo: 40, dest: d }); this.bell(t, RINGS[i], 0.17, d);
+    this.rings = Math.max(this.rings, i + 1); if (!this.clock && !this.th) this.startClock(1);
+  }
+  // One beat of the clockwork a second, until the theme takes it over.
+  startClock(sec) { let n = 0; const beat = (late) => { this.tick(this.ctx.currentTime, n++, 0.5 + this.rings / 6, this.restG); this.cues.push(this.clock = [1 + late, beat]); }; this.cues.push(this.clock = [sec, beat]); }
+  tick(t, n, k, dest) { const odd = n % 2; this.noise(t, 0.03, { vol: 0.16 * k, freq: odd ? 2100 : 2900, q: 5, dest }); this.tone(odd ? 784 : 1047, t, 0.06, { type: 'triangle', vol: 0.016 * k, attack: 0.002, dest }); }
+  // What hung in the chains falls past you: from the side it comes from (pan) over to the other ear, close by. Everything
+  // else stops with it, and for a second after it there is nothing at all. Returns its length in seconds.
+  endFall(pan = 0) {
+    if (!this.started) return 0; this.ending = true; const t = this.ctx.currentTime, len = 1.4, from = pan > 0 ? 0.9 : -0.9, d = this.dry(from), g = this.ctx.createGain(); g.connect(d);
+    this.stillT = len + 1; this.glide(this.restG.gain, 0, 0.1);
+    d.pan.setValueAtTime(from, t + 0.2); d.pan.linearRampToValueAtTime(-from, t + 1);
+    g.gain.setValueAtTime(0.55, t); g.gain.linearRampToValueAtTime(1, t + 0.55); g.gain.setValueAtTime(1, t + 0.7); g.gain.linearRampToValueAtTime(0, t + len);
+    if (!this.play('endFall', g)) this.tone(900, t, 1.3, { type: 'sawtooth', vol: 1.1, slideTo: 380, lp: 2600, vib: 28, attack: 0.05, dest: g });
+    this.wet(t, 1.35, 1500, 300, 0.8, g, 11, 0.8);   // the air it drags along
+    return len;
+  }
+  // The beam: a swell out of the silence on G and D, open, waiting for the theme.
+  beamLight() {
+    if (!this.started) return; this.ending = true; const t = this.ctx.currentTime, d = this.side(0); this.stillT = 0; this.glide(this.restG.gain, 1, 0.1);
+    for (const [m, v] of [[31, 0.19], [43, 0.13]]) this.cello(t, 2.6, m, v, d, { a: 1.6, rel: 1.6 });
+    this.bow(t, 2.6, 50, 0.035, d, { a: 1.6, rel: 1.6, lp: 700 }); this.tone(mtof(31), t, 4.2, { vol: 0.14, attack: 1.7, dest: d }); this.wet(t, 4, 200, 900, 0.12, d, 3, 0.6);
+  }
+  // The theme (THEME in sounds.js), round and round until told to stop. Each bar is asked for by the one before it, among the
+  // cues, so it follows the game's time; its notes are then set on the audio clock. Asking for it twice changes nothing.
+  endTheme(on) {
+    if (!this.started || (on && this.th)) return;
+    this.cues = this.cues.filter((c) => c !== this.clock && c !== this.th?.cue); this.clock = null;
+    if (on) { this.ending = true; if (this.stillT <= 0) this.glide(this.restG.gain, 1, 0.1); this.th = { n: 0, cue: null, out: null }; this.themeBar(0); return; }
+    if (this.th) this.closeTheme(1.1);
+    this.th = null; this.ending = false; this.rings = 0; this.stillT = 0; this.glide(this.restG.gain, 1, 0.3);
+  }
+  themeBar(late) { const th = this.th; this.cues.push(th.cue = [THEME.bar + late, (l) => { th.n++; this.themeBar(l); }]); if (!this.paused) this.playBar(-late); }
+  // Fades what is sounding. Its notes end by themselves within a bar.
+  closeTheme(sec) { const o = this.th.out, t = this.ctx.currentTime; this.th.out = null; if (!o) return; o.gain.cancelScheduledValues(0); o.gain.setValueAtTime(o.gain.value, t); o.gain.linearRampToValueAtTime(0, t + sec); }
+  // A pause: the notes cannot be frozen, so they are let go, and what was left of the bar is played when the game goes on.
+  holdTheme(on) { if (on) this.closeTheme(0.2); else this.playBar(THEME.bar - this.th.cue[0]); }
+  // The bar we are in, from `skip` seconds into it.
+  playBar(skip) {
+    const th = this.th, now = this.ctx.currentTime + 0.01, t0 = now + 0.09 - skip, i = th.n % THEME.bars.length, b = THEME.bars[i], first = th.n < THEME.bars.length;
+    if (!th.out) { th.out = this.ctx.createGain(); th.out.gain.value = THEME.gain; th.out.connect(this.restG); th.out.connect(this.nearSend); }
+    const out = th.out, k = b.k * (first ? 1 : THEME.soft);
+    const each = (list, fn) => { for (const [at, dur, m, v] of list) { const s = Math.max(now, t0 + at), left = t0 + at + dur - s; if (left > 0.25) fn(s, left, m, v * k); } };
+    each(b.low, (t, d, m, v) => this.cello(t, d, m, 0.24 * v, out));
+    each(b.mid, (t, d, m, v) => this.bow(t, d, m, 0.03 * v, out, { a: 0.9, lp: 700 }));
+    each(b.tune, (t, d, m, v) => { this.bow(t, d, m, 0.05 * v, out, { a: 0.35, rel: 0.5, lp: 1500 }); });
+    for (const [at, m, v] of b.bell || []) if (t0 + at >= now) this.bell(t0 + at, m, 0.02 * v * k, out, 3.5);
+    for (let n = 0; n < THEME.bar; n++) if (t0 + n >= now) this.tick(t0 + n, n, first ? 1 : THEME.soft, out);
+    if (th.n) return;
+    const { hold, slide, notes } = THEME.wrong;   // held, then the slide down into the G, which it joins and leaves with
+    for (const [m, to, v] of notes) {
+      each([[0, hold, m, v]], (t, d, m, v) => this.cello(t, d, m, 0.24 * v, out, { rel: 0.3 }));
+      each([[hold, slide, m, v]], (t, d, m, v) => this.cello(t, d, m + (to - m) * (1 - d / slide), 0.24 * v, out, { to, a: 0.3 }));
+    }
+  }
+
   // Everything timed here stands still while the game is paused.
   timers(dt, p) {
     for (const c of this.cues) c[0] -= dt;
-    const due = this.cues.filter((c) => c[0] <= 0); if (due.length) { this.cues = this.cues.filter((c) => c[0] > 0); for (const c of due) c[1](); }
+    const due = this.cues.filter((c) => c[0] <= 0); if (due.length) { this.cues = this.cues.filter((c) => c[0] > 0); for (const c of due) c[1](c[0]); }   // each is told how late it is
     this.enterT = Math.max(0, this.enterT - dt); this.stoneT = Math.max(0, this.stoneT - dt); this.caughtT = Math.max(0, this.caughtT - dt);
     if (this.hushT > 0 && (this.hushT -= dt) <= 0) this.glide(this.hushG.gain, this.air, this.air < 1 ? 2 : 1.5);
+    if (this.stillT > 0 && (this.stillT -= dt) <= 0) this.glide(this.restG.gain, 1, 0.3);
     if (this.duckT > 0 && (this.duckT -= dt) <= 0) this.glide(this.duckG.gain, 1, 0.25);
     // A pebble you did not touch, 1 to 2 s after you stop: five in the whole maze, never with a beast near or a stone in the air.
     const s = this.pebble; if (!this.inMaze || !p.maze) return;
@@ -484,10 +579,11 @@ export class GameAudio {
     const ctx = this.ctx, t = ctx.currentTime, sp = Math.min(1, p.speed / 60), day = 1 - p.abyss;
     const set = (param, v, tc = 0.15) => param.setTargetAtTime(v, t, tc);
     this.timers(dt, p);
+    if (p.maze && this.ending) this.endTheme(false);   // a new game, whoever forgot to say so
     // music and engine low enough that flying is never louder than a scare; no music at all in chapter 2
-    set(this.music.gain, p.maze ? 0 : 0.33 * (0.25 + 0.75 * Math.min(1, sp * 1.4)) * day * (p.power > 0.2 ? 1 : 0.35), 0.6);
+    set(this.music.gain, p.maze || this.ending ? 0 : 0.33 * (0.25 + 0.75 * Math.min(1, sp * 1.4)) * day * (p.power > 0.2 ? 1 : 0.35), 0.6);
     set(this.padF.frequency, 350 + sp * 2200 + p.flow * 1200 + p.boost * 1500, 0.3);
-    set(this.engG.gain, 0.42 * p.engine * (0.05 + 0.1 * sp + 0.06 * p.boost) * (0.5 + 0.5 * day + p.abyss * 0.6));
+    set(this.engG.gain, (this.ending ? 0.12 : 0.42) * p.engine * (0.05 + 0.1 * sp + 0.06 * p.boost) * (0.5 + 0.5 * day + p.abyss * 0.6));
     set(this.engF.frequency, 90 + sp * 500 + p.boost * 500);
     for (const o of this.eng) set(o.frequency, 42 + p.engine * 14 + sp * 70 + p.boost * 30, 0.1);
     set(this.abyG.gain, p.maze ? 0 : p.abyss * 0.5, 0.8);   // the maze has its own bed
@@ -500,7 +596,7 @@ export class GameAudio {
     while (this.nextT < t + 0.12) {
       const st = this.step++, nt = this.nextT; this.nextT += s16;
       if (st % 32 === 0) { this.chord = (this.chord + 1) % CHORDS.length; CHORDS[this.chord].forEach((n, i) => this.pad[i].forEach((o) => o.frequency.setTargetAtTime(mtof(n), nt, 0.25))); }
-      if (day < 0.05 || p.maze) continue;
+      if (day < 0.05 || p.maze || this.ending) continue;
       const ch = CHORDS[this.chord];
       // arpeggio: denser and higher as Flow builds
       const dens = 0.18 + p.flow * 0.5 + sp * 0.3;

@@ -89,8 +89,38 @@ export const EVENTS = {
   boardCreak: { lufs: -28, gain: [0.38, 0.43], takes: [[L('creak-1', 0.87), L('step-1', 0.7, { lp: 500, db: -4 })], [L('creak-2', 0.87), L('step-1', 0.7, { lp: 500, db: -4 })]] },
   boardKnock: { lufs: -32, gain: 0.76, takes: [[L('step-1', 0.7, { lp: 500 })]] },
   bodyFall: { lufs: -26, gain: 0.62, takes: [[L('mud-b', 0.45, { lp: 700 }), L('rock-1', 0.5, { at: 0.05, lp: 600 }), L('bones', 0.6, { at: 0.08, lp: 1500, db: -10 })]] },
+  // ---- the ending: what is struck. The rest of each sound is computed on top of it (audio.js)
+  chainCreak: { lufs: -27, gain: [0.33, 0.35], takes: [
+    [L('creak-1', 0.42, { lp: 1100 }), L('bars-b', 0.5, { at: 0.5, lp: 900, db: -14 })],
+    [L('creak-2', 0.36, { lp: 1100 }), L('creak-1', 0.36, { at: 0.55, lp: 900, db: -5 })]] },
+  shardHome: { lufs: -23, gain: 0.6, takes: [[L('rock-1', 0.42, { lp: 900 }), L('step-1', 0.4, { at: 0.02, lp: 400 }), L('knock', 0.4, { at: 0.1, lp: 600, db: -4 })]] },
+  ringLock: { lufs: -20, gain: 0.6, takes: [[L('knock', 0.6, { lp: 1800 }), L('step-1', 0.45, { lp: 500 }), L('rock-6', 0.5, { at: 0.03, lp: 2200, db: -8 })]] },
+  // the Stare's own cry: over within 1.4 s at any speed play() draws, so that the silence after it is a whole second
+  endFall: { lufs: -17, gain: 1.3, takes: [[L('scream', [0.8, 0.52], { out: 0.3 }), L('stab', 1.15, { to: 1.2, db: -9, out: 0.3 })]] },
 };
 export const LOOP_GAIN = { bed: 0.0864, deep: 0.11, wind: 0.11 };
+
+// The music of the ending, as notes: ten bars of 4 s in C, one crotchet a second, in step with the clockwork.
+// The wrong chord of the maze is a G and an A flat of the same low string, rubbing. `wrong` is that chord, on the first pass
+// only: its A flat slides down into the G, and what was wrong turns out to be the way home to C (bar 8).
+// A note: [seconds into the bar, seconds, MIDI note, strength]. low: the recorded string, whose loudest partial is the twelfth,
+// so it goes in octaves on the root and never on the fifth (that would ring a second); mid and tune: computed strings;
+// bell: the clocks strike. k: how strong the bar is; soft: all of it from the second pass on, under the card.
+export const THEME = { bar: 4, gain: 1, soft: 0.7,
+  wrong: { hold: 2.2, slide: 1.8, notes: [[32, 31, 0.8], [44, 43, 0.5]] },   // [from, to, strength]
+  bars: [
+    { k: 0.55, low: [[0, 4, 31, 1], [0, 4, 43, 0.6]], mid: [], tune: [] },
+    { k: 0.6, low: [[0, 4, 36, 1], [0, 4, 48, 0.4]], mid: [[0, 4, 52, 0.5]], tune: [[0, 3, 55, 1], [3, 1, 60, 0.8]] },
+    { k: 0.7, low: [[0, 4, 33, 1], [0, 4, 45, 0.5]], mid: [[0, 4, 52, 0.6], [0, 4, 57, 0.6]], tune: [[0, 3, 64, 1], [3, 1, 62, 0.8]] },
+    { k: 0.82, low: [[0, 4, 29, 1], [0, 4, 41, 0.7]], mid: [[0, 4, 53, 0.7], [0, 4, 60, 0.7]], tune: [[0, 3, 69, 1], [3, 1, 67, 0.8]] },
+    { k: 0.92, low: [[0, 4, 36, 1], [0, 4, 48, 0.6]], mid: [[0, 4, 55, 0.8], [0, 4, 60, 0.7]], tune: [[0, 3, 67, 1], [3, 1, 72, 0.9]] },
+    { k: 1, low: [[0, 4, 29, 1], [0, 4, 41, 0.8]], mid: [[0, 4, 57, 0.8], [0, 4, 60, 0.8], [0, 4, 65, 0.6]], tune: [[0, 2, 72, 1], [2, 2, 76, 1]] },
+    { k: 0.95, low: [[0, 4, 31, 1], [0, 4, 43, 0.8]], mid: [[0, 4, 55, 0.8], [0, 2, 60, 0.9], [2, 2, 59, 0.8]], tune: [[0, 3, 74, 1], [3, 1, 71, 0.8]] },
+    { k: 0.9, low: [[0, 4, 36, 1], [0, 4, 48, 0.6]], mid: [[0, 4, 55, 0.7], [0, 4, 60, 0.7], [0, 4, 64, 0.8]], tune: [[0, 4, 72, 1]], bell: [[0, 72, 1], [1, 79, 0.6]] },
+    { k: 0.72, low: [[0, 4, 29, 1], [0, 4, 41, 0.6]], mid: [[0, 4, 57, 0.7], [0, 4, 60, 0.6]], tune: [[0, 2, 69, 1], [2, 2, 65, 0.9]] },
+    { k: 0.6, low: [[0, 4, 36, 1], [0, 4, 48, 0.4]], mid: [[0, 4, 55, 0.7], [0, 4, 60, 0.5]], tune: [[0, 4, 64, 0.9]], bell: [[0, 72, 0.6]] },
+  ] };
+export const RINGS = [43, 48, 52];   // the three rings lock on G, C and E, the chord the theme comes home to
 
 // The clicks of the Listener: only the first take is a clean click, the others ring on, so each gets its own falling envelope.
 function clicks(a, b, gap, tc) {

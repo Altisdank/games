@@ -1,7 +1,7 @@
 // Measures the sound: every method rendered offline in a headless browser, its loudest 400 ms (LUFS) and peak against the
 // table in src/sounds.js, then the comparisons the game depends on. Nobody listens here: this says how loud, not how good.
 // It loads the sound modules, not the game: who calls a sound, and how often, is not tested (part 1 names what nobody calls).
-//   node tests/sound.mjs           about a minute; fails on clipping, silence, NaN, missing files, a sound off its level
+//   node tests/sound.mjs           about two minutes; fails on clipping, silence, NaN, missing files, a sound off its level
 //   node tests/sound.mjs --tune    also prints the gain each take and each loop would need to hit its target
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
@@ -107,12 +107,14 @@ const CASES = [
   ['stepWalk', "a.footstep(false, 'walk')", 0.4], ['stepRun', "a.footstep(true, 'run')", 0.4], ['stepSneak', "a.footstep(false, 'sneak')", 0.4], ['wetWalk', "a.footstep(false, 'walk', 'wet')", 0.5], ['wetRun', "a.footstep(true, 'run', 'wet')", 0.5], ['wetSneak', "a.footstep(false, 'sneak', 'wet')", 0.5], ['friendStep', "a.friendStep(0, 1)", 0.4],
   ['grab', "a.grab()", 0.8], ['rope', "a.play('rope', a.near(0))", 0.4, 1], ['checkpoint', "a.play('checkpoint', a.near(0))", 1.8, 1], ['caughtOpen', "a.play('caughtOpen', a.dry(0))", 1, 1], ['caughtSnap', "{ a.play('caughtSnap', a.dry(0)); a.tone(160, a.ctx.currentTime + 0.02, 0.18, { vol: 0.45, slideTo: 50, dest: a.dry(0) }); }", 0.5], ['caughtBreath', "a.breath()", 1.1],
   ['chord', "a.wrongChord()", 7], ['wail', "a.wail()", 2.8], ['behind', "a.behind(0)", 1.6], ['drip', "a.drip(0, 1)", 1], ['knock', "a.knock(0, 1)", 1.8], ['scrape', "a.scrape(0, 1)", 2.6], ['drag', "a.drag(0, 1)", 3.6], ['pebble', "a.play('pebble', a.dry(0))", 0.5, 1],
+  ['chainCreak', "a.chainCreak(0, 1)", 1.8], ['shardHome', "a.shardHome()", 3], ['ringLock', "a.ringLock(1)", 5], ['endFall', "a.endFall(0)", 1.6],
 ];
 // ---- computed sounds: [name, the call, seconds, lowest, highest LUFS, with the files]
 const COMPUTED = [
   ['heartbeat, first', 'a.heartbeat(0.31)', 0.5, -38, -30], ['heartbeat, full', 'a.heartbeat(1)', 0.5, -28, -21], ['pant', 'a.pant(1)', 1, -32, -22], ["gasp", "a.fearVoice('gasp')", 0.6, -32, -20], ["cry", "a.fearVoice('cry')", 1, -32, -20], ["sob", "a.fearVoice('sob')", 0.8, -34, -22], ["whimper", "a.fearVoice('whimper')", 1.2, -34, -22], ["moan", "a.fearVoice('moan')", 1.4, -34, -22],
   ['hold: catch', "a.holdBreath('catch')", 0.5, -42, -28], ['hold: release', "a.holdBreath('release')", 1.1, -44, -28], ['torch on', 'a.torch(true)', 0.5, -37, -31], ['torch off', 'a.torch(false)', 0.4, -42, -34], ['throw', 'a.stoneThrow()', 0.4, -46, -36], ['you fall', 'a.playerFall()', 1.5, -23, -17], ['scan in the maze', 'a.scanPing(1)', 2.4, -24, -17],
   ['step, chapter 1', 'a.footstep(false)', 0.3, -46, -36], ['rope', 'a.rope()', 0.5, -44, -28], ['rope, no files', 'a.rope()', 0.5, -44, -28, false], ['checkpoint, all', 'a.checkpoint()', 2.5, -37, -30], ['checkpoint, no files', 'a.checkpoint()', 2.5, -44, -30, false],
+  ['the shard leaves', 'a.shardLeave()', 2.6, -36, -26], ['the beam', 'a.beamLight()', 5, -28, -20], ['the beam, no files', 'a.beamLight()', 5, -30, -20, false],
 ];
 
 await part('1 files', async () => {
@@ -395,7 +397,97 @@ await part('12 the limiter, pause and volume', async () => {
   check(Math.abs(r.half + 12) < 0.5, `half volume is ${f(r.half)} dB`);
 });
 
-await part('13 files that fail', async () => {
+await part('13 the ending', async () => {
+  // The beats as design/ending.md has them; the sky is where the theme begins.
+  const r = await ask('the ending', async () => {
+    const out = {}, M = (b, a, z, o) => measure(b, a, z, o).lufs, E = { speed: 0, flow: 0, boost: 0, abyss: 0, power: 1, maze: false, engine: 1 }, T0 = 1;
+    const BEATS = [[1.5, (a) => a.chainCreak(-0.5, 0.6)], [3.5, (a) => a.shardLeave()], [5.5, (a) => a.shardHome()], [7, (a) => a.ringLock(0)], [8.3, (a) => a.ringLock(1)], [9.6, (a) => a.ringLock(2)], [10.6, (a) => a.endFall(-0.4)], [13, (a) => a.beamLight()], [14, (a) => a.endTheme(true)]];
+    const at = (k, t) => k === Math.round((T0 + t) * 30);   // T0: the limiter settles first
+    const whole = async (dur, o) => render(dur, (a, t, k) => { a.update(1 / 30, E); for (const [b, fn] of BEATS) if (at(k, b)) fn(a); }, o);
+    const curve = (b, a, z, w = 1) => { const c = []; for (let t = a; t + w <= z + 0.01; t += w) c.push(+M(b, t, t + w, { mean: true }).toFixed(1)); return c; };
+    for (const clips of [true, false]) {
+      const b = await whole(60, { clips }), m = measure(b);
+      out[clips ? 'files' : 'computed'] = { peak: m.peak, bad: m.bad, lufs: m.lufs, rings: [7, 8.3, 9.6].map((t) => M(b, T0 + t, T0 + t + 1)), fall: M(b, T0 + 10.6, T0 + 12), still: M(b, T0 + 12.05, T0 + 12.98), beam: M(b, T0 + 13, T0 + 14), curve: curve(b, T0 + 14, T0 + 58, 2) };
+    }
+    // The cry crosses over: left against right at its start and near its end, from either side.
+    out.ears = [];
+    for (const pan of [-0.4, 0.4]) { const b = await render(3, (a, t, k) => { a.update(1 / 30, E); if (k === 9) a.endFall(pan); }), e = (c, a, z) => { const x = b.getChannelData(c); let s = 0; for (let i = Math.round(a * SR); i < z * SR; i++) s += x[i] * x[i]; return s; }, side = (a, z) => 10 * Math.log10(e(1, a, z) / e(0, a, z)); out.ears.push([side(0.32, 0.6), side(1.2, 1.5)]); }
+
+    // The theme by itself: no ticks and no engine, so that a click or a hole in it shows.
+    const mute = (a) => { a.engG.disconnect(); a.music.disconnect(); }, alone = (a) => { mute(a); a.tick = () => {}; };
+    const fft = (x, i0, n) => { const re = new Float64Array(n), im = new Float64Array(n); for (let i = 0, j = 0; i < n; i++) { re[j] = (x[i0 + i] || 0) * (0.5 - 0.5 * Math.cos(2 * Math.PI * i / n)); let b = n >> 1; while (j & b) { j ^= b; b >>= 1; } j |= b; } for (let len = 2; len <= n; len <<= 1) for (let i = 0; i < n; i += len) for (let k = 0; k < len / 2; k++) { const w = -2 * Math.PI * k / len, c = Math.cos(w), s = Math.sin(w), p = i + k, q = p + len / 2, a = re[q] * c - im[q] * s, b = re[q] * s + im[q] * c; re[q] = re[p] - a; im[q] = im[p] - b; re[p] += a; im[p] += b; } return re.map((v, i) => v * v + im[i] * im[i]).slice(0, n / 2); };
+    const N = 65536, band = (p, m, ct = 30) => { const f0 = 440 * 2 ** ((m - 69) / 12), a = Math.floor(f0 * 2 ** (-ct / 1200) * N / SR), z = Math.ceil(f0 * 2 ** (ct / 1200) * N / SR); let s = 0; for (let i = a; i <= z; i++) s = Math.max(s, p[i]); return 10 * Math.log10(s + 1e-12); };
+    const chroma = (p) => { const c = Array(12).fill(0); for (let i = Math.round(60 * N / SR); i < 2000 * N / SR; i++) { const m = 69 + 12 * Math.log2(i * SR / N / 440); c[((Math.round(m) % 12) + 12) % 12] += p[i]; } const s = c.reduce((a, b) => a + b); return c.map((v) => v / s); };
+    out.theme = {};
+    for (const clips of [true, false]) {
+      const b = await render(84, (a, t, k) => { a.update(1 / 30, E); if (k === 30) a.endTheme(true); }, { clips, before: alone }), x = b.getChannelData(0), at = (t) => Math.round((T0 + t) * SR), o = out.theme[clips ? 'files' : 'computed'] = {};
+      o.curve = curve(b, T0 + 1, T0 + 81, 1); o.bars = curve(b, T0 + 0.1, T0 + 80.1, 4); o.loud = M(b, T0, T0 + 80); o.lap = measure(b, T0, T0 + 80, { laptop: true }).lufs; o.lapStart = measure(b, T0, T0 + 4, { laptop: true }).lufs; o.peak = measure(b).peak;
+      // A click is a burst over 5 kHz that a string cannot make: the loudest 3 ms there against the middle one of the second round it.
+      const hp = new Float32Array(x.length); { const w = 2 * Math.PI * 5000 / SR, c = Math.cos(w), al = Math.sin(w) / 1.414, a0 = 1 + al; let x1 = 0, x2 = 0, y1 = 0, y2 = 0; for (let i = 0; i < x.length; i++) { const y = ((1 + c) / 2 * (x[i] - 2 * x1 + x2) + 2 * c * y1 - (1 - al) * y2) / a0; x2 = x1; x1 = x[i]; y2 = y1; y1 = y; hp[i] = y; } }
+      const w = 144, e = []; for (let i = at(0.3); i < at(81); i += w) { let s = 0; for (let j = 0; j < w; j++) s += hp[i + j] ** 2; e.push(10 * Math.log10(s / w + 1e-14)); }
+      o.click = [-200, 0, 0]; for (let i = 0; i < e.length; i++) { const mid = e.slice(Math.max(0, i - 167), i + 167).sort((a, b) => a - b), d = e[i] - mid[mid.length >> 1]; if (e[i] > -85 && d > o.click[0]) o.click = [d, 0.3 + i * w / SR, e[i]]; }
+      // The rub of the G and the A flat, in the first bar, gone in the second and in the second round; and C major at the end.
+      const rub = (t) => band(fft(x, at(t), N), 44), g = band(fft(x, at(0.5), N), 43); o.rub = [rub(0.5), rub(5), rub(41.5)].map((v) => v - g);
+      const c = chroma(fft(x, at(29.5), N)); o.home = c[0] + c[4] + c[7]; o.homeAll = c.map((v) => +v.toFixed(2));
+      const first = [0, 0]; for (let i = 0; i < 2; i++) first[i] = band(fft(x, at(20.4 + 2 * i), N), i ? 76 : 72); o.tune = first;
+    }
+
+    // Asked for twice: exactly the same sound. Stopped: silence within 2 s, and nothing of it a bar later.
+    const twice = async (two) => { reseed(4); return M(await render(12, (a, t, k) => { a.update(1 / 30, E); if (k === 30 || (two && (k === 60 || k === 200))) a.endTheme(true); }, { before: alone }), 1, 12, { mean: true }); }; out.twice = await twice(true) - await twice(false);
+    const stop = await render(24, (a, t, k) => { a.update(1 / 30, E); if (k === 30) { a.ringLock(0); a.endTheme(true); } if (k === 330) a.endTheme(false); }, { before: mute }); out.stop = { before: M(stop, 10, 11), after: M(stop, 13, 23.9) };
+    // A pause of 11 s early in a bar: the game's time stands still, and the bar goes on where it was.
+    const held = []; const pause = await render(30, (a, t, k) => { const on = k >= 180 && k < 510; if (k === 180) a.setPaused(true); if (k === 510) a.setPaused(false); if (!on) a.update(1 / 30, E); if (k === 30) a.endTheme(true); if (k === 179 || k === 520) held.push([a.th.n, a.th.cue[0]]); }, { before: alone });
+    out.pause = { before: M(pause, 5, 6), during: M(pause, 6.6, 16.9), after: curve(pause, 17.5, 29.5, 1), held };
+    // Mute and volume in the middle of it.
+    const vol = await render(22, (a, t, k) => { a.update(1 / 30, E); if (k === 30) a.endTheme(true); if (k === 390) a.setMuted(true); if (k === 450) a.setMuted(false); if (k === 510) a.setVolume(0.5); if (k === 645) a.setVolume(1); }, { before: alone }); out.vol = { before: M(vol, 12, 13, { mean: true }), muted: M(vol, 13.2, 14.9), back: M(vol, 15.2, 16.9, { mean: true }) }; localStorage.removeItem('aetheris-muted');
+    // At half volume the same music, 12 dB down.
+    const half = async (v) => { reseed(4); return M(await render(9, (a, t, k) => { a.update(1 / 30, E); if (k === 30) a.endTheme(true); if (k === 40) a.setVolume(v); }, { before: alone }), 4, 9, { mean: true }); }; out.half = await half(0.5) - await half(1);
+    // Skipped: the card at once, in the middle of the silence, and the theme is there. A new game in the maze ends it all.
+    const skip = await render(10, (a, t, k) => { a.update(1 / 30, k < 200 ? E : P); if (k === 30) a.ringLock(0); if (k === 60) a.endFall(0); if (k === 75) a.endTheme(true); if (k === 199) out.running = !!a.th; if (k === 203) out.maze = [a.th, a.clock, a.ending, a.cues.length]; }, { before: (a) => mute(a) }); out.skip = M(skip, 5, 6.6);
+
+    // Five endings in a row, one cut short, one paused: every source that was started has ended, and no timer is left.
+    let live = 0, made = 0, left = null; const track = (a) => { for (const m of ['createOscillator', 'createBufferSource']) { const real = a.ctx.constructor.prototype[m].bind(a.ctx); a.ctx[m] = () => { const s = real(); const go = s.start.bind(s); s.start = (...x) => { live++; made++; s.addEventListener('ended', () => { live--; }); return go(...x); }; return s; }; } };
+    await render(5 * 22 + 8, (a, t, k) => {
+      if (k === 1) { left = a.cues.length; track(a); a.nextT = 1e9; } const n = Math.floor(k / 660), kk = k % 660, stopped = n === 3 && kk >= 300 && kk < 360;
+      if (n === 3 && kk === 300) a.setPaused(true); if (n === 3 && kk === 360) a.setPaused(false); if (!stopped) a.update(1 / 30, E);
+      if (n < 5) { for (const [b, fn] of BEATS) if (kk === Math.round(b * 30) + 1 && !(n === 2 && b > 9)) fn(a); if (kk === (n === 2 ? 290 : 640)) a.endTheme(false); }
+      if (k === 5 * 660 + 230) out.left = { live, made, cues: a.cues.length - left, rest: a.restG.gain.value, th: a.th, clock: a.clock };
+    });
+    // Before the sound is started, and where there is none.
+    const cold = new GameAudio(); try { for (const [, fn] of BEATS) fn(cold); cold.endTheme(false); cold.setPaused(true); cold.setPaused(false); out.cold = cold.endFall(0) === 0 && cold.cues.length === 0 && !cold.th; } catch (e) { out.cold = String(e); }
+    // Everything there is at once.
+    for (const clips of [true, false]) out[clips ? 'worst' : 'worstBare'] = measure(await render(26, (a, t, k) => { a.update(1 / 30, E); if (k === 30) a.endTheme(true); if (k === 660) { a.shardLeave(); a.shardHome(); for (const i of [0, 1, 2]) a.ringLock(i); a.beamLight(); a.chainCreak(0, 1); a.relic(); a.voice('VESPER', 100); a.endFall(0); a.stillT = 0; a.glide(a.restG.gain, 1, 0.01); } }, { clips }));
+    return out;
+  }, null, 400);
+  if (!r) return;
+  const list = (c) => c.map((v) => v.toFixed(0)).join(' ');
+  for (const [n, e] of [['files', r.files], ['no files', r.computed]]) {
+    check(!e.bad && e.peak < -2.5 && !!scare && e.lufs < scare.lufs - 1, `the whole ending, ${n}: loudest ${f(e.lufs)}, peak ${f(e.peak)}: under the first scare${scare ? ` (${f(scare.lufs)})` : ', which was not measured'}`);
+    check(e.rings.every((v) => v > -24) && e.fall > Math.max(...e.rings) + 1 && e.still < -70 && e.beam > -40, `  rings ${e.rings.map(f).join(', ')}; the fall ${f(e.fall)}, then ${f(e.still)} for a second, the beam's first second ${f(e.beam)}`);
+    console.log(`      from the sky on, every 2 s: ${list(e.curve)}`);
+  }
+  check(r.ears[0][0] < -6 && r.ears[0][1] > 6 && r.ears[1][0] > 6 && r.ears[1][1] < -6, `the fall goes from ear to ear (right against left): ${r.ears.map((e) => e.map(f).join(' to ')).join(' dB; ')} dB`);
+  for (const [n, t] of Object.entries(r.theme)) {
+    const top = Math.max(...t.bars), jump = Math.max(...t.curve.slice(1).map((v, i) => Math.abs(v - t.curve[i])));
+    console.log(`      the theme alone, ${n}, every bar: ${t.bars.map(f).join(' ')}\n      every second: ${list(t.curve)}`);
+    check(t.loud < -18 && t.loud > -27 && t.peak < -6, `  loudest ${f(t.loud)} (laptop ${f(t.lap)}, its first bar ${f(t.lapStart)}), peak ${f(t.peak)}`);
+    check(t.bars[5] > t.bars[1] + 3 && Math.max(...t.bars.slice(0, 10)) === Math.max(...t.bars.slice(3, 7)) && t.bars[9] < top - 3 && t.bars[15] < t.bars[5] - 2, '  it grows to its fourth to seventh bar, sinks again, and is softer the second time round');
+    check(Math.min(...t.curve) > -48 && jump < 7, `  no holes: never under ${f(Math.min(...t.curve))}, at most ${f(jump)} dB from one second to the next`);
+    check(t.click[0] < 20, `  no clicks: the sharpest 3 ms over 5 kHz is ${f(t.click[0])} dB over its second (at ${f(t.click[1])} s, ${f(t.click[2])} dBFS)`);
+    check(t.rub[0] > -14 && t.rub[1] < t.rub[0] - 12 && t.rub[2] < t.rub[0] - 12, `  the wrong chord: its A flat against its G ${f(t.rub[0])} dB in the first bar, ${f(t.rub[1])} in the second, ${f(t.rub[2])} the second time round`);
+    check(t.home > 0.9, `  home: ${(t.home * 100).toFixed(0)} % of bar 8 is C, E and G (${t.homeAll.join(' ')})`);
+  }
+  check(Math.abs(r.twice) < 0.05, `asked for three times: ${r.twice.toFixed(2)} dB different from once`);
+  check(r.stop.before > -40 && r.stop.after < -70, `told to stop: ${f(r.stop.before)}, 2 s later and on ${f(r.stop.after)}`);
+  const [h0, h1] = r.pause.held; check(r.pause.during < -60 && h0[0] === h1[0] && Math.abs(h0[1] - h1[1]) < 0.5 && Math.min(...r.pause.after) > r.pause.before - 12, `a pause of 11 s: ${f(r.pause.before)}, ${f(r.pause.during)} while it lasts, then ${list(r.pause.after)}; bar ${h0[0] + 1} with ${h0[1].toFixed(1)} s left, after it bar ${h1[0] + 1} with ${h1[1].toFixed(1)}`);
+  check(r.vol.muted < -80 && r.vol.back > r.vol.before - 5 && Math.abs(r.half + 12) < 0.5, `muted ${f(r.vol.muted)}, and back ${f(r.vol.before)} -> ${f(r.vol.back)}; half volume ${f(r.half)} dB`);
+  check(r.skip > -45 && r.running && !r.maze[0] && !r.maze[1] && !r.maze[2] && r.maze[3] === 0, `skipped in the silence: the theme plays (${f(r.skip)}); a new game in the maze ends it`);
+  check(r.left.live === 0 && r.left.cues === 0 && r.left.made > 500 && r.left.rest > 0.99 && !r.left.th && !r.left.clock, `five endings: ${r.left.made} sources started, ${r.left.live} left, ${r.left.cues} timers left`);
+  check(r.cold === true, `before the sound is started: ${r.cold === true ? 'nothing happens' : r.cold}`);
+  check(r.worst.peak < -1 && r.worstBare.peak < -1 && !r.worst.bad, `all of it at once: ${f(r.worst.lufs)}, peak ${f(r.worst.peak)}; no files ${f(r.worstBare.lufs)}, ${f(r.worstBare.peak)}`);
+});
+
+await part('14 files that fail', async () => {
   // One file is not there (404): only what is built from it falls back to its computed sound.
   let r = null; lostFile = true;
   try {
