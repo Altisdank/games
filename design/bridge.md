@@ -64,7 +64,7 @@ When one dies, every living beast within 60 m along the floor:
 - is furious for 45 s: chase speed x1.12 (still slower than your run of 7.4), hears walking and running x1.3, gives up half as fast, searches 7 s.
 Sneaking and standing still and dark work exactly as before: the rules you learned never break. Caged ones only throw themselves at the bars. Being caught ends the fury, so a death never leads to a harder retry.
 
-The player must understand it without a manual: the howl, a line on the screen ("They know. Hide."), the heart beating harder, eyes and jaws redder and faster while it lasts.
+The player must understand it without a manual: the howl, a line on the screen ("They know. Go dark. Stand still."), the heart beating harder, eyes and jaws redder and faster while it lasts.
 
 ## Picking up and throwing must be obvious
 - Stones near you glint in a slow pulse and carry a small floating mark when within 6 m, also with the torch out.

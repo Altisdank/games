@@ -14,19 +14,21 @@ The second cloud session took over at commit `7d5d167`. What it has done is push
 | The bridge rooms (wishes 12 to 14), first build: two rooms, the lure over the edge, the fall, the fury, your own fall, creaking planks | `design/bridge.md` ("As built"), `tests/bridge.mjs` |
 | Two new picture prompts for the owner; the first (the maze corridor) was given to him in the chat | `design/chatgpt-prompts.md` |
 
-**In the air when this was written (not pushed: it lives in worktrees on the cloud machine and is lost if that machine goes)**
-Six builders, each with its own files, mending what the audits found (a seventh, MAZE-FIX, is merged): SOUND-FIX, CORE-FIX, UI-FIX, TEST-FIX, LOOKS-FIX (the creatures judged from pictures for the first time), and ART-MAZE (the maze made to look like the cellars of a drowned city in 2480, inside the rules of `design/art.md`). If their work is not in the git log after this commit, it was lost: the defects are still listed in `design/audit-2026-12-25/*.md` under "defects", and each builder's files are the package's files in the review's table.
+| Every builder's package merged, on top of the rooms: maze, sound, core, screen and keys, tests, creatures, and the maze's new look (the cellars of a drowned city) | `design/build-2026-12-25/fix-*.md`, `art-maze.md` |
+| Three second looks by agents that had built nothing (bridge rooms, core and screen, maze with sound and art) and their findings mended | `design/bridge.md` (last section), the commit messages |
 
-**Known to be broken at this commit**
-- Nothing that is known to fail in the tests: MAZE-FIX is merged, and `rules` (118), `movement` (88), `bridge` (63) and the ten smoke sections that play the maze pass on the 63-row grid. The rest of the suite has not been run since the merge.
+**The tests**: `node tests/run.mjs` runs everything (34 parts). The last run of the whole suite in one go was before the screen, art and creature packages (32 parts, 663 checks, 0 failed); after them every part has passed, but in several runs.
+
+**Known and left**
 - `PREFIX` in `src/network.js` is `v3`: enough for the next publish (the public page has v2 or older). Raise it again if the maze or the messages change after that publish.
 - A continued run (Continue on the start screen) does not remember which beasts are dead.
+- A beast can stand up to half a metre outside the planks at a bend of the second bridge room, mostly for less than a second. No mend was found that made nothing else worse.
+- A warning can cross the teeth of a beast 3.5 to 5 m away: its head fills the top centre of the screen.
 
 **Do next, in this order**
-1. Merge the builders' branches, apply their wiring lists, make the whole suite pass on the 63-row maze, push.
-2. A second agent checks each builder's package (nobody checks his own work), then the defects that are left are mended.
-3. Looks: the maze art pass, then the outdoor world and the title plate. Judge every change from pictures. Give the owner one picture prompt at a time (`design/chatgpt-prompts.md`); number 6, the bridge room, is next.
-4. Full verification (Open work 6 and the brief below): the whole suite, pictures looked at, a harsh first-time-player critic, the sound checked by numbers. Then the final report in Swedish.
+1. What the first-time-player critic finds.
+2. Looks: the outdoor world and the title plate (it still paints the old Stare). Judge every change from pictures. The owner has prompts 5 and 6 of `design/chatgpt-prompts.md`; the picture for the bridge room has not come back yet.
+3. The whole suite once more in one go, then the final report in Swedish.
 
 **Not checked by anybody, still:** how anything sounds, a real graphics card, a real phone or touch laptop, a real microphone, two real machines over the internet, and whether the bridge rooms frighten. The owner has to try those himself.
 
