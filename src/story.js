@@ -283,8 +283,8 @@ export class Story {
     return '';
   }
 
-  // On the near side of the fissure its own line goes before every lesson.
-  atFissure(g) { const z = this.foot.pos.z; return this.G.phase === 'foot' && g.key === 'city' && z > FISSURE_Z - 8 && z < FISSURE_Z + 40; }
+  // On the near side of the fissure its own line goes before every lesson, also when a friend has the shard already.
+  atFissure(g) { const z = this.foot.pos.z; return this.G.phase === 'foot' && (g.key === 'city' || g.key === 'hatch') && z > FISSURE_Z - 8 && z < FISSURE_Z + 40; }
 
   lessons(g, warned) {
     const { G, foot } = this;

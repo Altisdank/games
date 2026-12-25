@@ -350,6 +350,8 @@ function exitSkiff() {
   const side = skiff.yaw + Math.PI / 2;
   let x = skiff.pos.x - Math.sin(side) * 3.2, z = skiff.pos.z - Math.cos(side) * 3.2;
   if (world.wallFactor(x, z) > 0.25) { x = skiff.pos.x + Math.sin(side) * 3.2; z = skiff.pos.z + Math.cos(side) * 3.2; }
+  // Slid into the fissure, or out on the bridge nobody sees yet: out on the near side, or every fall ends where it began.
+  if (Math.abs(z - FISSURE_Z) < 40 && world.terrainHeight(x, z) < -165) { z = FISSURE_Z + 24; x = Math.max(centerX(z) - 12, Math.min(centerX(z) + 12, x)); }
   skiff.occupied = false; G.phase = 'foot'; G.cam = 'foot';
   foot.enter(x, z, skiff.yaw); foot.pos.y = world.groundAt(x, z, skiff.pos.y + 1);
   camera.fov = wide(TUNE.foot.fov); camera.updateProjectionMatrix(); shake = 0;

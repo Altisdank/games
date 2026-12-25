@@ -85,6 +85,7 @@ const VIEWS = [
   ['room2-bend', 5, 53, E, -0.25],
   ['room2-island', 8, 53, E, -0.2],
   ['room2-last', 11, 54, 0, -0.2],
+  ['room2-out', 8, 57, 0, 0, 0, 1.6],
   ['room2-back', 11, 57, N, -0.1],
   // the last chamber
   ['out-chamber', 8, 60, 0],

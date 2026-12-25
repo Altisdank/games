@@ -121,6 +121,9 @@ section('fissure', async () => {
   await W(page, 400); await shot(page, '12-fissure-dark');
   // running at it away from the bridge drops you, a running jump clears it
   const atFissure = () => ev(page, () => { const a = __aetheris, x = a.world.hiddens[0].mesh.position.x - 14; a.foot.place(x, a.world.terrainHeight(x, -978), -978, 0); });
+  // the dead skiff slid out over the gap: you step out on firm ground, not into a fall that never ends
+  const out = await ev(page, () => { const a = __aetheris, b = a.world.hiddens[0].mesh.position, was = a.skiff.pos.clone(), all = []; for (const dx of [0, -14, 9]) for (const dz of [-3, 0, 4]) { a.skiff.pos.set(b.x + dx, -160, b.z + dz); a.skiff.vel.set(0, 0, 0); a.exitSkiff(); const p = a.foot.pos; all.push([Math.round(p.z - b.z), a.world.terrainHeight(p.x, p.z) > -165]); } a.skiff.pos.copy(was); return all; });
+  check(out.every(([z, firm]) => firm && z > 8), `stepping out of a skiff that lies over the fissure puts you on the near side (${JSON.stringify(out)})`);
   await atFissure();
   await page.keyboard.down('w'); await page.keyboard.down('Shift');
   const told = await until(page, () => /run across/.test(document.getElementById('toast').textContent), null, 20, 'raf');
