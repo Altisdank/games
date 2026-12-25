@@ -17,7 +17,7 @@ export const PAL = {
 // ------------------------------------------------------------------ shared shader state
 // One set of uniforms for every patched material: the ink, the eye's adaptation to the dark, the scan.
 export const LOOK = {
-  uInk: { value: 1.2 },                 // hatch strokes per metre (outdoors 1.2, the Hollow 7)
+  uInk: { value: 1.2 },                 // hatch strokes per metre (outdoors 1.2, the Hollow 3)
   uInkOn: { value: 1 },
   uInkLo: { value: 0.03 }, uInkHi: { value: 0.2 },   // hatch where the lit colour is darker than this (linear)
   uAdapt: { value: 0 },                 // torch out: bone-grey added near the eye (max .06)
@@ -53,10 +53,10 @@ const inkFrag = (P, skin) => /* glsl */`
     float s0 = exp2(-lf), s1 = s0 * 0.5;
     float k1 = mix(lkInk(c1 * s0 + 0.12 * sin(c2 * s0 * 0.35)), lkInk(c1 * s1 + 0.12 * sin(c2 * s1 * 0.35)), fr);
     float k2 = mix(lkInk(c2 * s0 + 0.12 * sin(c1 * s0 * 0.35)), lkInk(c2 * s1 + 0.12 * sin(c1 * s1 * 0.35)), fr);
-    float far = smoothstep(0.05, 0.4, fwidth(vWPos.x) + fwidth(vWPos.y) + fwidth(vWPos.z));
+    float distant = smoothstep(0.05, 0.4, fwidth(vWPos.x) + fwidth(vWPos.y) + fwidth(vWPos.z));
     float lum = dot(col, vec3(0.3, 0.59, 0.11));
     float h = k1 * (1.0 - smoothstep(uInkLo, uInkHi, lum)) + k2 * (1.0 - smoothstep(uInkLo * 0.2, uInkHi * 0.25, lum));
-    h *= uInkOn * mix(0.6 + 0.4 * lkNoise(${P} * 2.3), 0.8, far);
+    h *= uInkOn * mix(0.6 + 0.4 * lkNoise(${P} * 2.3), 0.8, distant);
     ${skin ? '// skin: a weaker hatch, so a body is not drawn like the wall behind it, but a little stays under the torch\n    h = max(h * 0.4, k1 * 0.16 * uInkOn);' : ''}
     col = mix(col, col * 0.4, min(h, 1.0));
     // the dark-adapted eye: after the torch goes out, near stone comes back as a faint bone shape
@@ -73,20 +73,22 @@ export const INK_FRAG = inkFrag('vWPos', false);
 // has the colour of the wall behind it.
 const SKIN_FRAG = /* glsl */`#include <normal_fragment_maps>
   {
-    float fw = length(fwidth(vObj)), near = 1.0 - smoothstep(0.004, 0.02, fw), micro = 1.0 - smoothstep(0.0012, 0.004, fw);
+    // every screen-space difference is taken out here, before the branch: inside one they are undefined on some drivers
+    vec3 oX = dFdx(vObj), oY = dFdy(vObj), px = dFdx(-vViewPosition), py = dFdy(-vViewPosition);
+    float fw = length(abs(oX) + abs(oY)), closeUp = 1.0 - smoothstep(0.004, 0.02, fw), micro = 1.0 - smoothstep(0.0012, 0.004, fw);
     float blotch = lkNoise(vObj * 7.0 + 3.0) * 0.65 + lkNoise(vObj * 19.0) * 0.35;
     float dark = 0.0, wet = smoothstep(0.52, 0.72, blotch) * uSkin.y;
     diffuseColor.rgb *= 0.62 + 0.76 * blotch;
-    diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.05, 0.72, 0.78), smoothstep(0.35, 0.2, lkNoise(vObj * 11.0 + 9.0)));   // livid patches
-    if (near > 0.0) {
+    diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.05, 0.72, 0.78), 1.0 - smoothstep(0.2, 0.35, lkNoise(vObj * 11.0 + 9.0)));   // livid patches
+    if (closeUp > 0.0) {
       // the relief is measured at three points: differences between neighbouring pixels alone come in blocks of 2x2
-      float mask = smoothstep(0.3, 0.6, lkNoise(vObj * 5.0 + 20.0)) * uSkin.x, k = near * uSkin.w;
-      vec3 a = lkRelief(vObj), b = lkRelief(vObj + dFdx(vObj)), c = lkRelief(vObj + dFdy(vObj));
+      float mask = smoothstep(0.3, 0.6, lkNoise(vObj * 5.0 + 20.0)) * uSkin.x, k = closeUp * uSkin.w;
+      vec3 a = lkRelief(vObj), b = lkRelief(vObj + oX), c = lkRelief(vObj + oY);
       vec3 amp = k * vec3(0.0016 * mask, -0.0022, 0.0025);
       float pore = smoothstep(0.62, 0.9, lkNoise(vObj * 210.0)) * micro;
-      dark = near * (0.55 * a.x * mask + 0.5 * a.y + 0.35 * pore);
+      dark = closeUp * (0.55 * a.x * mask + 0.34 * a.y + 0.35 * pore);
       diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.42, 0.3, 0.4), min(dark, 0.85));
-      vec3 px = dFdx(-vViewPosition), py = dFdy(-vViewPosition), r1 = cross(py, normal), r2 = cross(normal, px);
+      vec3 r1 = cross(py, normal), r2 = cross(normal, px);
       float det = dot(px, r1);
       normal = normalize(abs(det) * normal - sign(det) * (dot(b - a, amp) * r1 + dot(c - a, amp) * r2));
     }

@@ -153,7 +153,7 @@ function buildSky(scene, sunDir) {
           float cw = fwidth(cl) * 1.5;
           float fill = smoothstep(0.5 - cw, 0.5 + cw, cl);
           float ink = 1.0 - smoothstep(0.0, cw * 1.5, abs(cl - 0.5));
-          vec3 cc = mix(lin(vec3(0.93, 0.9, 0.82)), lin(vec3(0.7, 0.66, 0.6)), smoothstep(0.52, 0.75, cl) * 0.0 + (1.0 - smoothstep(0.5, 0.62, cl)) * 0.6);
+          vec3 cc = mix(lin(vec3(0.93, 0.9, 0.82)), lin(vec3(0.7, 0.66, 0.6)), (1.0 - smoothstep(0.5, 0.62, cl)) * 0.6);
           c = mix(c, cc, fill); c *= 1.0 - 0.45 * ink;
         }
         // sun: flat disc, ink rim, engraved rays
@@ -567,9 +567,11 @@ export function createWorld(scene, { mobile = false } = {}) {
     scene.background = scene.fog.color;
     const day = 1 - t;
     sun.intensity = 3.2 * day * day;
-    // The one rule for the shadow map: never in the dark, and only every shadowEvery-th frame (a quality level sets it).
-    sun.shadow.needsUpdate = frame === 0 || (day > 0.05 && frame % api.shadowEvery === 0); frame++;
+    // The one rule for the shadow map: never in the dark, and only every shadowEvery-th frame (a quality level may set
+    // it; anything but a whole number from 1 up counts as 1, so the map never stands still by mistake).
+    sun.shadow.needsUpdate = frame === 0 || (day > 0.05 && frame % (Math.max(1, Math.round(api.shadowEvery)) || 1) === 0); frame++;
     if (!mirror.material.envMap && scene.environment) mirror.material.envMap = crystalMat.envMap = scene.environment;   // their own, or envMapIntensity is ignored
+    mirror.material.envMapIntensity = 0.9 * day; crystalMat.envMapIntensity = 1.4 * day;   // and with a map of their own the sky must be dimmed for them by hand: no daylight, nothing to give back
     hemi.intensity = cave ? cave.light : 0.7 * day + 0.6 * t;   // cold glow from far above, so the trench has shapes
     hemi.color.setHex(t > 0.5 ? 0x8a9aa6 : 0xd8e0e6);
     scene.environmentIntensity = day * 0.5;
