@@ -198,6 +198,17 @@ for (const [name, make, speed, len] of [['the Stare', stareBody, 6.2, 0.62 * 1.2
   const rest = turn(0, 0), right = turn(0.03, 0), still = turn(0, 0), down = turn(0, 0.03);
   assert(right[0] < rest[0] - 0.01 && right[2] < rest[2] - 0.01, `turning right, the torch and the stone hand fall behind to the left (${((right[0] - rest[0]) * 100).toFixed(1)} cm, ${((right[2] - rest[2]) * 100).toFixed(1)} cm)`);
   assert(down[1] > still[1] + 0.01, `looking down, they fall behind upward (${((down[1] - still[1]) * 100).toFixed(1)} cm)`);
+  // something has him: both hands are out of the picture in a fifth of a second, and come back after it; with reduced motion at once
+  const both = (calm, away, frames) => { hands.away = away; for (let i = 0; i < frames; i++) hands.update(1 / 60, 9, { near: 3, bob: 0, run: false, lookX: 0, lookY: 0, fear: 0, level: 1, busy: false, calm }); return `${hands.torch.visible},${hands.left.visible}`; };
+  const went = [both(false, true, 12), both(false, false, 30), both(true, true, 1), both(true, false, 1)].join(' ');
+  assert(went === 'false,false true,true false,false true,true' && Math.abs(hands.left.position.x - rest[2]) < 0.02, `a close-up sends both hands out of the picture and brings them back (torch, stone: ${went})`);
+  const cam = new THREE.PerspectiveCamera(55, 16 / 9, 0.1, 10); let x0 = 9, x1 = -9, bright = 0; hands.camera.updateMatrixWorld(true);
+  const stone = hands.stone, p = stone.geometry.attributes.position, q = V(0, 0, 0); hands.rig.updateMatrixWorld(true);
+  for (let i = 0; i < p.count; i++) { q.fromBufferAttribute(p, i).applyMatrix4(stone.matrixWorld).project(cam); x0 = Math.min(x0, q.x); x1 = Math.max(x1, q.x); }
+  assert(x1 - x0 < 0.16 && x1 - x0 > 0.08, `the stone takes ${((x1 - x0) * 50).toFixed(1)} % of the width of the picture (it was 12)`);
+  both(false, false, 1); for (let i = 0; i < 200; i++) hands.update(1 / 60, 9, { near: 3, bob: 0, run: false, lookX: 0, lookY: 0, fear: 0, level: 0, busy: false, calm: false });
+  const col = stone.geometry.attributes.color; for (let i = 0; i < col.count; i++) bright = Math.max(bright, col.getY(i) * hands.mat.color.g);
+  assert(bright < 0.02, `with the torch out the stone does not glow (brightest face ${bright.toFixed(3)} of 1)`);
 }
 
 // ---- the two close-ups (shots.js): where the head and the body are put, stepped at 60 frames a second
@@ -207,13 +218,14 @@ for (const [name, make, speed, len] of [['the Stare', stareBody, 6.2, 0.62 * 1.2
   globalThis.document = {};   // settings.js marks the page; creatures.js was built above, without one
   const { CloseShot } = await import('../src/shots.js'), { settings } = await import('../src/settings.js'), M = await import('../src/maze.js');
   // A player standing at (x, z) looking yaw, pitch, and one beast. Returns what the shot did to them after `secs`.
-  const stage = (kind, calm, x, z, yaw, pitch, bx, bz, type = 'watcher', aspect = 16 / 9) => {
+  const stage = (kind, calm, x, z, yaw, pitch, bx, bz, type = 'watcher', aspect = 16 / 9, as = ['side', 1]) => {
     settings.set('calm', calm);
-    const camera = new THREE.PerspectiveCamera(55, aspect, 0.1, 100), foot = { camera, pos: V(x, 0, z), vel: V(0, 0, 0), yaw, pitch, torchOn: true, light: { intensity: 30 }, dim: { position: V(0, 0.2, -1.6), intensity: 0, distance: 7 } };
+    const camera = new THREE.PerspectiveCamera(aspect < 1 ? 68 : 55, aspect, 0.1, 100), foot = { camera, pos: V(x, 0, z), vel: V(0, 0, 0), yaw, pitch, torchOn: true, light: { intensity: 30 }, dim: { position: V(0, 0.2, -1.6), intensity: 0, distance: 7 } };
     const e = { id: 'w0', kind: type, pos: V(bx, 0, bz), yaw: 0 }, shot = new CloseShot(foot, { list: [] });
-    const look = () => { camera.position.set(foot.pos.x, 1.7, foot.pos.z); camera.rotation.set(foot.pitch, foot.yaw, 0, 'YXZ'); shot.camera(camera); camera.updateMatrixWorld(true); };
-    shot.start(kind, e); look();
-    return { foot, e, shot, camera, step(secs) { for (let t = 0; t < secs; t += 1 / 60) { shot.update(1 / 60); look(); } return this; },
+    camera.position.set(x, 1.7, z);
+    const look = () => { camera.rotation.set(foot.pitch, foot.yaw, 0, 'YXZ'); shot.camera(camera); camera.updateMatrixWorld(true); };
+    shot.start(kind, e, as); look();
+    return { foot, e, shot, camera, step(secs) { for (let t = 0; t < secs; t += 1 / 60) { camera.position.set(foot.pos.x, 1.7, foot.pos.z); shot.update(1 / 60); look(); } return this; },
       // the neck joint, the middle and the tip of the snout, on the screen (-1..1 each way) and in the maze
       head() { const F = e.shot.face, len = type === 'watcher' ? 0.775 : 0.48, dir = F.look.clone().sub(F.pos).normalize(); return [0, 0.5, 1].map((k) => F.pos.clone().addScaledVector(dir, len * k)); } };
   };
@@ -233,14 +245,72 @@ for (const [name, make, speed, len] of [['the Stare', stareBody, 6.2, 0.62 * 1.2
     S = stage('catch', false, X, Z, 0, 0, X, Z - 1.2, type, 0.46).step(0.8);
     assert(onScreen(S), `an upright phone holds the whole head of the ${type === 'watcher' ? 'Stare' : 'Listener'} in a catch`);
   }
+  // every view of a catch, both ways round, both kinds
+  const VIEWS = ['side', 'above', 'low', 'near'], KIND = { watcher: 'the Stare', blind: 'the Listener' };
+  const lost = [], rock = [], clipped = [], sunk = [], turned = [], seen = new Map();
+  // `near` is about one point: the Stare's eye, the Listener's throat (head space, metres, the body's scale in it). The others hold the whole head.
+  const POINT = { watcher: V(0.065, 0.1175, 0.48), blind: V(0, -0.09, 0.26) }, spot = new THREE.Object3D();
+  const shows = (S, type, view, mirror) => {
+    if (view !== 'near') return onScreen(S);
+    const F = S.e.shot.face; spot.position.copy(F.pos); spot.lookAt(F.look); spot.rotateZ(F.roll); spot.updateMatrixWorld(true);
+    const p = POINT[type].clone(); p.x *= mirror; const q = spot.localToWorld(p).project(S.camera); return Math.abs(q.x) < 0.45 && Math.abs(q.y) < 0.45 && q.z < 1;
+  };
+  for (const type of ['watcher', 'blind']) for (const view of VIEWS) for (const mirror of [1, -1]) {
+    const as = [view, mirror], name = `${type} ${as}`;
+    for (const calm of [true, false]) for (const [how, aspect, yaw, pitch, x, z, bx, bz] of [
+      ['level', 16 / 9, 0, 0, X, Z, X, Z - 1.2], ['looking at the floor', 16 / 9, 0, -1.1, X, Z, X, Z - 1.2], ['a wall in front', 16 / 9, Math.PI, 0, X, Z + 1.3, X + 1.2, Z + 1.3],
+      ['it stands against a wall', 16 / 9, Math.PI, 0, X, Z + 0.2, X, Z + 1.4], ['an upright phone', 0.46, 0, 0, X, Z, X, Z - 1.2]]) {
+      const S = stage('catch', calm, x, z, yaw, pitch, bx, bz, type, aspect, as); let ok = calm ? shows(S, type, view, mirror) : true, y = S.camera.rotation.y, cuts = 0;
+      for (let t = 0; t < 0.8; t += 1 / 60) {
+        S.step(1 / 60); if (calm || t > 0.12) ok &&= shows(S, type, view, mirror);
+        if (inRock(S.e.shot.pos) || S.head().some(inRock)) rock.push(`${name}, ${how}`);
+        if (calm && Math.abs(S.camera.rotation.y - y) > 1e-6) cuts++;
+      }
+      if (!ok) lost.push(`${name}, ${how}${calm ? ', reduced motion' : ''}`); if (cuts) turned.push(name);
+    }
+    // the body as it is drawn: nothing nearer than the near plane cuts it open, and no jaw goes through the floor
+    const S = stage('catch', true, X, Z, 0, 0, X, Z - 1.2, type, 16 / 9, as).step(0.5), body = type === 'watcher' ? stare : listener, s = S.e.shot;
+    body.position.copy(s.pos); body.rotation.y = s.yaw; body.userData.pose({ ...beast(), pos: S.e.pos }, 1 / 60, { t: 20, player: S.foot.pos, eye: S.camera.position, torch: true, face: s.face }); body.updateMatrixWorld(true);
+    let least = Infinity, low = Infinity; const p = V(0, 0, 0);
+    for (const n of ['skull', 'jaw', 'gum', 'hinge', 'fan', 'eye', 'lid']) for (const m of named(body, n)) for (let i = 0; i < m.geometry.attributes.position.count; i++) {
+      p.fromBufferAttribute(m.geometry.attributes.position, i).applyMatrix4(m.matrixWorld); if (n !== 'fan') low = Math.min(low, p.y); least = Math.min(least, -p.applyMatrix4(S.camera.matrixWorldInverse).z > -0.05 ? p.length() : 9);
+    }
+    if (least < 0.12) clipped.push(`${name} ${least.toFixed(2)} m`); if (low < 0.01) sunk.push(`${name} ${low.toFixed(2)} m`);
+    const F = s.face, tip = S.head()[2].clone().applyMatrix4(S.camera.matrixWorldInverse).sub(S.head()[0].clone().applyMatrix4(S.camera.matrixWorldInverse)).normalize();
+    seen.set(name, [tip.x, tip.y, F.roll, S.foot.pitch, S.camera.position.y]);
+  }
+  const none = (list, text) => assert(!list.length, `${text}${list.length ? ': ' + [...new Set(list)].join('; ') : ''}`);
+  assert(seen.size === 16, 'sixteen pictures of a catch: four views, each both ways round, of both kinds');
+  none(lost, 'in every one the head (close by: its eye or its throat) is on the screen the whole time, level, looking at the floor, by a wall and on an upright phone');
+  none(rock, 'in none is a head or a body put inside the rock');
+  none(turned, 'with reduced motion each is one cut');
+  none(clipped, 'in none is the head so near that the picture cuts it open');
+  none(sunk, 'in none does a jaw go through the floor');
+  for (const type of ['watcher', 'blind']) {
+    let near = Infinity; for (const a of VIEWS) for (const b of VIEWS) if (a < b) for (const m of [1, -1]) { const p = seen.get(`${type} ${[a, 1]}`), q = seen.get(`${type} ${[b, m]}`), far = (a === 'near') !== (b === 'near') ? 1 : 0; near = Math.min(near, far + Math.hypot(...p.map((v, i) => v - q[i]))); }
+    assert(near > 0.5, `${KIND[type]}: no two views are the same picture (least apart ${near.toFixed(2)})`);
+  }
+  {
+    // caught again and again: the views are drawn so that none comes twice running, not even after the scare
+    const S = stage('scare', true, X, Z, 0, 0, X, Z - 1.2), got = []; let last = S.shot.view, twice = 0, same = 0;
+    for (let i = 0; i < 400; i++) { S.shot.start('catch', S.e); const { view, mirror } = S.shot; if (view === last) twice++; last = view; if (got.slice(-4).includes(view + mirror)) same++; got.push(view + mirror); }
+    assert(twice === 0 && same === 0 && new Set(got).size === 8, `400 catches in a row: all eight pictures come, no view twice running (${twice}), no picture again within four (${same})`);
+    let bad = 0; for (let i = 0; i < 40; i++) { const W = stage('catch', true, X, Z + (i % 2 ? 1.6 : -1.6), 0, 0, X + 1.2, Z + (i % 2 ? 1.6 : -1.6), i % 4 < 2 ? 'watcher' : 'blind', 16 / 9, null), F = W.e.shot.face, back = V(F.pos.x - F.look.x, 0, F.pos.z - F.look.z).normalize(); if (inRock(F.pos.clone().addScaledVector(back, 0.12))) bad++; }
+    assert(bad === 0, `caught hugging a wall: the back of the head is on the open side (${bad} of 40 in the stone)`);
+    const flags = []; const H = S.foot.hands = { away: false }; S.shot.start('catch', S.e); flags.push(H.away); S.shot.stop(); flags.push(H.away);
+    assert(flags.join() === 'true,false', 'the player\'s hands are told to leave when a close-up starts and to come back when it ends');
+  }
   // the first scare: he steps onto row 8, the caged Stare is three cells east behind the rods
   const rods = M.cellX(9) + 1.85; let least = Infinity, shown = true;
-  S = stage('scare', false, M.cellX(8), M.cellZ(8), Math.PI, 0, M.cellX(11), M.cellZ(8));
-  for (let t = 0; t < 0.78; t += 1 / 60) { S.foot.pos.x = Math.min(M.cellX(8) + 1.5, M.cellX(8) + 4.5 * t); S.step(1 / 60); least = Math.min(least, S.e.shot.pos.x - rods); if (t > 0.2) shown &&= onScreen(S); }
-  assert(least > 1.04, `in the first scare the body stays behind the rods with its chest inside them (never nearer than ${least.toFixed(2)} m)`);
-  assert(shown, 'and the whole head is on the screen from 0.2 s until it lets go');
-  S = stage('scare', true, M.cellX(8), M.cellZ(8), Math.PI, 0.6, M.cellX(11), M.cellZ(8)).step(0.5);
-  assert(Math.abs(Math.sin(S.foot.yaw) + 1) < 0.01 && S.foot.pitch === 0 && onScreen(S) && S.e.shot.pos.x - rods > 1.04, 'with reduced motion the scare is one cut to the cage, the head on the screen, the body behind the rods');
+  for (const mirror of [1, -1]) {
+    const as = ['side', mirror], way = mirror > 0 ? '' : ' (mirrored)'; least = Infinity; shown = true;
+    S = stage('scare', false, M.cellX(8), M.cellZ(8), Math.PI, 0, M.cellX(11), M.cellZ(8), 'watcher', 16 / 9, as);
+    for (let t = 0; t < 0.78; t += 1 / 60) { S.foot.pos.x = Math.min(M.cellX(8) + 1.5, M.cellX(8) + 4.5 * t); S.step(1 / 60); least = Math.min(least, S.e.shot.pos.x - rods); if (t > 0.2) shown &&= onScreen(S); }
+    assert(least > 1.04, `in the first scare${way} the body stays behind the rods with its chest inside them (never nearer than ${least.toFixed(2)} m)`);
+    assert(shown && S.shot.hand.position.x * mirror > 0, 'and the whole head is on the screen from 0.2 s until it lets go, the grabbing hand on the other side');
+    S = stage('scare', true, M.cellX(8), M.cellZ(8), Math.PI, 0.6, M.cellX(11), M.cellZ(8), 'watcher', 16 / 9, as).step(0.5);
+    assert(Math.abs(Math.sin(S.foot.yaw) + 1) < 0.01 && S.foot.pitch === 0 && onScreen(S) && S.e.shot.pos.x - rods > 1.04, `with reduced motion the scare${way} is one cut to the cage, the head on the screen, the body behind the rods`);
+  }
 }
 
 process.exit(failed ? 1 : 0);

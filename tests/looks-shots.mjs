@@ -4,7 +4,7 @@
 //   node tests/looks-shots.mjs heads,poses   only these; each has its own page (--list: the names)
 // SHOTS: the picture folder (default tests/shots/looks). More settings: tests/harness.mjs.
 import * as H from './harness.mjs';
-const groups = {}, NAMES = ['heads', 'range', 'scare', 'catch', 'poses', 'pulse', 'flame', 'hands', 'city'];
+const groups = {}, NAMES = ['heads', 'range', 'scare', 'catch', 'views', 'phone', 'poses', 'pulse', 'flame', 'hands', 'city'];
 const pick = process.argv[2] && process.argv[2] !== '--list' ? process.argv[2].split(',') : NAMES, unknown = pick.filter((n) => !NAMES.includes(n));
 if (process.argv[2] === '--list' || unknown.length) { console.log(unknown.length ? `No such group: ${unknown}. There are: ${NAMES}` : NAMES.join('\n')); process.exit(unknown.length ? 2 : 0); }
 const { browser, base, close } = await H.boot(), out = H.pictureDir('tests/shots/looks');
@@ -52,7 +52,7 @@ const KINDS = [['W1', 'stare'], ['B2', 'listener']];
 // and light seen from both sides and from below, and with the jaw half open.
 groups.heads = async () => {
   for (const [id, name] of KINDS) {
-    await ev((id) => { const a = __aetheris; a.settings.set('calm', true); L.clear(); L.still(); const p = L.stand(8, 3, 0); a.story.maze.shot.start('catch', L.beast(id, p.x, p.z - 6, Math.PI)); }, id);
+    await ev((id) => { const a = __aetheris; a.settings.set('calm', true); L.clear(); L.still(); const p = L.stand(8, 3, 0); a.story.maze.shot.start('catch', L.beast(id, p.x, p.z - 6, Math.PI), ['side', 1]); }, id);
     await W(900); await shot(`h-${name}-1-caught`);
     await ev(() => L.free());
     for (const [tag, turn, rise, jaw] of [['2-from-the-left', 0.65, 0.05, 0], ['3-from-the-right', -0.9, 0.05, 0], ['4-from-below', 0.2, -0.55, 0], ['5-jaw-half-open', 0, 0.02, 0.5], ['6-jaw-half-open-from-the-right', -0.9, 0.05, 0.5]]) {
@@ -85,8 +85,10 @@ groups.range = async () => {
 };
 
 // The first scare from the eye at four moments, then at 0.3 s from the side (through the wall) and from above,
-// first as it is and then with reduced motion.
+// first as it is and then with reduced motion, mirrored.
 groups.scare = async () => {
+  // as staged, and turned over left to right in the runs with reduced motion
+  await ev(() => { const S = __aetheris.story.maze.shot, go = S.start.bind(S); S.start = (kind, e) => go(kind, e, ['side', __aetheris.settings.calm ? -1 : 1]); });
   const run = async (calm, times, tag) => {
     await ev((calm) => {
       const a = __aetheris, m = a.story.maze; a.settings.set('calm', calm);
@@ -122,7 +124,7 @@ groups.catch = async () => {
     L.clear(); L.still(); L.held(); L.t = 0;
     const p = how === 'wall' ? L.stand(1, 3, Math.PI / 2, -1.1, 0, torch) : L.stand(8, 3, 0, 0, 0, torch);
     if (how === 'down') f.pitch = -1.1;
-    a.story.maze.shot.start('catch', L.beast(id, how === 'wall' ? p.x + 0.3 : p.x, how === 'wall' ? p.z + 1.2 : p.z - 1.2, 0));
+    a.story.maze.shot.start('catch', L.beast(id, how === 'wall' ? p.x + 0.3 : p.x, how === 'wall' ? p.z + 1.2 : p.z - 1.2, 0), ['side', 1]);
   }, [id, calm, how, torch]);
   const at = async (t, name) => {
     await ev((t) => { L.t = t; }, t);
@@ -134,6 +136,27 @@ groups.catch = async () => {
     await start(id, false, 'level', false); await at(0.8, `c-${name}-dark-0.8`);
     for (const how of ['level', 'down', 'wall']) { await start(id, true, how); await at(0.8, `c-${name}-calm-${how}`); }
   }
+};
+
+// The four views of a catch, each mirrored too, on both kinds, in a passage, with reduced motion so that nothing shakes:
+// torch on, then out; then the fall to the floor in motion. `phone`: the same on an upright phone, and the hands after it.
+const VIEWS = ['side', 'above', 'low', 'near'], SCREEN = { phone: { width: 414, height: 896 } };
+const take = async (id, view, mirror, torch, name, t = 0.6, calm = true) => {
+  await ev(([id, view, mirror, torch, t, calm]) => {
+    const a = __aetheris; a.settings.set('calm', calm); L.clear(); L.still(); L.held(); L.t = t; a.story.maze.stones.carried = 1;
+    const p = L.stand(8, 13, -Math.PI / 2, 0, 0, torch); a.story.maze.shot.start('catch', L.beast(id, p.x + 1.2, p.z, 0), [view, mirror]);
+  }, [id, view, mirror, torch, t, calm]);
+  await page.waitForFunction((t) => __aetheris.story.maze.shot.t >= t - 0.001, t, { timeout: 60000, polling: 50 }); await W(400); await shot(name);
+};
+groups.views = async () => {
+  for (const [id, name] of KINDS) for (const view of VIEWS) {
+    await take(id, view, 1, true, `v-${name}-${view}`); await take(id, view, -1, true, `v-${name}-${view}-mirrored`); await take(id, view, 1, false, `v-${name}-${view}-dark`);
+  }
+  for (const [id, name] of KINDS) for (const t of [0.12, 0.25, 0.75]) await take(id, 'low', 1, true, `v-motion-${name}-low-${t}`, t, false);
+};
+groups.phone = async () => {
+  for (const [id, name] of KINDS) for (const view of VIEWS) await take(id, view, 1, true, `v-phone-${name}-${view}`);
+  await ev(() => L.clear()); await W(1200); await shot('v-phone-hands-after');
 };
 
 // The four poses the bridge rooms set by hand: reach, fall, howl and fury, on both kinds.
@@ -243,7 +266,7 @@ groups.city = async () => {
 let bad = 0;
 try {
   for (const n of pick) {
-    let note; const t0 = Date.now(), errors = [], ctx = await browser.newContext({ viewport: H.VIEW });
+    let note; const t0 = Date.now(), errors = [], ctx = await browser.newContext({ viewport: SCREEN[n] || H.VIEW });
     try {
       page = H.listen(await ctx.newPage(), errors); await page.goto(base); await H.ready(page);
       if (start[n]) await start[n](); else { await H.toHollow(page); await ev(kit); }

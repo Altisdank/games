@@ -19,8 +19,10 @@
 // userData.onDrip(pos) is called when a drop lands (for the drool sound).
 import * as THREE from 'three';
 import { patchLook, grime } from './look.js';
+import { sculpt, tube, lump } from './hands.js';
 import { clamp, lerp } from './util.js';
 
+const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
 const UP = new THREE.Vector3(0, 1, 0), DOWN = new THREE.Vector3(0, -1, 0);
 const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), v3 = new THREE.Vector3(), v4 = new THREE.Vector3();
 const m4 = new THREE.Matrix4(), q1 = new THREE.Quaternion(), e1 = new THREE.Euler(), s1 = new THREE.Vector3();
@@ -61,42 +63,8 @@ export function setXray(kind, k) {
 
 const rand = (seed) => { let s = seed * 9301 + 49297; return () => ((s = (s * 9301 + 49297) % 233280) / 233280); };
 
-// Smooth noise from where a corner is, never from its number: every copy of a corner moves the same way,
-// so nothing tears open.
-const lump = (x, y, z, seed = 0) => (Math.sin(x * 1.9 + y * 3.1 + seed * 7.8) + Math.sin(y * 2.3 - z * 3.7 + seed * 3.1) + Math.sin(z * 2.9 + x * 4.1 + seed * 5.7)) / 3;
 const bell = (d2, r) => Math.exp(-d2 / (r * r));
 
-// A closed ball of skin or bone, finely divided and welded; shape(d, out) puts the point of direction d in place.
-function sculpt(detail, shape) {
-  const src = new THREE.IcosahedronGeometry(1, detail).attributes.position, seen = new Map(), pos = [], index = [], d = new THREE.Vector3(), o = new THREE.Vector3();
-  for (let i = 0; i < src.count; i++) {
-    d.fromBufferAttribute(src, i);
-    const key = Math.round(d.x * 5e3) + ',' + Math.round(d.y * 5e3) + ',' + Math.round(d.z * 5e3);
-    let n = seen.get(key);
-    if (n === undefined) { n = pos.length / 3; seen.set(key, n); shape(d, o.copy(d)); pos.push(o.x, o.y, o.z); }
-    index.push(n);
-  }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(index); g.computeVertexNormals();
-  return g;
-}
-// A closed tube along points; radius(t, dir) gives its half-thickness toward the unit direction dir.
-function tube(pts, radius, { seg = 24, sides = 8 } = {}) {
-  const curve = Array.isArray(pts) ? new THREE.CatmullRomCurve3(pts) : pts, F = curve.computeFrenetFrames(seg), pos = [], index = [], c = new THREE.Vector3(), d = new THREE.Vector3();
-  for (let i = 0; i <= seg; i++) {
-    curve.getPointAt(i / seg, c);
-    for (let j = 0; j < sides; j++) {
-      const a = j / sides * Math.PI * 2; d.copy(F.normals[i]).multiplyScalar(Math.cos(a)).addScaledVector(F.binormals[i], Math.sin(a));
-      const r = radius(i / seg, d); pos.push(c.x + d.x * r, c.y + d.y * r, c.z + d.z * r);
-      if (i < seg) { const p = i * sides + j, q = i * sides + (j + 1) % sides; index.push(p, q, p + sides, q, q + sides, p + sides); }
-    }
-  }
-  for (const [end, k] of [[0, 0], [seg, 1]]) {
-    curve.getPointAt(k, c); const n = pos.length / 3; pos.push(c.x, c.y, c.z);
-    for (let j = 0; j < sides; j++) { const p = end * sides + j, q = end * sides + (j + 1) % sides; if (k) index.push(p, q, n); else index.push(q, p, n); }
-  }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(index); g.computeVertexNormals();
-  return g;
-}
 // Vertex colours from a function (x, y, z) => [r, g, b] in 0..1 (linear).
 function paint(g, f) {
   const p = g.attributes.position, col = new Float32Array(p.count * 3);
@@ -182,7 +150,14 @@ function maw({ len, width, seed, bone, boneMat, teeth = 11 }) {
   up.name = 'teeth'; head.add(up);
   // the lower jaw: one bent bone from hinge to hinge, high at the back, its gum, the floor and a long tongue
   jaw.name = 'lower'; jaw.position.set(0, -0.045, len * 0.04); head.add(jaw);
-  const bar = new THREE.Mesh(grime(tube(row(-0.016, 0.95, -len * 0.05, 1.0), (t, d) => { const back = Math.abs(2 * t - 1), chin = bell((t - 0.5) ** 2, 0.06); return 0.0185 * (width / 0.25) * (1 + 0.65 * Math.abs(d.y) * (0.5 + back) + 0.45 * back ** 6 + 0.55 * chin * (d.y < 0 ? 1 : 0.3)); }, { seg: 56, sides: 10 }), cSkin.clone().multiplyScalar(0.6), { dark: 0.6, seed, scale: 14 }), boneMat); bar.name = 'jaw'; jaw.add(bar);
+  // At each end it turns up into the skull, as a jaw does: cut off flat behind the head it was a plank on a peg.
+  const bend = row(-0.016, 0.95, -len * 0.01, 1.0).points, horn = V3(bend[0].x * 0.8, 0.055, -len * 0.045); bend.unshift(horn); bend.push(horn.clone().setX(-horn.x));
+  const bar = new THREE.Mesh(grime(tube(new THREE.CatmullRomCurve3(bend), (t, d) => { const back = Math.abs(2 * t - 1), chin = bell((t - 0.5) ** 2, 0.06); return 0.0185 * (width / 0.25) * (1 + 0.65 * Math.abs(d.y) * (0.5 + back) - 0.4 * back ** 12 + 0.55 * chin * (d.y < 0 ? 1 : 0.3)); }, { seg: 64, sides: 10 }), cSkin.clone().multiplyScalar(0.44), { dark: 0.6, seed, scale: 14 }), boneMat); bar.name = 'jaw'; jaw.add(bar);
+  // the muscle that shuts it, over the hinge on each side: skull and jaw are one animal
+  for (const s of [-1, 1]) {
+    const m = new THREE.Mesh(grime(sculpt(6, (d, o) => o.set(s * width * 0.4 + d.x * width * 0.135, 0.004 + d.y * 0.07 - 0.02 * d.z, len * 0.045 + d.z * len * 0.105 + 0.02 * d.y).multiplyScalar(1 + 0.03 * lump(d.x * 3, d.y * 5, d.z * 4, seed))), cSkin.clone().multiplyScalar(0.36), { dark: 0.6, seed: seed + 2, scale: 14 }), boneMat);
+    m.name = 'hinge'; head.add(m);
+  }
   const gumLow = new THREE.Mesh(paint(tube(archLow, (t) => 0.0095 * (len / 0.55) * (1 + 0.3 * Math.sin(t * teeth * 6.1 + seed)), { seg: 60, sides: 7 }), rawFlesh(0.06, 0.022, 0.021, seed + 2, deep)), MOUTH.gum); gumLow.name = 'gum'; jaw.add(gumLow);
   const floor = new THREE.Mesh(paint(sculpt(8, (d, o) => o.set(d.x * halfW(len * (0.5 + 0.48 * d.z)) * 0.95, -0.012 + d.y * 0.018 - 0.012 * (1 - d.x * d.x), len * (0.47 + 0.49 * d.z))), rawFlesh(0.075, 0.018, 0.02, seed + 3, deep)), MOUTH.gum); floor.name = 'floor'; jaw.add(floor);
   const lick = [[0, -0.005, 0.06], [0.012, 0.02, 0.25], [0.016, 0.026, 0.45], [-0.004, 0.02, 0.62], [-0.02, 0.034, 0.78]].map(([x, y, z]) => new THREE.Vector3(x * (width / 0.25), y, z * len));
@@ -618,15 +593,15 @@ export function stareBody(seed = 1) {
   // seen from the front: a low narrow crown, the eyes sunk under a heavy brow, hollow temples and cheeks, a thin muzzle
   const skullG = skull(19, [[-0.11, 0.075, 0.07, 0.05], [0, 0.112, 0.142, 0.05], [0.11, 0.12, 0.18, 0.04], [0.23, 0.112, 0.186, 0.036], [0.33, 0.103, 0.172, 0.034], [0.41, 0.098, 0.142, 0.03], [0.47, 0.076, 0.084, 0.026], [0.56, 0.054, 0.05, 0.023], [0.635, 0.044, 0.03, 0.02]], (o, k, near) => {
     // each eye in a cup sunk into the slope of the brow: a ridge juts out over it, the bridge between the two is low
-    const side = k * mirrored(o.x), sock = near(ex, ey, ez + 0.05, 0.031), brow = near(ex, ey + 0.034, ez + 0.045, 0.036), bridge = near(0, ey - 0.012, ez + 0.05, 0.036), cheek = near(0.088, 0.05, 0.41, 0.024);
+    const side = k * mirrored(o.x), sock = near(ex, ey, ez + 0.05, 0.031), brow = near(ex, ey + 0.034, ez + 0.045, 0.039), bridge = near(0, ey - 0.012, ez + 0.05, 0.036), cheek = near(0.088, 0.05, 0.41, 0.024);
     o.x += side * (-0.004 * sock + 0.015 * cheek - 0.03 * near(0.115, 0.115, 0.3, 0.055)) - o.x * 0.14 * clamp((0.045 - o.y) * 18, 0, 1) * clamp((0.56 - o.z) * 8, 0, 1) * clamp((o.z - 0.12) * 5, 0, 1);
     o.y += 0.006 * brow + 0.012 * Math.max(0, Math.sin(o.z * 34 + seed)) * bell(o.x * o.x, 0.018) * clamp((o.y - 0.09) * 40, 0, 1);
-    o.z += -0.085 * sock - 0.045 * bridge + 0.045 * brow + 0.012 * cheek - 0.03 * near(0.008, 0.045, 0.6, 0.016);
+    o.z += -0.085 * sock - 0.045 * bridge + 0.037 * brow + 0.012 * cheek - 0.03 * near(0.008, 0.045, 0.6, 0.016);
     if (o.y > 0.06) { const w = 0.0055 * lump(o.x * 28, o.y * 24, o.z * 24, seed); o.y += w; o.x += side * w; }   // a crown of old dents
   });
   const cranium = new THREE.Mesh(paint(skullG, (x, y, z) => {
     const a = Math.abs(x), hole = Math.max(z > 0.24 ? bell((a - ex) ** 2 + (y - ey - 0.002) ** 2, 0.041) * 1.35 : 0, 1.2 * bell((a - 0.011) ** 2 + (y - 0.031) ** 2 + 0.3 * (z - 0.605) ** 2, 0.013), 0.55 * bell((a - 0.125) ** 2 + (y - 0.1) ** 2 + (z - 0.31) ** 2, 0.05));
-    const k = (0.82 + 0.3 * lump(x * 30, y * 30, z * 22, seed + 3)) * (1 - 0.97 * Math.min(1, hole)), raw = clamp((0.012 - y) * 40, 0, 1) * clamp((z - 0.1) * 5, 0, 1);   // the lip is gone: raw above the teeth
+    const k = (0.82 + 0.3 * lump(x * 30, y * 30, z * 22, seed + 3)) * (1 - 0.97 * Math.min(1, hole)) * (1 - 0.6 * bell(x * x, 0.05) * bell((z - 0.42) ** 2 + (y - 0.12) ** 2, 0.06)), raw = clamp((0.012 - y) * 40, 0, 1) * clamp((z - 0.1) * 5, 0, 1);   // the lip is gone: raw above the teeth
     return [lerp(0.4, 0.13, raw) * k, lerp(0.38, 0.05, raw) * k * (1 - 0.3 * hole), lerp(0.345, 0.045, raw) * k * (1 - 0.3 * hole)];
   }), STARE.face);
   cranium.name = 'skull'; head.add(cranium);
@@ -749,24 +724,24 @@ export function stareBody(seed = 1) {
   return g;
 }
 
-// An ear of the Listener, flat in the xy plane with its root at the origin and its length along +x: bone ribs, skin
-// stretched between them and torn at the edge, in the colours of the body. Both faces are built, so it shows from
-// behind too, also in a scan.
+// An ear of the Listener, its length along +x and its hollow toward +z: a deep shell with a broad root, which lies sunk in
+// the head below x = 0, ribs of gristle, thin skin between them, worn ragged at the edge. In the colours of the body.
+// Both faces are built, so it shows from behind too, also in a scan.
 function earFan(R, color, seed) {
-  const SEG = 36, RING = 6, A0 = -0.55, SPAN = 1.5, RIBS = 5, r = rand(seed), pos = [], col = [], index = [], W = RING + 1, c = new THREE.Color(color);
+  const SEG = 40, RING = 10, A0 = -0.55, SPAN = 1.32, RIBS = 5, r = rand(seed), pos = [], col = [], index = [], W = RING + 1, c = new THREE.Color(color);
   for (let i = 0; i <= SEG; i++) {
-    const a = A0 + SPAN * i / SEG, f = i / SEG * RIBS, off = Math.abs(f - Math.round(f)), rib = off < 0.09;
+    const u = i / SEG, a = A0 + SPAN * u, f = u * RIBS, off = Math.abs(f - Math.round(f)), rib = Math.exp(-((off / 0.11) ** 2)), arch = Math.sin(Math.PI * u);
     // a little longer along each rib, shorter toward the first and the last, a notch here and there
-    const edge = R * (0.82 + 0.18 * Math.cos(off * Math.PI) ** 2) * (0.3 + 0.7 * Math.sin(Math.PI * (0.06 + 0.88 * i / SEG))) * (!rib && r() < 0.16 ? 0.8 : 1);
+    const edge = R * (0.84 + 0.16 * Math.cos(off * Math.PI) ** 2) * (0.34 + 0.66 * Math.sin(Math.PI * (0.1 + 0.8 * u ** 0.8)) ** 1.5) * (rib < 0.3 && r() < 0.14 ? 0.88 : 1);
     for (let j = 0; j <= RING; j++) {
-      const q = j / RING, d = edge * q, k = (rib ? 0.42 : 0.72 + 0.28 * lump(i * 0.9, j * 1.7, 0, seed)) * (1 - 0.4 * q * q);
-      pos.push(Math.cos(a) * d, Math.sin(a) * d, 0.1 * R * Math.sin(q * Math.PI) * Math.sin(Math.PI * i / SEG));   // cupped a little
-      col.push(c.r * k, c.g * k * 0.92, c.b * k * 0.9);
+      const q = j / RING, d = edge * q ** 1.15, k = (0.78 - 0.24 * rib + 0.24 * lump(i * 0.9, j * 1.1, 0, seed)) * (0.3 + 0.7 * Math.min(1, q * 2.2)) * (1 - 0.3 * q ** 4);
+      pos.push(Math.cos(a) * d - 0.035 * (1 - q) ** 3, lerp(-0.052, 0.058, u) * (1 - 0.25 * q) + Math.sin(a) * d, (0.02 - 0.075 * arch) * (1 - 0.35 * q * q) + 0.02 * Math.sin(q * 3) * (1 - arch) + 0.005 * rib * q);
+      col.push(c.r * k, c.g * k * 0.9, c.b * k * 0.86);
     }
   }
   for (let i = 0; i < SEG; i++) for (let j = 0; j < RING; j++) {
     const f = (i + 0.5) / SEG * RIBS;
-    if (j >= RING - 2 && Math.abs(f - Math.round(f)) > 0.2 && r() < 0.2) continue;   // torn
+    if (j >= RING - 2 && Math.abs(f - Math.round(f)) > 0.25 && r() < 0.07) continue;   // torn
     const a = i * W + j, b = a + 1, n = a + W, d = n + 1;
     index.push(a, n, b, b, n, d);
   }
@@ -800,7 +775,7 @@ export function listenerBody(seed = 2) {
   const head = m.head; root.add(head);
   const domeG = skull(17, [[-0.1, 0.07, 0.07, 0.05], [0, 0.128, 0.125, 0.045], [0.1, 0.142, 0.142, 0.036], [0.2, 0.13, 0.13, 0.034], [0.3, 0.108, 0.1, 0.033], [0.4, 0.078, 0.066, 0.03], [0.5, 0.048, 0.03, 0.026]], (o, k, near) => {
     const grown = near(0.072, 0.075, 0.31, 0.034), lid = near(0.072, 0.075, 0.325, 0.015);   // where eyes should be: skin grown over two hollows
-    o.x += k * mirrored(o.x) * (-0.016 * grown + 0.016 * near(0.11, 0.02, 0.27, 0.04) - 0.02 * near(0.1, 0.0, 0.37, 0.035)); o.y += -0.012 * grown + 0.01 * near(0.066, 0.108, 0.3, 0.03); o.z += -0.024 * grown + 0.013 * lid;
+    o.x += k * mirrored(o.x) * (-0.016 * grown + 0.016 * near(0.11, 0.02, 0.27, 0.04) - 0.02 * near(0.1, 0.0, 0.37, 0.035) + 0.022 * near(0.12, 0.05, 0.03, 0.05)); o.y += -0.012 * grown + 0.01 * near(0.066, 0.108, 0.3, 0.03); o.z += -0.024 * grown + 0.013 * lid;
     if (o.y > 0) {   // deep folds over the crown, and a groove down the middle
       const f = Math.sin(o.z * 62 + 7 * o.x * o.x * 40 + 1.6 * lump(o.x * 20, 0, o.z * 14, seed)); o.y += (0.0065 * f - 0.014 * bell(o.x * o.x, 0.014)) * clamp(o.y * 12, 0, 1) * (o.z > 0.02 ? 1 : 0.4);
     }
@@ -814,7 +789,7 @@ export function listenerBody(seed = 2) {
   // two wet slits close together on top of the snout near its tip, sunk in the skin along its slope; they widen when
   // it smells. Nothing on this head may read as a pair of eyes, or sit on its nose like a ball
   const nostrils = [-1, 1].map((s) => { const n = new THREE.Mesh(new THREE.SphereGeometry(0.014, 6, 4), MOUTH.throat); n.name = 'nostril'; n.position.set(s * 0.009, 0.0185, 0.462); n.scale.set(0.16, 1.15, 0.5); n.rotation.set(-1.07, 0, s * 0.2); head.add(n); return n; });
-  const fanGeo = earFan(0.3, C, seed + 9);
+  const fanGeo = earFan(0.265, C, seed + 9);
   const fans = [-1, 1].map((s) => {
     const pivot = new THREE.Group(); pivot.position.set(s * 0.118, 0.055, 0.035); head.add(pivot);
     const fan = new THREE.Mesh(fanGeo, LISTENER.skin); fan.name = 'fan'; fan.scale.x = s; pivot.add(fan);
@@ -904,11 +879,11 @@ export function listenerBody(seed = 2) {
     if (ctx.face) { root.position.set(0, 0, 0); root.rotation.set(0, 0, 0); }
     apply();
     g.updateWorldMatrix(true, true);
-    // each ear turns its face to you as far as it opens, from lying back along the neck
+    // each ear turns its face to you as far as it opens and stands up, from lying back along the neck
     v1.copy(ctx.eye); head.worldToLocal(v1); const toEar = clamp(Math.atan2(v1.x, v1.z), -1.3, 1.3);
     for (const F of fans) {
       F.aim += (lerp(toEar, F.s * 0.55, howl) - F.aim) * 0.5;
-      F.pivot.rotation.set(0, lerp(F.s * 1.35, F.s * 0.5 + F.aim * 0.6, F.open), F.s * (lerp(-0.5, 0, Math.min(1, F.open * 3)) + 0.2 * howl) + Math.sin(ctx.t * 9 + F.s) * (0.03 + 0.05 * howl));
+      F.pivot.rotation.set(0, lerp(F.s * 1.35, F.s * 0.5 + F.aim * 0.6, F.open), F.s * (lerp(-0.5, 0.26, F.open) + 0.2 * howl) + Math.sin(ctx.t * 9 + F.s) * (0.03 + 0.05 * howl));
     }
     m4.copy(root.matrixWorld).invert();
     for (const L of limbs) {
