@@ -385,8 +385,9 @@ for (const calm of [false, true]) {   // the view turns to the cage, or cuts to 
   assert(n.skiff.ignition === 3 && !n.skiff.occupied && n.world.relic.taken && n.world.door && n.G.beacons === 2 && n.story.caughtCount === 3 && Math.round(n.G.time - n.G.startTime) === 400, 'with the skiff awake, the shard, the beacons, the count and the clock');
   n.story.enterSky(); assert(loadRun().chapter === 3 && n.camera.far === 4000, 'under the open sky it saves again');
   const m = game(); continueRun(m.story); assert(m.G.chapter === 3 && m.story.goal().key === 'call', 'and continues there');
-  m.story.finish(); assert(loadRun() === null && m.radio.length === 4 && !node('endcard').classList.contains('show'), 'the end: voices first, and nothing left to continue');
-  m.story.update(0.05); assert(node('endcard').classList.contains('show'), 'then the card');
+  m.radio.length = 0; m.story.finish(); assert(loadRun() === null && !node('endcard').classList.contains('show'), 'the end: nothing left to continue, and no card yet');
+  for (let t = 0; t < 50 && !node('endcard').classList.contains('show'); t += 0.05) m.story.update(0.05);
+  assert(m.radio.length === 6 && node('endcard').classList.contains('show'), 'the last words first, then the card');
   for (const [how, old] of [['with more rows', { rows: M.ROWS + 10, cp: M.CHECKPOINTS.at(-1) }], ['whose plates lie elsewhere', { rows: M.ROWS, cp: [1, 1] }]]) {
     store.set('aetheris-run', JSON.stringify({ v: 1, chapter: 2, beacons: 1, gates: 99, caught: 5, elapsed: 60, ...old }));
     const run = loadRun(), k = game(), on = !!run && continueRun(k.story, run);

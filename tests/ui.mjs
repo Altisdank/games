@@ -486,12 +486,12 @@ for (const calm of [false, true]) part(`the ending${calm ? ', with less motion' 
   const now = () => ev(page, () => { const a = __aetheris, g = a.story.finale.goal, v = g.clone().project(a.camera); return { x: +v.x.toFixed(2), y: +v.y.toFixed(2), ahead: v.z < 1, kmh: Math.round(a.skiff.speed * 3.6), off: Math.round(a.skiff.pos.distanceTo(g)), card: document.getElementById('endcard').classList.contains('show') }; });
   const near = await ev(page, () => { const a = __aetheris, g = a.story.finale.goal, t0 = a.G.time; let least = 99, seen = 0, jumps = 0; const last = a.camera.quaternion.clone(); return __frames(() => { least = Math.min(least, a.skiff.pos.distanceTo(g)); if (last.angleTo(a.camera.quaternion) > 0.5) jumps++; last.copy(a.camera.quaternion); const v = g.clone().project(a.camera); if (!seen && v.z < 1 && Math.abs(v.x) < 0.6 && Math.abs(v.y) < 0.6) seen = a.G.time - t0; if (a.G.time - t0 > 6) return { least: +least.toFixed(1), seen: +seen.toFixed(1), jumps }; }); });
   const stopped = await now(), t0 = await ev(page, () => __aetheris.G.time);
-  await until(page, () => document.getElementById('endcard').classList.contains('show'), null, 40); const secs = 6 + await ev(page, (t) => __aetheris.G.time - t, t0), card = await now();
+  await until(page, () => document.getElementById('endcard').classList.contains('show'), null, 45); const secs = 6 + await ev(page, (t) => __aetheris.G.time - t, t0), card = await now();
   const inPicture = (s) => s.ahead && Math.abs(s.x) < 0.5 && Math.abs(s.y) < 0.5;
   check(stopped.kmh < 4 && near.least > 9, `the skiff has stopped before the anchor, never inside it (${J(stopped)}, nearest ${near.least} m)`);
   check(inPicture(stopped) && inPicture(card) && (calm ? near.seen < 0.2 && near.jumps <= 1 : near.jumps === 0), `the anchor is in the picture (${calm ? 'one cut' : 'a turn'}: after ${near.seen} s, ${near.jumps} jumps) and still when the card comes (${J(card)})`);
-  check(secs < 33, `the card comes on time (${secs.toFixed(1)} s)`);
-  await page.keyboard.up('w'); await page.keyboard.press('Enter'); await W(page, 300);
+  check(secs >= 36 && secs < 46, `the card comes on time (${secs.toFixed(1)} s)`);
+  await page.keyboard.up('w'); await W(page, 900); await page.keyboard.press('Enter'); await W(page, 300);
   await page.keyboard.down('a'); await W(page, 700); await page.keyboard.up('a'); await page.keyboard.down('w'); await W(page, 2000); await page.keyboard.up('w');
   const free = await now(), won = await ev(page, () => __aetheris.story.ending);
   check(!free.card && won === null && free.kmh > 40, `the card closed, the skiff answers the keys again (${J(free)})`);
