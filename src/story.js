@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { centerX, STALL_Z, FISSURE_Z } from './world.js';
 import { HX, HALL_Z, CLIMB_Z, EXIT_Y, buildHollow, buildHatch, buildFinale } from './hollow.js';
 import { MazeRun } from './mazeRun.js';
-import { CHECKPOINTS } from './maze.js';
+import { CHECKPOINTS, ROWS } from './maze.js';
 import { TUNE } from './tuning.js';
 import { sstep } from './util.js';
 import { tr } from './i18n.js';
@@ -43,7 +43,7 @@ const HINTS = {
 const ENDING = [
   ['VESPER', 'Skärvan är hemma. Himlen läker … jag ser stjärnor genom havet.', 'The shard is home. The sky is mending … I can see stars through the sea.'],
   ['LAMPLIGHTER', 'Fråga henne nu, flygare. Fråga vilket år det är.', 'Ask her now, Drifter. Ask her what year it is.'],
-  ['VESPER', 'Året? Det är … det har alltid varit vintern när du somnade.', 'The year? It is … it has always been the winter you fell asleep.'],
+  ['VESPER', 'Året? Det är … samma vinter som när du somnade. Det har det alltid varit.', 'The year? It is … it has always been the winter you fell asleep.'],
   ['LAMPLIGHTER', 'Hon stannade med klockorna. Det gjorde jag med. Men du gick vidare, och nu går de igen.', 'She stopped with the clocks. So did I. But you kept walking, and now they run again.'],
 ];
 const ENDING_MAX = 32;   // seconds: the card comes by then whatever happens
@@ -55,7 +55,7 @@ const count = (v, max) => (Number.isFinite(v) ? Math.max(0, Math.min(max, Math.f
 export function saveRun(story) {
   const { G, maze } = story;
   if (G.mode !== 'solo' || G.chapter < 2 || G.won) return;
-  const run = { v: 1, chapter: G.chapter, cp: G.chapter === 2 && maze.entered ? maze.cp : null, beacons: G.beacons, gates: G.gates, caught: story.caughtCount, elapsed: Math.round(G.time - G.startTime) };
+  const run = { v: 1, rows: ROWS, chapter: G.chapter, cp: G.chapter === 2 && maze.entered ? maze.cp : null, beacons: G.beacons, gates: G.gates, caught: story.caughtCount, elapsed: Math.round(G.time - G.startTime) };
   try { localStorage.setItem(SAVE, JSON.stringify(run)); } catch (e) { /* storage blocked: no saving */ }
 }
 export function clearRun() { try { localStorage.removeItem(SAVE); } catch (e) { /* storage blocked */ } }
@@ -65,7 +65,7 @@ export function loadRun() {
   try { s = JSON.parse(localStorage.getItem(SAVE)); } catch (e) { /* blocked or broken */ }
   if (!s || s.v !== 1 || (s.chapter !== 2 && s.chapter !== 3)) return null;
   const cp = Array.isArray(s.cp) ? CHECKPOINTS.find(([c, r]) => c === s.cp[0] && r === s.cp[1]) : null;
-  if (s.chapter === 2 && s.cp && !cp) return null;
+  if (s.chapter === 2 && s.cp && (!cp || s.rows !== ROWS)) return null;   // saved in a maze that has been rebuilt since
   return { chapter: s.chapter, cp: cp ? [...cp] : null, beacons: count(s.beacons, 4), gates: count(s.gates, 99), caught: count(s.caught, 9999), elapsed: count(s.elapsed, 1e6) };
 }
 // Call once, right after a solo game has begun (phase 'cockpit'). Returns false if there was nothing to continue.
@@ -107,7 +107,10 @@ export class Story {
     this.maze.onPick = () => { this.teachT = 0; };             // the next thing to say is how to throw it
     this.maze.onCheckpoint = () => saveRun(this);
     this.foot.onRope = () => this.audio.rope();
-    this.foot.onLand = (vy) => { if (vy < -9) this.audio.footstep(true); if (this.stage === 'maze') this.maze.loud('land'); };
+    this.foot.onLand = (vy) => {   // in the maze every landing is heard by the Blind, so you hear it too
+      const maze = this.stage === 'maze'; if (maze || vy < -9) this.audio.footstep(true, maze ? 'run' : undefined);
+      if (maze) this.maze.loud('land');
+    };
   }
 
   // How the air looks inside the Hollow (null outside it).
@@ -176,7 +179,7 @@ export class Story {
   respawnAfter(by) {
     this.transition(() => {
       this.maze.respawn(); this.teachT = 0;
-      this.hud.toast(this.maze.verdict(by));
+      this.hud.toast(this.maze.verdict(by)); saveRun(this);
     });
   }
 
@@ -187,7 +190,7 @@ export class Story {
       `Skärvan bärgad, labyrinten överlistad, himlen läkt. Tid ${min}:${sec}, fyrar ${G.beacons} av 4, gånger tagen: ${this.caughtCount}.`,
       `Shard recovered, the maze outwitted, the sky mended. Time ${min}:${sec}, beacons ${G.beacons} of 4, times caught: ${this.caughtCount}.`);
     // The voices first; the card covers the view when they are done.
-    this.hud.queue.length = 0; for (const line of ENDING) this.hud.radio(...line);
+    this.hud.queue.length = 0; this.hud.radioT = Math.min(this.hud.radioT, 1.6); for (const line of ENDING) this.hud.radio(...line);
     this.endT = ENDING_MAX;
   }
 
@@ -315,7 +318,8 @@ export class Story {
     const reach = this.inMaze && !maze.chasing && maze.reach, now = reach || (this.inMaze && maze.learning);
     hud.prompt(!playing ? '' : !now && this.teachT > 0 && G.phase === 'foot' ? this.teachText : this.context(g), reach);
     hud.warn(warn);
-    hud.threat(maze.threat, this.inMaze, maze.stalkers.list.some((e) => e.sees));   // only a Watcher with your light in its eyes means Seen
+    const L = maze.stalkers.list;   // only a Watcher with your light in its eyes means Seen; heard, or hunted by ear, is Heard
+    hud.threat(maze.threat, this.inMaze, L.some((e) => e.sees), L.some((e) => e.hears || (e.state === 'chase' && e.kind === 'blind')));
     return { target: this.fade || G.won ? null : target };
   }
 }

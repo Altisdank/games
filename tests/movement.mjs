@@ -179,7 +179,18 @@ const play = (secs, i = keys(), fps = 30) => { for (let t = 0; t < secs; t += 1 
 {
   const at = (c, r) => { foot.place(...V(c, r), 0); maze.gate = 0; while (maze.gate < M.GATES.length && r > M.GATES[maze.gate][1]) maze.gate++; return maze.goal().key; };
   assert(at(8, 30) === 'deep' && at(4, 35) === 'lure' && at(8, 38) === 'wind' && maze.hint('wind') === null, 'the help fits the place: the halls, the last door, the way out');
+  assert(at(8, 37) === 'wind', 'past the last sleeper it no longer talks about him'); maze.cp = [8, 25]; at(8, 38); maze.respawn();
+  play(0.1); assert(maze.goal().key === 'galleries', 'caught beyond the last door: the objective goes back with you'); maze.cp = [9, 17];
   maze.hints = {}; assert(maze.hint('sleeper') && maze.hint('sleeper') && !maze.hint('sleeper'), 'no hint more than twice');
+}
+
+{
+  const loud = (name) => g.sounds.filter(([k]) => k === name).length; g.sounds.length = 0;
+  foot.place(...V(8, 38), Math.PI); maze.parting = false; play(0.2); foot.place(HX, 0, CLIMB_Z - 4, 0); play(0.2);
+  assert(loud('watcherMoan') === 1, 'run straight out past the last door: the parting call still comes');
+  foot.place(...V(8, 24), 0); g.sounds.length = 0; const i = keys({ jumpHeld: true, tap: true }); play(1.5, i);
+  assert(g.sounds.some(([k, hard, mode]) => k === 'footstep' && hard && mode === 'run'), 'a landing the Blind hear is heard by you too');
+  const [c, r] = [12, 15], S = maze.stones; assert(S.nearest({ x: cellX(c), y: 0, z: cellZ(r + 2) }, 10) && !S.nearest({ x: cellX(c), y: 0, z: cellZ(r + 2) }, 10, true), 'no mark and no lesson for a stone behind a wall');
 }
 
 // ---- save and continue
@@ -193,6 +204,7 @@ const play = (secs, i = keys(), fps = 30) => { for (let t = 0; t < secs; t += 1 
   const m = game(); continueRun(m.story); assert(m.G.chapter === 3 && m.story.goal().key === 'call', 'and continues there');
   m.story.finish(); assert(loadRun() === null && m.radio.length === 4 && !node('endcard').classList.contains('show'), 'the end: voices first, and nothing left to continue');
   m.story.update(0.05); assert(node('endcard').classList.contains('show'), 'then the card');
+  store.set('aetheris-run', JSON.stringify({ v: 1, rows: M.ROWS + 10, chapter: 2, cp: [8, 25] })); assert(loadRun() === null, 'a run saved in a differently built maze is not continued');
   for (const bad of ['', '{', '{"v":2,"chapter":2}', '{"v":1,"chapter":9}', '{"v":1,"chapter":2,"cp":[1,1]}', '[]', 'null']) { store.set('aetheris-run', bad); if (loadRun() !== null) assert(false, `a broken save is ignored: ${bad}`); }
   const c = game(); c.G.mode = 'coop'; store.clear(); c.story.enterHollow(); assert(loadRun() === null, 'with friends nothing is saved');
 }

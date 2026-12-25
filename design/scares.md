@@ -28,6 +28,7 @@ before the bars. Never locks movement or closes a door.
 | 0-9 | A slow wrong chord, a drip, a far thin wail, one breath behind (`mazeEnter`) | |
 | 4.5 | | Torch gutters to 45% and recovers over 1.5 s (never with reduced motion) |
 | 8 or later | The two radio lines about eyes and feet, only in rows 0-4 or once the first scare is over | |
+| rows 6-7 | The air stops once more, until the scare or 12 s (`hush`) | |
 
 ## S2. The thing behind bars (built; w0, (11,8), seen only from (8,8))
 - Trigger: first step on row 8, always there: from (8,7) and (8,9) a wall hides it. Until then no warning gives it away.

@@ -4,7 +4,7 @@
 // So nobody misses them: every stone has a fleck that pulses, the nearest one carries a chalk mark within
 // a few metres (also in the dark), and aiming draws the arc with a ring where it will strike.
 import * as THREE from 'three';
-import { STONES, cellX, cellZ, inMaze, tileAtPos, blocksBody, roofAt } from './maze.js';
+import { STONES, cellX, cellZ, inMaze, tileAtPos, blocksBody, roofAt, sightClear } from './maze.js';
 import { chalkTexture } from './look.js';
 import { settings } from './settings.js';
 import { clamp, damp } from './util.js';
@@ -49,13 +49,13 @@ export class Stones {
   }
   addPickup(x, y, z, home) { const mesh = this.mesh(); mesh.position.set(x, y, z); return { mesh, home, taken: false, regrow: 0 }; }
 
-  // The nearest stone on the ground within R metres of p.
-  nearest(p, R = TUNE.maze.stone.pickup) {
+  // The nearest stone on the ground within R metres of p (seen: with no wall between).
+  nearest(p, R = TUNE.maze.stone.pickup, seen = false) {
     let best = null, bd = R;
     for (const s of this.pickups) {
       if (s.taken) continue;
       const d = Math.hypot(s.mesh.position.x - p.x, s.mesh.position.z - p.z);
-      if (d < bd && Math.abs(s.mesh.position.y - p.y) < 2) { bd = d; best = s; }
+      if (d < bd && Math.abs(s.mesh.position.y - p.y) < 2 && (!seen || sightClear(p.x, p.z, s.mesh.position.x, s.mesh.position.z))) { bd = d; best = s; }
     }
     return best;
   }
@@ -126,7 +126,7 @@ export class Stones {
     this.time += dt;
     const beat = 0.5 + 0.5 * Math.sin(this.time * 3.4), k = settings.calm ? 0.75 : 0.35 + 0.65 * beat;
     this.glint.color.setRGB(0.95 * k, 0.98 * k, 1.0 * k); this.mat.emissiveIntensity = 0.5 + 0.5 * k;
-    const M = this.mark, s = near && !this.full ? this.nearest(near.pos, MARK) : null;
+    const M = this.mark, s = near && !this.full ? this.nearest(near.pos, MARK, true) : null;
     if (s) {
       const p = s.mesh.position, d = Math.hypot(p.x - near.pos.x, p.z - near.pos.z), size = clamp(d * 0.09, 0.16, 0.42);
       M.position.set(p.x, p.y + 0.18 + size * 0.6 + (settings.calm ? 0 : 0.03 * Math.sin(this.time * 2.2)), p.z);
