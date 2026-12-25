@@ -12,7 +12,7 @@ export function panel(el, { first, closeKeys = [], onOpen, onClose } = {}) {
       from = document.activeElement; open.push(p);
       input.release();   // nothing held goes on by itself behind the panel
       if (document.pointerLockElement) document.exitPointerLock();
-      el.classList.add('show'); onOpen?.(); first?.focus();
+      el.classList.add('show'); onOpen?.(); first?.focus({ preventScroll: true }); el.scrollTop = 0;
     },
     close() {
       if (!p.shown) return;

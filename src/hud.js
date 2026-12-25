@@ -40,6 +40,7 @@ export function setText(e, t) { if (e.shownText !== t) { e.shownText = t; e.text
 
 export class Hud {
   constructor(audio) {
+    $('toast').addEventListener('animationend', (e) => e.target.classList.remove('show'));   // read: its place in the column is free
     this.audio = audio; this.queue = []; this.radioT = 0; this.fired = new Set(); this.promptText = ''; this.cues = {};
   }
   say(key) {
@@ -104,7 +105,7 @@ export class Hud {
     if (t === this.promptText) return;
     this.promptText = t; const e = $('prompt');
     e.style.opacity = t ? 1 : 0; e.classList.toggle('show', !!t);
-    if (t) { e.innerHTML = t; e.classList.toggle('big', big); }
+    if (t) { e.innerHTML = t; e.classList.toggle('big', !!big); }
   }
   // A sound in words, at the side it comes from: 'left' | 'right' | 'behind' | 'ahead'. Only if the player asked for it.
   caption(text, side = 'ahead') {
@@ -118,8 +119,9 @@ export class Hud {
 
   update(dt, s) {
     // radio queue
-    if (!document.body.classList.contains('hush')) this.radioT -= dt;   // nobody reads while a scare has the picture
-    if (this.radioT <= 0) {
+    const hush = document.body.classList.contains('hush');   // nobody reads while a scare has the picture: the voices wait
+    if (!hush) this.radioT -= dt;
+    if (!hush && this.radioT <= 0) {
       const next = this.queue.shift();
       if (next) {
         const [who, sv, en] = next, sp = SPEAKERS[who], text = tr(sv, en);

@@ -32,10 +32,10 @@ body[data-phase="lobby"] #hud { opacity: 0; }
 #objective::after { content: ""; position: absolute; left: -2px; bottom: 0; width: min(100%, 260px); height: 6px;
   background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='260' height='6'%3E%3Cpath d='M1 4 C60 2.2 120 4.6 180 3 S240 2.5 259 3.6' fill='none' stroke='%23dcd3bc' stroke-width='1.6' stroke-linecap='round' stroke-dasharray='40 3 70 2 90 4'/%3E%3C/svg%3E") no-repeat left / 100% 100%; opacity: .8; }
 #objective:empty::after { display: none; }
-#room { pointer-events: auto; cursor: pointer; font-size: 13px; color: var(--bone); opacity: .8; text-align: right; }
-#mute, #pausebtn { position: absolute; right: 20px; top: 46px; pointer-events: auto; background: none; border: 0; font-size: 14px; opacity: .85; cursor: pointer; text-shadow: var(--shadow); }
+#room { max-width: 46vw; pointer-events: auto; cursor: pointer; font-size: 13px; color: var(--bone); opacity: .8; text-align: right; }
+#mute, #pausebtn { position: absolute; right: 20px; top: 54px; pointer-events: auto; background: none; border: 0; font-size: 14px; opacity: .85; cursor: pointer; text-shadow: var(--shadow); }
 
-#pausebtn { top: 74px; } #pausebtn i { display: none; }
+#pausebtn { top: 82px; } #pausebtn i { display: none; }
 
 /* the messages. On a computer each has its own place; on touch screens they stand in one column (below) */
 #msgs { display: contents; }
@@ -133,7 +133,9 @@ h2 { font-weight: 400; font-style: italic; font-size: 22px; margin: 4px 0 14px 4
 #keys summary { padding: 6px 0; cursor: pointer; font-style: italic; }
 #keys dl { display: grid; grid-template-columns: auto 1fr; gap: 1px 14px; margin: 0; font-size: 14px; line-height: 1.35; } #keys dd { margin: 0; opacity: .85; }
 body.touch #keys, body.touch #cf-sneakrow { display: none !important; }
-#comfort .live { display: none; color: #ffc48a; font-style: italic; } #comfort.live .live { display: block; }
+/* only in a room (its name stands in the corner) */
+#pause .inroom, #endcard .inroom { display: none; color: #ffc48a; font-style: italic; margin: 12px 0 0; }
+#hud:has(#room:not(:empty)) ~ #pause .inroom, #hud:has(#room:not(:empty)) ~ #endcard .inroom { display: block; }
 #comfort-slot #cf { margin: 0 0 8px; }
 #credits-list { margin: 0 0 14px; padding: 0; list-style: none; line-height: 1.6; }
 #endcard { opacity: 0; pointer-events: none; display: grid; place-items: center; text-align: center; padding: 20px;
@@ -233,7 +235,7 @@ body.touch #caps:not(:has(.show)) { display: none; }
 @media (orientation: landscape) {
   body.touch #msgs { top: calc(var(--top) + 46px); bottom: max(10px, env(safe-area-inset-bottom)); left: calc(var(--l) + 164px); right: calc(var(--r) + 246px); }
   body.touch #threat { right: auto; left: 50%; top: var(--top); transform: translateX(-50%); flex-direction: row; gap: 8px; }
-  body.touch #objective { max-width: 40vw; }
+  body.touch #objective, body.touch #room { max-width: 40vw; }
 }
 @media (orientation: landscape) and (max-height: 480px) {
   #touch { --tb: 58px; --big: 72px; }

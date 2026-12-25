@@ -59,7 +59,7 @@
     <h1>Aetheris</h1>
     <h2 data-sv="Tidsdriften" data-en="The Chrono-Drift">The Chrono-Drift</h2>
     <p class="lede" data-sv="År 2480. Haven svävar i skyn och städerna har sjunkit ner i mörkret. Du vaknar i en frusen cockpit." data-en="The year 2480. The oceans float in the sky and the cities have sunk into the dark. You wake in a frozen cockpit.">The year 2480. The oceans float in the sky and the cities have sunk into the dark. You wake in a frozen cockpit.</p>
-    <p id="horror" data-sv="Ett skräckspel: plötsliga skrämselmoment, skakig och blinkande bild." data-en="A horror game: sudden scares, shaking and flashing.">A horror game: sudden scares, shaking and flashing.</p>
+    <p id="horror" data-sv="Skräckspel med plötsliga skrämselmoment, skakig bild och blinkande ljus." data-en="A horror game: sudden scares, shaking and flashing.">A horror game: sudden scares, shaking and flashing.</p>
     <input id="name" maxlength="14" data-sv-ph="Ditt namn" data-en-ph="Your name" placeholder="Your name" autocomplete="off" spellcheck="false">
     <button id="solo" class="primary" data-sv="Vakna och spela ensam" data-en="Wake up and play solo">Wake up and play solo</button>
     <div class="pair">
@@ -85,10 +85,11 @@
 <div id="pause"><div>
   <h2 data-sv="Pausat" data-en="Paused">Paused</h2>
   <button id="resume" class="go" data-sv="Fortsätt" data-en="Go on">Go on</button>
+  <p class="inroom" data-sv="Dina vänner spelar vidare och ser att du har pausat." data-en="Your friends play on, and can see that you have paused.">Your friends play on, and can see that you have paused.</p>
   <div id="cf">
     <label class="ck"><input id="cf-calm" type="checkbox"><span data-sv="Mindre skakningar och blinkningar" data-en="Less shake and flashing">Less shake and flashing</span></label>
     <label class="ck"><input id="cf-captions" type="checkbox"><span data-sv="Skriv ut varelsernas ljud som text" data-en="Captions for the creatures' sounds">Captions for the creatures' sounds</span></label>
-    <label class="ck" id="cf-sneakrow"><input id="cf-sneak" type="checkbox"><span data-sv="Tryck C en gång för att smyga (slipp hålla in)" data-en="Press C once to sneak (no holding)">Press C once to sneak (no holding)</span></label>
+    <label class="ck" id="cf-sneakrow"><input id="cf-sneak" type="checkbox"><span data-sv="Tryck på C för att börja och sluta smyga" data-en="Tap C to start and stop sneaking">Tap C to start and stop sneaking</span></label>
     <label class="sl"><span data-sv="Volym" data-en="Volume">Volume</span><input id="cf-volume" type="range" min="0" max="1" step="0.05"></label>
     <label class="sl"><span data-sv="Hur fort du vrider dig" data-en="Look speed">Look speed</span><input id="cf-look" type="range" min="0.3" max="3" step="0.1"></label>
     <div class="row">
@@ -114,7 +115,6 @@
 
 <div id="comfort" class="dlg" role="dialog" aria-modal="true" aria-labelledby="comfort-title"><div class="mp">
   <h2 id="comfort-title" data-sv="Inställningar" data-en="Comfort and settings">Comfort and settings</h2>
-  <p class="live" data-sv="Spelet fortsätter medan det här är öppet." data-en="The game goes on while this is open.">The game goes on while this is open.</p>
   <div id="comfort-slot"></div>
   <div class="row"><button id="comfort-done" class="primary" data-sv="Klar" data-en="Done">Done</button></div>
 </div></div>
@@ -146,6 +146,7 @@
     <h1 data-sv="Kärnankaret är helt" data-en="The Core Anchor is whole">The Core Anchor is whole</h1>
     <p id="end-stats"></p>
     <button id="again" class="go" data-sv="Spela igen från början" data-en="Play again from the start">Play again from the start</button>
+    <small class="inroom" data-sv="Då lämnar du rummet. Är det ditt rum stängs det." data-en="That leaves the room. If it is yours, it closes.">That leaves the room. If it is yours, it closes.</small>
     <small data-sv="Klicka eller tryck Enter för att fortsätta utforska" data-en="Tap or press Enter to keep exploring">Tap or press Enter to keep exploring</small>
   </div>
 </div>
