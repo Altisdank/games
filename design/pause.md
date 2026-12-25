@@ -76,3 +76,14 @@ Seven builder packages merged (see STATUS in `design/handover.md`). Notes that a
 - `src/settings.js` holds reduced motion, volume, look speed and captions. Nothing else reads prefers-reduced-motion.
 - `stalkers.kill(id)` sets `e.dead` only; do not set `e.off` too. When the drop tile `~` is added, `enemyOk('~')` must be false.
 - Two browsers at once is the most a 4-core cloud machine manages. The lobby test once took over 60 s to open a page with another browser running.
+
+## Second cloud session, 2026-12-25 (notes that are easy to miss)
+- The depth shader for shadows is picked by the model the sun meets first after a change between single and instanced models, and it depends on that model's side and on whether its geometry has normals. `src/warmup.js` lists every kind of shadow caster and draws each once. A new kind of caster (another side, a geometry without normals, an instanced mesh with colours) is covered by itself; `tests/shaders.mjs` compares the list at the end of its route.
+- The warm-up must draw into the same kind of target as play (the same edge-smoothing count), or the first sight of each new place still costs a long frame although no shader is built.
+- The grid has 63 rows now. Take rows from the grid (`ENEMIES`, `GATES`, `CHECKPOINTS`, `EXIT`, `PITS`, `ROOMS`), never as numbers: two rooms were put in, and more may come.
+- `enemyOk('~')` is false, `blocksBody('~')` is false: a drop stops no body and no stone, only the beasts' own walking. `floorAt(x, z, margin)` says whether there is floor under a point; the beasts' `roomAt` uses it, so nothing is pushed off a bank or a bridge.
+- A stone over an edge calls `stones.onNoise(position, 'drop')`. `stalkers.hear(at, 'stone', true)` is the lure. `stalkers.onFell(e, at)` fires once when a body has landed; `mazeRun.onFell(id, at)` passes it on to the network.
+- `foot.place()` makes the placed spot the place a fall returns to. A test that wants "came from the bank" has to stand on the bank for a frame and then set `foot.pos`.
+- Sound distance goes by cells (4 m steps, 8 ways). A test that asks "heard at 2 m" on a cell border is asking about 4 m.
+- At most two browsers at once on the cloud machine. A small script that hands out two slots (a lock file each) lets several builders share them without timeouts.
+

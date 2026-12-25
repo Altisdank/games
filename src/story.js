@@ -18,7 +18,7 @@ const TOUCH_HINTS = {
   stalled: ['Motorn är död i dimman. Tryck på Kliv ut och gå mot markören.', 'The drive is dead in the fog. Tap Exit and head for the marker.'],
   city: ['Markören är ljuspelaren. Håll in Rep och svinga dig dit.', 'The marker is the pillar of light. Hold Rope and swing there.'],
   swing: ['Vänd dig mot nästa avsats, håll in Rep och släpp när du är på väg upp.', 'Face the next ledge, hold Rope, and let go as you rise.'],
-  climb: ['Titta upp mot kroken. Håll Rep och sedan Hoppa, så halar du upp dig.', 'Look up at the hook. Hold Rope, then Jump, and you reel yourself up.'],
+  climb: ['Titta upp mot kroken. Håll Rep och sedan Klättra, så halar du upp dig.', 'Look up at the hook. Hold Rope, then Climb, and you reel yourself up.'],   // on the rope the Jump button reads Climb
   call: ['Tryck på Kalla. Svävaren hittar dig under öppen himmel.', 'Tap Call. The skiff can find you under an open sky.'],
   board: ['Gå fram till svävaren och tryck på Ombord.', 'Walk up to the skiff and tap Board.'],
   reboard: ['Det är för långt att gå. Tryck på Ombord.', 'It is too far to walk. Tap Board.'],
@@ -47,6 +47,8 @@ const ENDING = [
   ['LAMPLIGHTER', 'Hon stannade med klockorna. Det gjorde jag med. Men du gick vidare, och nu går de igen.', 'She stopped with the clocks. So did I. But you kept walking, and now they run again.'],
 ];
 const ENDING_MAX = 32;   // seconds: the card comes by then whatever happens
+// Seconds a line of advice asks to stay up: a moment to find it, then every word at a calm pace.
+const readTime = (text) => Math.min(9, Math.max(4.5, 1.5 + 0.35 * text.split(/\s+/).length));
 
 // ------------------------------------------------------------------ saved run (solo only)
 const SAVE = 'aetheris-run';
@@ -64,8 +66,8 @@ export function loadRun() {
   let s = null;
   try { s = JSON.parse(localStorage.getItem(SAVE)); } catch (e) { /* blocked or broken */ }
   if (!s || s.v !== 1 || (s.chapter !== 2 && s.chapter !== 3)) return null;
-  const cp = Array.isArray(s.cp) ? CHECKPOINTS.find(([c, r]) => c === s.cp[0] && r === s.cp[1]) : null;
-  if (s.chapter === 2 && s.cp && (!cp || s.rows !== ROWS)) return null;   // saved in a maze that has been rebuilt since
+  // A checkpoint holds only in the maze it was saved in. After a rebuild the run goes on from the top of the Hollow.
+  const cp = s.rows === ROWS && Array.isArray(s.cp) ? CHECKPOINTS.find(([c, r]) => c === s.cp[0] && r === s.cp[1]) : null;
   return { chapter: s.chapter, cp: cp ? [...cp] : null, beacons: count(s.beacons, 4), gates: count(s.gates, 99), caught: count(s.caught, 9999), elapsed: count(s.elapsed, 1e6) };
 }
 // Call once, right after a solo game has begun (phase 'cockpit'). Returns false if there was nothing to continue.
@@ -79,7 +81,10 @@ export function continueRun(story, run = loadRun()) {
   world.openDoor(); world.takeRelic();
   let left = run.beacons;
   for (const h of world.hiddens) if (left > 0 && h.kind === 'beacon' && !h.taken) { world.takeHidden(h); left--; }
-  Object.assign(G, { phase: 'foot', cam: 'foot', beacons: run.beacons, gates: run.gates, startTime: G.time - run.elapsed });
+  // The gates counted are behind you: flying back through them under the open sky adds nothing.
+  const gates = Math.min(run.gates, world.gates.length);
+  world.gates.forEach((g, i) => { if (i < gates) g.passed = true; });
+  Object.assign(G, { phase: 'foot', cam: 'foot', beacons: run.beacons, gates, startTime: G.time - run.elapsed });
   story.caughtCount = run.caught;
   // What has been said stays said.
   hud.queue.length = 0; hud.radioT = 0;
@@ -89,7 +94,7 @@ export function continueRun(story, run = loadRun()) {
   foot.enter(world.relic.pos.x, world.relic.pos.z, 0);
   if (run.chapter === 3) { story.enterHollow(true); story.enterSky(); return true; }
   story.enterHollow(true);
-  if (run.cp) { if (run.cp[1] >= 7) maze.resumeAt(...run.cp); else maze.respawn(); foot.torchOn = true; }
+  if (run.cp) { if (run.cp[1] >= 7) maze.resumeAt(...run.cp); else { maze.respawn(); foot.torchOn = true; } }   // deeper down he wakes in the dark, as after a retry: a Stare may be looking
   return true;
 }
 
@@ -106,10 +111,10 @@ export class Story {
     this.fade = null; this.teachMin = 0; this.endT = 0;
     this.maze.onPick = () => { this.teachT = 0; };             // the next thing to say is how to throw it
     this.maze.onCheckpoint = () => saveRun(this);
-    this.maze.onBlack = () => { if (!this.fade) this.fade = { t: 0.7, fn: null }; };   // a fall: black at once, then the light comes back
+    this.maze.onBlack = () => { if (!this.fade && !this.taken) this.fade = { t: 0.7, fn: null }; };   // a fall: black at once, then the light comes back
     this.foot.onRope = () => this.audio.rope();
-    this.foot.onLand = (vy) => {   // in the maze every landing is heard by the Blind, so you hear it too
-      const maze = this.stage === 'maze'; if (maze || vy < -9) this.audio.footstep(true, maze ? 'run' : undefined);
+    this.foot.onLand = (vy) => {   // in the maze every landing is heard by the Blind, so you hear it too; a long fall lands harder
+      const maze = this.stage === 'maze'; if (maze || vy < -9) this.audio.footstep(vy < -9, maze ? 'land' : undefined);
       if (maze) this.maze.loud('land');
     };
   }
@@ -130,7 +135,8 @@ export class Story {
   // Rope hooks and the skiff call depend on where you stand.
   get openSky() { return this.G.chapter !== 2 && this.foot.pos.z > -780; }
 
-  transition(fn) { if (!this.fade) this.fade = { t: 0, fn }; }
+  // fn: in the black. then: when the picture is back, so that what is said then can be read.
+  transition(fn, then = null) { if (!this.fade) this.fade = { t: 0, fn, then }; }
   // One at a time: a new lesson waits until the last has been up for four seconds, unless it is urgent.
   teach(id, desktop, touch, secs = 9, urgent = false) {
     if (this.taught.has(id) || (this.teachT > this.teachMin && !urgent)) return;
@@ -179,10 +185,8 @@ export class Story {
     this.maze.catchShot(by); this.taken = { t: 0.8, by };   // its jaws fill the view, then black
   }
   respawnAfter(by) {
-    this.transition(() => {
-      this.maze.respawn(); this.teachT = 0;
-      this.hud.toast(this.maze.verdict(by)); saveRun(this);
-    });
+    const text = this.maze.verdict(by);   // read now: the retry wipes what gave you away
+    this.transition(() => { this.maze.respawn(); this.teachT = 0; saveRun(this); }, () => { this.hud.toast(text, readTime(text)); this.maze.showWay(); });
   }
 
   finish() {
@@ -211,7 +215,7 @@ export class Story {
     }
     if (G.chapter === 2) {
       const s = this.stage, p = foot.pos;
-      if (s === 'swing') return { key: s, text: tr('Kapitel 2, Hålan där under: svinga dig över djupet', 'Chapter 2, The Hollow Below: swing across the deep'), target: p.z > -52 ? V(HX, 25, -62) : p.z > -106 ? V(HX, 17, -118) : V(HX, 1, -172) };
+      if (s === 'swing') return { key: s, text: tr('Kapitel 2, Hålan under staden: svinga dig över djupet', 'Chapter 2, The Hollow Below: swing across the deep'), target: p.z > -52 ? V(HX, 25, -62) : p.z > -106 ? V(HX, 17, -118) : V(HX, 1, -172) };
       if (s === 'maze') return this.maze.goal();
       const target = p.y < 11 ? V(HX, 13, CLIMB_Z - 49) : p.y < 23 ? V(HX, 25, CLIMB_Z - 12) : V(HX, EXIT_Y + 1.5, CLIMB_Z - 56);
       return { key: s, text: tr('Klättra upp mot dagsljuset', 'Climb to the daylight'), target };
@@ -251,10 +255,10 @@ export class Story {
   lessons(g) {
     const { G, foot } = this;
     if (G.phase !== 'foot') return;
-    if (g.key === 'city') this.teach('run', tr('<b>Skift</b> springer, <b>mellanslag</b> hoppar (håll för längre hopp). <b>Piltangenter</b> eller klick för att se dig om', '<b>Shift</b> runs, <b>space</b> jumps (hold for longer). <b>Arrows</b> or click to look around'), tr('<b>Spring</b> och <b>Hoppa</b>. Dra till höger för att se dig om', '<b>Run</b> and <b>Jump</b>. Drag on the right to look around'), 7);
+    if (g.key === 'city') this.teach('run', tr('<b>Skift</b> springer, <b>mellanslag</b> hoppar (håll för längre hopp). <b>Piltangenter</b> eller klick för att se dig om', '<b>Shift</b> runs, <b>space</b> jumps (hold for longer). <b>Arrows</b> or click to look around'), tr('<b>Spring</b> och <b>Hoppa</b>. Dra på högra halvan av skärmen för att se dig om', '<b>Run</b> and <b>Jump</b>. Drag on the right to look around'), 7);
     if (foot.aim && this.teachT <= 0 && !this.inMaze) this.teach('rope', tr('Krok i sikte. Håll in <b>R</b> eller <b>höger musknapp</b> för att svinga, släpp för att flyga', 'Hook in sight. Hold <b>R</b> or the <b>right mouse button</b> to swing, let go to fly'), tr('Krok i sikte. Håll in <b>Rep</b> för att svinga, släpp för att flyga', 'Hook in sight. Hold <b>Rope</b> to swing, let go to fly'), 12);
     if (this.inMaze) this.maze.lessons((...a) => this.teach(...a));
-    if (g.key === 'climb') this.teach('climb', tr('Håll <b>R</b> på en krok och sedan <b>mellanslag</b> för att hala upp dig', 'Hold <b>R</b> on a hook, then <b>space</b> to reel yourself up'), tr('Håll <b>Rep</b> och sedan <b>Hoppa</b> för att hala upp dig', 'Hold <b>Rope</b>, then <b>Jump</b> to reel yourself up'), 12);
+    if (g.key === 'climb') this.teach('climb', tr('Håll <b>R</b> på en krok och sedan <b>mellanslag</b> för att hala upp dig', 'Hold <b>R</b> on a hook, then <b>space</b> to reel yourself up'), tr('Håll <b>Rep</b> och sedan <b>Klättra</b> för att hala upp dig', 'Hold <b>Rope</b>, then <b>Climb</b> to reel yourself up'), 12);
   }
 
   update(dt) {
@@ -264,7 +268,7 @@ export class Story {
       const f = this.fade; f.t += dt;
       if (f.t >= 0.7 && f.fn) { f.fn(); f.fn = null; }
       $('fade').style.opacity = f.t < 0.7 ? f.t / 0.7 : Math.max(0, 1 - (f.t - 1) / 0.8);
-      if (f.t > 1.8) this.fade = null;
+      if (f.t > 1.8) { this.fade = null; f.then?.(); }
     }
 
     if (this.taken && (this.taken.t -= dt) <= 0) { const { by } = this.taken; this.taken = null; this.respawnAfter(by); }
@@ -320,8 +324,10 @@ export class Story {
     const reach = this.inMaze && !maze.chasing && maze.reach, now = reach || (this.inMaze && maze.learning);
     hud.prompt(!playing ? '' : !now && this.teachT > 0 && G.phase === 'foot' ? this.teachText : this.context(g), reach);
     hud.warn(warn);
-    const L = maze.stalkers.list;   // only a Watcher with your light in its eyes means Seen; heard, or hunted by ear, is Heard
-    hud.threat(maze.threat, this.inMaze, L.some((e) => e.sees), L.some((e) => e.hears || (e.state === 'chase' && e.kind === 'blind')));
+    // Seen: a Watcher has your light in its eyes, or hunts you until it gives up (the warning says "break its sight" all that time).
+    // Heard, or hunted by ear, is Heard.
+    const L = maze.stalkers.list;
+    hud.threat(maze.threat, this.inMaze, L.some((e) => e.sees || (e.state === 'chase' && e.kind === 'watcher')), L.some((e) => e.hears || (e.state === 'chase' && e.kind === 'blind')));
     return { target: this.fade || G.won ? null : target };
   }
 }

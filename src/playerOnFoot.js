@@ -103,6 +103,7 @@ export class OnFoot {
     this.yaw = 0; this.pitch = 0;
     this.active = false; this.mantleT = 0; this.grounded = false; this.torchOn = true; this.crouching = false;
     this.noise = 0; this.stride = 0; this.sound = 'still'; this.onStep = null; this.onRope = null; this.onLand = null;
+    this.daze = 0;         // seconds after a fall into a pit during which you can only look
     this.steps = 0;        // counts every step taken (the maze listens for steps on planks)
     this.safe = new THREE.Vector3(); this.fellAt = new THREE.Vector3();   // fellAt: where the last fall began to count
     this.rope = null; this.aim = null; this.aimFar = null; this.coyote = 0; this.buffer = 0; this.eye = TUNE.foot.eye;
@@ -182,7 +183,7 @@ export class OnFoot {
 
   update(dt, time, input) {
     const z = this.zone, T = TUNE.foot, R = TUNE.rope, v = this.vel, maze = this.inMaze ? TUNE.maze : null;
-    const calm = settings.calm, held = this.held, ix = held ? 0 : input.x, iy = held ? 0 : input.y;
+    const calm = settings.calm, held = this.held || this.daze > 0, ix = held ? 0 : input.x, iy = held ? 0 : input.y;
     this.yaw -= input.lookX + input.turn * 2.2 * dt; this.pitch = clamp(this.pitch - input.lookY, -1.45, 1.45);
     const fx = -Math.sin(this.yaw), fz = -Math.cos(this.yaw), rx = Math.cos(this.yaw), rz = -Math.sin(this.yaw);
     let mx = fx * iy + rx * ix, mz = fz * iy + rz * ix;
@@ -247,7 +248,9 @@ export class OnFoot {
         if (out > want) { v.x -= nx * (out - want); v.y -= ny * (out - want); v.z -= nz * (out - want); }
       }
       const s = v.length(); if (s > R.maxSpeed) v.multiplyScalar(R.maxSpeed / s);
-      if (p.y > r.anchor.y - 1) { this.release(); this.spent = true; v.y = Math.min(v.y, 4); }   // never left hanging above the hook, nor thrown up from it
+      // Never left hanging above the hook, nor thrown up from it. A hook of the climb is then spent (anchor.from: the ledge it belongs to).
+      // Over a gap there is nothing to stand on: the rope may be taken again, and one who reeled up drops straight down under the hook.
+      if (p.y > r.anchor.y - 1) { const gap = r.anchor.from === undefined; this.release(); this.spent = !gap; v.y = Math.min(v.y, 4); if (gap && climb) { v.x *= 0.3; v.z *= 0.3; } }
     }
     const hit = z.collide(p);
     if (hit) { const vn = v.x * hit.x + v.z * hit.z; if (vn < 0) { v.x -= vn * hit.x; v.z -= vn * hit.z; } }
@@ -279,7 +282,8 @@ export class OnFoot {
     } else if (p.y > ground + 0.35) this.grounded = false;
     if (this.grounded && !this.rope) z.safeSpot(p, this.safe);
     this.fell = z.fallen(p, v.y, !!this.rope);
-    if (this.fell) { this.fellAt.copy(p); p.copy(this.safe); v.set(0, 0, 0); this.release(); this.grounded = true; this.slipT = this.mantleT = 0; this.spent = false; }
+    if (this.fell) { this.fellAt.copy(p); p.copy(this.safe); v.set(0, 0, 0); this.release(); this.grounded = true; this.slipT = this.mantleT = 0; this.spent = false; if (this.fell === 'drop') this.daze = 1.1; }   // black: a key still held must not walk you over the same edge
+    else this.daze = Math.max(0, this.daze - dt);
 
     // A creep with the stick is a sneak, and hopping at a run is as loud as running.
     const hsp = Math.hypot(v.x, v.z), moving = this.grounded && hsp > 0.35 && len > 0.05;
