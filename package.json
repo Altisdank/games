@@ -7,7 +7,9 @@
   "main": "electron/main.cjs",
   "scripts": {
     "start": "node tests/serve.mjs",
-    "test": "node tests/smoke.mjs",
+    "test": "node tests/run.mjs",
+    "smoke": "node tests/smoke.mjs",
+    "shots": "node tests/maze-shots.mjs",
     "build:www": "node scripts/build-www.mjs",
     "desktop": "electron .",
     "build:win": "electron-builder --win portable",
