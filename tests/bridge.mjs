@@ -295,5 +295,71 @@ const down = (c, r) => new THREE.Vector3(cellX(c), -1.1, cellZ(r));   // where a
   check(was && retry && !dead.dead, 'a retry keeps the dead dead and ends the fury; a new run brings everyone back');
 }
 
+// ---- the run through the rooms: the real story and maze run, everything around them a stub
+{
+  const { Story } = await import('../src/story.js');
+  const camera2 = new THREE.PerspectiveCamera(55, 16 / 9, 0.1, 4000), sounds = [], toasts = [];
+  const surface = { anchors: [], groundAt: () => 0, walkable: () => true, collide: () => null, safeSpot() {}, fallen: () => '', openDoor() {}, terrainHeight: () => 0, wallFactor: () => 0,
+    relic: { pos: new THREE.Vector3(0, 0, -1085), taken: true }, takeRelic() {}, takeHidden() {}, gates: [], crystals: [], deck: { x: 0, y: 0, minZ: 0 }, hiddens: [] };
+  const walker = new OnFoot(surface, camera2, false);
+  const skiff = { pos: new THREE.Vector3(0, 2, -900), vel: new THREE.Vector3(), ignition: 3, occupied: false, speed: 0, flow: 0, group: { userData: { switches: [], cockpit: {}, spine: {} } } };
+  const hud = { queue: [], radioT: 0, fired: new Set(), say() {}, radio() {}, toast(t) { toasts.push(t); }, warn(t) { this.warned = t; }, prompt(t) { this.text = t; }, objective(t) { this.goal = t; }, threat() {}, caption() {} };
+  const audio = new Proxy({}, { get: (t, k) => (...a) => { sounds.push(k); return k === 'fallCry' ? 1.8 : undefined; } });
+  const G = { phase: 'foot', cam: 'foot', mode: 'solo', chapter: 1, time: 0, startTime: 0, gates: 0, beacons: 0, won: false };
+  const story = new Story({ G, scene: new THREE.Scene(), world: surface, foot: walker, skiff, hud, audio, mobile: false });
+  story.enterHollow(); walker.active = true;
+  const maze = story.maze, st = maze.stalkers; Object.assign(maze, { entered: true, scared: true, visited: true, sinceEnter: 99 });
+  let t = 0; const tick = (secs, i = keys()) => { for (let n = Math.round(secs * 60); n > 0; n--) { t += 1 / 60; G.time = t; walker.update(1 / 60, t, i); if (walker.fell === 'drop') maze.playerFell(walker.fellAt); story.update(1 / 60); } };
+  const heardN = (k) => sounds.filter((n) => n === k).length;
+  const at = (c, r, yaw = 0) => { walker.place(cellX(c), 0, cellZ(r), yaw); st.reset(1e9); walker.torchOn = false; };
+
+  // what the objective says on the way through
+  const goals = [];
+  for (const [c, r] of [[8, 3], [8, 10], [9, 17], [8, near1], [8, far1 + 3], [8, pit2.r0 - 1], [8, pit2.r1 + 4]]) { at(c, r); maze.gate = 0; tick(0.1); goals.push(hud.goal); }
+  check(new Set(goals).size === goals.length && /bridge/i.test(goals[3]) && /chasm/i.test(goals[5]) && /Get out/.test(goals[6]), `the objective names each stretch in turn, the two rooms too (${goals.slice(3).join(' | ')})`);
+
+  // the first bank teaches the planks, and with a stone in the hand, the drop
+  at(8, near1); story.taught.clear(); story.teachT = 0; maze.stones.carried = 0; tick(0.2);
+  const first = story.teachText; story.teachT = 0; maze.stones.carried = 1; tick(0.2);
+  check(/planks/i.test(first) && /Drop a stone into the dark/.test(story.teachText), `at the first bank: "${first.replace(/<[^>]+>/g, '')}", then with a stone "${story.teachText}"`);
+
+  // walking on the planks creaks, sneaking does not
+  at(b1c, b1r); sounds.length = 0; tick(4, keys({ y: 1 })); const walked = heardN('boardCreak');
+  at(b1c, b1r); sounds.length = 0; tick(4, keys({ y: 1, crouch: true })); const crept = heardN('boardCreak');
+  at(b1c, b1r); sounds.length = 0; tick(2, keys({ y: 1, boost: true })); const ran = heardN('boardCreak');
+  check(walked >= 2 && crept === 0 && ran > walked / 2, `the planks creak under a walk (${walked} in 4 s) and a run (${ran} in 2 s), not under a sneak (${crept})`);
+
+  // your own fall: the scream, black, the bank, the message, and the beasts are told
+  at(b1c, near1); tick(0.05); walker.pos.set(cellX(b1c), 0, cellZ(b1r + 1)); walker.yaw = Math.PI / 2; st.reset(0);
+  sounds.length = 0; toasts.length = 0; story.fade = null; const L = st.list.find((e) => e.id === L1);
+  tick(3, keys({ y: 1 }));
+  check(heardN('playerFall') === 1 && /You fell/.test(toasts.join(' ')) && rowOf(walker.pos.z) < pit1.r0 && walker.grounded && story.caughtCount === 0, `a fall: one scream, "${toasts[toasts.length - 1]}", back on the bank, not counted as caught`);
+  check(L.state === 'investigate' || L.state === 'search', `and the Listener across the pit comes to look ("${L.state}")`);
+
+  // a stone over the edge through the real throw: the knock and the rattle, the Listener, its death told once, the screen
+  at(4, near1); st.reset(0); maze.stones.carried = 1; walker.pitch = 0.1; sounds.length = 0; let told = [];
+  maze.onFell = (id, where) => told.push([id, rowOf(where.z)]);
+  const stone = maze.throwStone(camera2);
+  tick(9);
+  check(!!stone && heardN('stoneDrop') === 1 && heardN('stoneHit') === 0 && told.length === 1 && told[0][0] === L1 && told[0][1] === far1 && L.dead, `a thrown stone goes down the drop (one long rattle), and ${L1} follows it: told once, at the far edge (${JSON.stringify(told)})`);
+  tick(0.5); const warn = maze.warning();
+  check(/They know/.test(warn) && heardN('fallCry') === 1 && heardN('bodyFall') === 1, `the screen says "${warn}"`);
+  // a retry: the dead stay dead, the warning is gone
+  maze.respawn(); tick(0.2);
+  check(L.dead && !/They know/.test(maze.warning()) && st.fury === 0, 'after a retry it is still dead, and nothing says "They know"');
+
+  // a friend's beast fell in his game: yours hear it and are furious; your own copy goes only if it is nowhere near
+  maze.reset(); Object.assign(maze, { entered: true, scared: true, visited: true, sinceEnter: 99 }); st.reset(0);
+  walker.place(cellX(8), 0, cellZ(pit2.r0 - 1), 0); tick(0.2);
+  const mine = st.list.find((e) => e.id === L2), other = st.list.find((e) => e.id === S2), edge = new THREE.Vector3(cellX(8), 0, cellZ(pit2.r1 + 1) + 1.5);
+  const far = mine.pathDist; maze.friendFell(L2, edge); const gone = mine.dead; tick(3);
+  maze.friendFell('w0', edge); maze.friendFell('W1', edge); maze.friendFell('nobody', edge);
+  check(far > 30 && gone && other.furyT > 0 && !st.list.find((e) => e.id === 'w0').dead && !st.list.find((e) => e.id === 'W1').dead, `a friend's Listener fell: yours is gone too (it was ${far.toFixed(0)} m off) and the Stare is furious; nothing that cannot fall is ever removed`);
+  maze.reset(); Object.assign(maze, { entered: true, scared: true, visited: true, sinceEnter: 99 }); st.reset(0);
+  walker.place(cellX(8), 0, cellZ(far1), 0); tick(0.2);
+  const near = st.list.find((e) => e.id === L1); maze.friendFell(L1, new THREE.Vector3(cellX(6), 0, cellZ(far1) + 1.5));
+  check(near.pathDist < 30 && !near.dead && near.furyT > 0, `but one that stands ${near.pathDist.toFixed(0)} m from you does not drop dead in front of you: it howls`);
+}
+
 console.log(failed ? `\n${failed} FAILED` : '\nthe bridge rooms hold');
 process.exit(failed ? 1 : 0);
