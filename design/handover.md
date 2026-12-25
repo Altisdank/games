@@ -23,7 +23,7 @@ The second cloud session took over at commit `7d5d167`. What it has done is push
 **The tests**: `node tests/run.mjs` runs everything (36 parts). The last run of the whole suite was on the finished game, in two halves at the same time: 36 parts, 876 checks, 0 failed (commit `4fdffd9`). After it the owner decided that a fall off the bridge while chased counts as taken, that furious beasts can smell you (24 m, with a text), and that being taken still ends the fury; built, and the Node tests and the browser parts it touches run again.
 
 **Known and left**
-- `PREFIX` in `src/network.js` is `v3`: enough for the next publish (the public page has v2 or older). Raise it again if the maze or the messages change after that publish.
+- `PREFIX` in `src/network.js` is `v3`, and that is what the public page has. Raise it if the maze, the rules or the messages between players change before the next publish.
 - A continued run (Continue on the start screen) does not remember which beasts are dead.
 - A beast can stand up to half a metre outside the planks at a bend of the second bridge room, mostly for less than a second. No mend was found that made nothing else worse.
 - A warning can cross the teeth of a beast 3.5 to 5 m away: its head fills the top centre of the screen.
@@ -32,7 +32,6 @@ The second cloud session took over at commit `7d5d167`. What it has done is push
 
 **Waiting for the owner**
 - The picture for the bridge room (prompt 6 of `design/chatgpt-prompts.md`).
-- Publishing: nothing has been put on `main` or in the folder `aetheris/`. That needs his yes in his own words.
 
 **Not checked by anybody, still:** how anything sounds, a real graphics card, a real phone or touch laptop, a real microphone, two real machines over the internet, and whether the bridge rooms frighten. The owner has to try those himself.
 
@@ -118,7 +117,7 @@ The specialists, one subagent each (matching `gamedev` skill in brackets):
 
 ## Where things are
 - Source: branch `aetheris-source` of `Altisdank/games`. The game is the branch root: `index.html`, `style.css`, `src/`, `vendor/` (three.js), `tests/`, `design/`, `assets/`.
-- Public page: https://altisdank.github.io/games/aetheris/ is the folder `aetheris/` on `main` (GitHub Pages). It shows the state of commit `aa85b1a` (2026-12-17).
+- Public page: https://altisdank.github.io/games/aetheris/ is the folder `aetheris/` on `main` (GitHub Pages). It shows the state of commit `7b72464`, published 2026-12-25 on the owner's yes (`f3630c9` on `main`). It starts in English for everybody, as he asked. A new publish needs a new yes.
 - To publish (only on his yes): copy `index.html`, `style.css`, all of `src/`, all of `vendor/` and `assets/audio/game/` into `aetheris/` on `main`. Never `assets/audio/raw/`, `design/` or `tests/`. Other games live on `main` too: touch only `aetheris/`.
   - Copy `vendor/` whole, with both licence files, every time: the copy there only holds what an earlier version used, so a new three.js add-on would work in every test here and stop the public page. If it is ever pruned, keep `peerjs.min.js`: nothing imports it, but `index.html` loads it with a script tag.
   - If the maze, the messages between players or the rules have changed since the last publish, `PREFIX` in `src/network.js` must have a new number, so that a friend with an old copy gets "no room found" and not a different maze.
