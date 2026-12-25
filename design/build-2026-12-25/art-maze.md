@@ -70,3 +70,38 @@ Merged `aetheris-source` (the last gate is now 8,46). Nothing hung was in the wa
 
 Checked in round 2: `tests/shaders.mjs`: 77 built at the start (74 before any of this), "No shader is built during play", the same lights, no page errors. `SOLO=1 tests/perf.mjs` maze: 129 draw calls, 131 thousand triangles. `tests/art-shots.mjs`: the most in one view 154 draw calls, 197 thousand triangles. Smoke maze (9), stones (4), bridge (5): 0 problems.
 Not verified: the streak in the water and the daylight wash on a real graphics card; the last dust change has two pictures only.
+
+## round 3 (after the first-time player's critic)
+All four mended, in `src/dressing.js`, `src/hollow.js` and `tests/art-shots.mjs`. `src/maze.js` is untouched: same grid, checkpoints and saved runs.
+
+THE SECOND BRIDGE ROOM
+- What pulled you into the pit: the lamp of door K-06 straight across, the pale daylight behind it, and the end of a broken girder at the edge that looked like a first plank. The lamp now hangs inside the door by the west wall and is seen from the last stretch of planks on. A roller shutter has stuck at 2.24 m in that doorway and hides the daylight from the far side. The checkpoint's three candles there stand behind the jambs. The girder before the door is gone.
+- What shows the way: a signpost with an arrow and a lamp at the edge before the door, a worn arrow on the floor, two posts with lamps and a pale rope to the first planks, a lamp on both posts of the bridge head, pale rope along both edges of the planks, one lamp halfway to the first bend, a post with arrow and lamp at each bend, a lamp where the planks leave the island.
+- The lamps after the first bend have a bent tin screen toward the door, so none of them calls from across the pit.
+- They are flames in the one existing draw call. No light was added.
+- The first bridge room was looked at the same way: door, planks and far lamp lie on one line. Left as it was.
+
+HANDPRINTS
+- From checkpoint 8,35 on, every checkpoint has pairs of prints on the floor from three metres ahead, and dry ones on the walls beside the way. Also on the wall inside the last door and door K-06. A hand with a broad palm and spread fingers; the old faint ones remain.
+
+TANKS AND LIFT
+- Tanks: the wavy outline was the uneven wall cutting through the tank's sides. Now courses of riveted plate with hoops, upright angle irons that cover the joint with the wall, a bolted manhole, gauge glass, dial, footing and a feed pipe. Less orange, rust in smaller patches.
+- Lift: riveted plate to the chest, bars above, corner irons, a folding gate stuck half shut, header plate K-2, crosshead with its wheel, and the two rails it ran on.
+
+THE WALL WITH THE REPEATED CRACKS
+- The side walls of the first hall (rows 0 to 5) used the cave's rock canvas, which has the cracks painted in. They now use the cast panels like the other walls. Nothing hangs on them.
+
+Checked:
+- `node tests/art-shots.mjs --check`: 0 problems, "the walking room is clear, and the way is shown". New in it: straight lines through the real meshes test that no flame across the pit is within 12 degrees of straight ahead at the door, that a lamp shows the way at the door, the bridge head, both bends, the island and the far bank, and that handprints are in view at 8,35, 4,44, 12,44, 8,45, 8,47 and 8,58. On the code before this round the flame test and four of the lamp tests fail (its handprint lines fail there too, but only because the old mesh has no name to find it by).
+- `node tests/run.mjs rules movement bridgerules bodies world`: 314 checks, 0 failed.
+- `JOBS=1 node tests/run.mjs shaders maze stones bridge`: 69 checks, 0 failed. No shader built during play, the same lights all the way.
+- Pictures looked at, lit: the door, the bank, both bends, the island, the far bank, the six handprint places, tanks, lift, the first hall, the first bridge room, and the Stare before the hall wall. With the torch out: the door, the bank, both bends, the lift.
+- Triangles hung in the maze: 97 thousand before, 114 thousand after. The heaviest view tried (beside the lift): 261 to 289 thousand triangles, 144 to 145 draw calls.
+
+Not verified:
+- Nothing was seen on a real graphics card or a phone, and no new player has tried the room.
+- A Stare is taller than the stuck shutter: if it follows you through K-06 its head goes through the steel. Not seen in a picture.
+- The posts, ropes and signs stop nobody: you can walk through them, as with the older bridge posts.
+- The floor arrow is weak where the water lies. The signpost carries the message.
+
+Wiring: none.

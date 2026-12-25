@@ -5,7 +5,9 @@
 // TAG=before: into tests/shots/art/before. ONLY=lit or ONLY=dark: that half alone.
 // AT=c,r,yaw,pitch,dx,dz: one more view, from that cell (the last four may be left out).
 //   node tests/art-shots.mjs --check       no browser: builds the maze in plain Node and runs the rule of the walking
-//                                          room (src/dressing.js: nothing below 2.2 m further than 0.45 m out from a wall)
+//                                          room (src/dressing.js: nothing below 2.2 m further than 0.45 m out from a wall),
+//                                          that no flame across a pit calls from straight ahead of the door, that the
+//                                          lamps show the way at each bend, and that handprints are seen where they are named
 // More settings (browser, graphics card, picture folder): tests/harness.mjs.
 import * as H from './harness.mjs';
 
@@ -16,6 +18,7 @@ const VIEWS = [
   ['hall-landing', 8, 2, 0],
   ['hall-door', 8, 5, 0, 0.1, 0, -0.2],
   ['hall-wall', 4, 3, W_, 0.05],
+  ['hall-west', 2, 3, W_, 0, 1.6],
   ['hall-corner', 12, 1, -2.4, 0.1],
   ['passage', 8, 7, 0],
   ['cage', 8, 8, E],
@@ -55,9 +58,28 @@ const VIEWS = [
   ['tanks', 11, 36, N, 0.1, 0, -0.8],
   ['vault', 8, 46, W_, 0, 0.6, -0.5],
   ['hook', 8, 27, -0.77, 0.05, 0, -1.2],
+  ['tanks-side', 9, 36, 2.3, 0.05, 0, -1],
   ['lift', 9, 53, N, 0, 0.3, 0],
+  ['lift-near', 10, 53, 2.6, 0.1, 0.5, 0],
   ['clock', 8, 3, 0, 0.75],
-  // the second bridge room
+  // the checkpoints from which the objective names the handprints: one must be in view
+  ['prints-ring', 8, 35, 0],
+  ['prints-ring-in', 8, 36, 0, 0, 0, 1.6],
+  ['prints-west', 4, 44, 0],
+  ['prints-east', 12, 44, 0],
+  ['prints-sleeper', 8, 45, 0],
+  ['prints-last', 8, 47, 0],
+  ['prints-out', 8, 58, 0],
+  // the second bridge room: what a first-time player sees from the door, at the first planks and at each bend
+  ['room2-door', 8, 48, 0, 0, 0, 1.6],
+  ['room2-lip', 8, 49, 0, -0.25],
+  ['room2-left', 8, 49, 0.9, -0.25],
+  ['room2-planks', 5, 50, 0, -0.1],
+  ['room2-bend-in', 5, 52, 0, -0.1],
+  ['room2-bend-down', 5, 53, 0, -0.35],
+  ['room2-bend2-in', 10, 53, E, -0.1],
+  ['room2-bend2-down', 11, 53, E, -0.35],
+  ['room2-bank', 11, 57, 0.9],
   ['room2-enter', 8, 48, 0.3],
   ['room2-head', 5, 49, 0, -0.2, 0, -1.2],
   ['room2-bend', 5, 53, E, -0.25],
@@ -87,8 +109,34 @@ export const grabHand = () => { const g = new Group(); g.userData.clench = () =>
   zone.updateMaze(0.016, 1);
   console.log(`${zone.dress.triangles} triangles hung in the maze: ${Object.entries(zone.dress.count).map(([k, n]) => `${k} ${n}`).join(', ')}`);
   for (const [part, at] of Object.entries(zone.dress.names)) console.log(`ok   ${part}: something to name, at ${[...(at.toArray?.() || at)].map((v) => v.toFixed(0)).join(', ')}`);
+  // What is seen from a spot: straight lines through the real meshes (paint, mist and flames stop nothing).
+  const M = await import('../src/maze.js'), solid = [], flames = [], hands = [], V = THREE.Vector3, ray = new THREE.Raycaster();
+  zone.group.updateMatrixWorld(true);
+  zone.group.traverse((o) => {
+    if (o.isPoints) { const p = o.geometry.attributes.position; for (let i = 0; i < p.count; i++) flames.push(new V().fromBufferAttribute(p, i)); }
+    else if (o.name === 'handprints') { const m = new THREE.Matrix4(); for (let i = 0; i < o.count; i++) { o.getMatrixAt(i, m); hands.push(new V().setFromMatrixPosition(m)); } }
+    else if (o.isMesh && !o.material.transparent) solid.push(o);
+  });
+  const spot = (c, r, dx = 0, dz = 0) => new V(M.cellX(c) + dx, 1.6, M.cellZ(r) + dz);
+  // yaw as in VIEWS. half: degrees to either side; up and down as the picture has it.
+  const seen = (eye, yaw, list, half = 40, far = 60) => list.filter((p) => {
+    const d = p.clone().sub(eye), len = d.length(), off = Math.atan2(-d.x, -d.z) - yaw, flat = Math.hypot(d.x, d.z) * Math.cos(off);
+    if (len > far || Math.abs(Math.atan2(Math.sin(off), Math.cos(off))) > half * Math.PI / 180 || Math.abs(d.y) > flat * 0.5) return false;
+    ray.set(eye, d.divideScalar(len)); ray.far = len - 0.08; return !ray.intersectObjects(solid, false).length;
+  });
+  const test = (ok, what) => (ok ? console.log('ok  ', what) : bad.push(what));
+  const pit = M.PITS[1], bank = pit.r0 - 2, over = flames.filter((p) => p.z < M.cellZ(pit.r0) + 1.9);
+  for (const dx of [-1, 0, 1]) test(!seen(spot(8, bank, dx, 1.5), 0, over, 12).length, `second bridge room, ${dx} m beside the middle of the door: no flame across the pit straight ahead`);
+  const lit = (eye, yaw, want, what) => test(seen(eye, yaw, flames.filter(want), 40, 20).length > 0, `second bridge room: a lamp shows ${what}`);
+  lit(spot(8, bank, 0, 1.5), 0, (p) => p.x < M.cellX(8) && p.z > M.cellZ(pit.r0) + 2, 'the way to the left as you come in');
+  lit(spot(5, bank + 1), 0, (p) => p.z < M.cellZ(pit.r0), 'where the planks go on from the bank');
+  lit(spot(5, bank + 5), E, (p) => p.x > M.cellX(5) + 2, 'the way on from the first bend');
+  lit(spot(8, bank + 5), E, (p) => p.x > M.cellX(8) + 2, 'the way on from the island');
+  lit(spot(11, bank + 5), 0, (p) => p.z < M.cellZ(bank + 6), 'the way on from the second bend');
+  lit(spot(11, bank + 9), 0.9, (p) => p.z < M.cellZ(pit.r1 + 2) - 2, 'the door from the far bank');
+  for (const [c, r] of [[8, 35], [4, 44], [12, 44], [8, 45], [8, 47], [8, 58]]) { const n = seen(spot(c, r), 0, hands, 38, 9).length; test(n > 0, `at ${c},${r} ${n} handprints are in view`); }
   for (const b of bad) console.log('FAIL', b);
-  console.log(bad.length ? `${bad.length} FAILED` : 'the walking room is clear');
+  console.log(bad.length ? `${bad.length} FAILED` : 'the walking room is clear, and the way is shown');
   process.exit(bad.length ? 1 : 0);
 }
 if (arg === '--list') { console.log(VIEWS.map((v) => v[0]).join('\n')); process.exit(0); }

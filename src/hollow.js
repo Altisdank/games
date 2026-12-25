@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import { patchScan, resolveBoxes, buildAnchors, centerX, terrainHeight } from './world.js';
 import { mulberry } from './util.js';
 import { rockTexture, floorTexture, chalkTexture, flames, grime, PAL, beamMaterial } from './look.js';
-import { noise3, castTexture, slabTexture, signTexture, wallTint, wallKind, partOf, PARTS, dressMaze } from './dressing.js';
+import { noise3, castTexture, slabTexture, signTexture, wallTint, wallKind, partOf, checkpointLamps, dressMaze } from './dressing.js';
 import {
   HX, HALL_Z, CLIMB_Z, COLS, ROWS, CELL, LOW_ROOF_ROW, GATES, CHECKPOINTS, EXIT, START, NICHES,
   tileAt, cellX, cellZ, rowOf, colOf, inMaze, clearAt, tileAtPos, stepToExit, distanceField, blocksBody, idx,
@@ -63,6 +63,7 @@ function makeMaterials() {
     roof: patchScan(new THREE.MeshStandardMaterial({ color: 0x565864, roughness: 1, flatShading: true }), { tri: tri(castT, castT, 0.25) }),
     bars: patchScan(new THREE.MeshStandardMaterial({ color: 0x5a3a2c, metalness: 0.55, roughness: 0.6 })),
     moss: new THREE.MeshStandardMaterial({ color: 0xcfc6ae, roughness: 1, transparent: true, opacity: 0.55, emissive: 0x1c1a16, side: THREE.DoubleSide, depthWrite: false }),
+    hand: new THREE.MeshStandardMaterial({ color: 0xcfc6ae, roughness: 1, transparent: true, opacity: 0.72, emissive: 0x1c1a16, side: THREE.DoubleSide, depthWrite: false }),
     plate: patchScan(new THREE.MeshStandardMaterial({ color: 0x6a665e, roughness: 0.8 })),
     inlay: new THREE.MeshStandardMaterial({ color: PAL.verdigris, roughness: 0.6, emissive: 0x0c1410 }),
     scratch: new THREE.MeshStandardMaterial({ color: 0x14100e, roughness: 1 }),
@@ -83,6 +84,12 @@ function handGeometry() {
     new THREE.Shape().moveTo(x - 0.018, y - 0.05).lineTo(x + 0.018, y - 0.05).lineTo(x + 0.014, y + l - 0.05).lineTo(x - 0.014, y + l - 0.05));
   const thumb = new THREE.Shape().moveTo(0.1, -0.02).lineTo(0.13, -0.04).lineTo(0.2, 0.05).lineTo(0.17, 0.07);
   return new THREE.ShapeGeometry([palm, ...fingers, thumb]).rotateX(-Math.PI / 2);
+}
+
+// The same hand, dried on a wall or a floor where it must be seen: broad palm, and fingers that spread.
+function dryHandGeometry() {
+  const oval = (x, y, rx, ry, turn) => new THREE.Shape().absellipse(x, y, rx, ry, 0, Math.PI * 2, false, turn);
+  return new THREE.ShapeGeometry([oval(0.005, -0.035, 0.092, 0.075, 0), oval(-0.012, 0.045, 0.088, 0.05, 0.1), oval(-0.112, 0.155, 0.02, 0.058, 0.36), oval(-0.05, 0.2, 0.023, 0.078, 0.1), oval(0.012, 0.212, 0.024, 0.084, -0.04), oval(0.074, 0.188, 0.022, 0.074, -0.2), oval(0.138, 0.03, 0.025, 0.07, -0.85)], 7).rotateX(-Math.PI / 2);
 }
 
 // How far the rock is pushed in or out at a point (3D noise, so every player sees the same walls).
@@ -392,10 +399,7 @@ function buildMaze(group, MAT, rnd, lamps) {
   const plates = CHECKPOINTS.map(([c, r]) => {
     const inlay = new THREE.Mesh(new THREE.RingGeometry(0.72, 0.88, 4, 1).rotateX(-Math.PI / 2).rotateY(Math.PI / 4), MAT.inlay.clone());
     inlay.position.set(cellX(c), 0.08, cellZ(r)); group.add(inlay);
-    for (let k = 0; k < 3; k++) {
-      const a = k * 2.1 + 0.4, h = 0.18 + k * 0.08, x = cellX(c) + Math.cos(a) * 1.05, z = cellZ(r) + Math.sin(a) * 1.05;
-      lamps.push({ x, y: 0.06 + h + 0.06, z, s: 0.13 });
-    }
+    for (const [x, z, h] of checkpointLamps(c, r)) lamps.push({ x, y: 0.06 + h + 0.06, z, s: 0.13 });
     return { c, r, inlay };
   });
 
@@ -475,6 +479,29 @@ function buildMaze(group, MAT, rnd, lamps) {
     bones.setMatrixAt(i, M.compose(P.set(cellX(c) + dc * 1.5 + (rnd() - 0.5), 0.04, cellZ(r) - dr * 1.5 + (rnd() - 0.5)), Q, S.setScalar(0.6 + rnd() * 0.8)));
   }
   group.add(scratch, bones);
+
+  // From the second galleries on the objective says to follow the handprints: from every checkpoint there, some
+  // are plain to see. Pairs in the dust from three metres ahead of it, and dry ones on the walls beside the way.
+  const NAMED = GATES[3][1], pressed = [], X = new THREE.Vector3(), Y = new THREE.Vector3(), Zb = new THREE.Vector3();
+  const stepOf = ([c, r]) => { const n = stepToExit(c, r) || [c, r + 1]; return [n[0] - c, r - n[1]]; };   // the way on, as x and z
+  const press = (x, y, z, fx, fz, nx, ny, nz, s) => { Y.set(nx, ny, nz); Zb.set(-fx, 0, -fz); X.crossVectors(Y, Zb); pressed.push(M.makeBasis(X, Y, Zb).scale(S.setScalar(s)).setPosition(x, y, z).clone()); };
+  const onSide = ([c, r], [dc, dr]) => {   // where neither chalk nor scratches are
+    if (open(c + dc, r + dr)) return;
+    const [fx, fz] = stepOf([c, r]), back = dr ? -fx : -fz;   // back: toward where you come from
+    const along = (dr ? [1.3, 0.6, -0.1, -0.8] : [-0.2, 0.3, -0.7, -1.2]).map((a) => a * back).find((a) => !marks.some((k) => k.c === c && k.r === r && k.dc === dc && k.dr === dr && Math.abs(k.along - a) < k.half + 0.3 && Math.abs(k.y - 1.5) < k.half + 0.3)); if (along === undefined) return;
+    for (const [o, y] of [[-0.24, 1.42], [0.24, 1.58]]) { const a = along + o, w = 2 - wallDepth(c, r, dc, dr, a, y) - 0.05; press(cellX(c) + dc * w + (dr ? a : 0), y, cellZ(r) - dr * w + (dc ? a : 0), fx, fz, -dc, 0, dr, 1.15); }
+  };
+  for (const cp of CHECKPOINTS) {
+    if (cp[1] < NAMED) continue;
+    const way = [cp]; while (way.length < 5) { const n = stepToExit(...way[way.length - 1]); if (!n) break; way.push(n); }
+    for (let d = 3, k = 0; d < 9; d += 0.75, k++) {
+      const i = Math.floor(d / CELL), a = way[i], b = way[i + 1]; if (!b || pitTile(cellX(a[0]), cellZ(a[1])) || pitTile(cellX(b[0]), cellZ(b[1]))) break;
+      const [fx, fz] = stepOf(a), f = d - i * CELL, side = k % 2 ? 0.26 : -0.26; press(cellX(a[0]) + fx * f - fz * side, 0.035, cellZ(a[1]) + fz * f + fx * side, fx, fz, 0, 1, 0, 1.25);
+    }
+    for (const at of way.slice(1, 4)) { const [fx] = stepOf(at); if (roomRow(at[1])) continue; if (fx) onSide(at, [0, 1]); else onSide(at, [-1, 0]); }
+  }
+  for (const g of GATES) if (g[1] > NAMED) onSide(g, [-1, 0]);
+  const dry = new THREE.InstancedMesh(dryHandGeometry(), MAT.hand, pressed.length); pressed.forEach((m, i) => dry.setMatrixAt(i, m)); dry.renderOrder = 2; dry.name = 'handprints'; group.add(dry);
 
   // Cairns at the junctions: three stones stacked by someone who meant to come back.
   const cairns = [];
