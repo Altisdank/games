@@ -5,7 +5,7 @@
 // More settings (port, graphics card, browser): tests/harness.mjs. UI_LIMIT: seconds one part may take (600).
 import { register } from 'node:module';
 import fs from 'node:fs';
-import { boot, ev, W, ready, listen, onFoot, toHollow, cell, VIEW } from './harness.mjs';
+import { boot, ev, W, until, ready, listen, onFoot, toHollow, cell, VIEW } from './harness.mjs';
 
 let bad = 0;
 const check = (c, msg) => { if (!c) bad++; console.log(c ? '  ok  ' : '  FAIL', msg); return !!c; };
@@ -127,7 +127,7 @@ const inMaze = async (page, c = 8, r = 2) => {
   await cell(page, c, r); await W(page, 300);
 };
 // A warning and a lesson held up, as the game writes them.
-const hold = (page, warn, lesson) => ev(page, ([warn, lesson]) => { const s = __aetheris.story; s.maze.warning = () => warn; s.lessons = () => {}; s.teachText = lesson; s.teachT = lesson ? 999 : 0; }, [warn, lesson]);
+const hold = (page, warn, lesson) => ev(page, ([warn, lesson]) => { const s = __aetheris.story; s.maze.warning = () => warn; s.maze.agrees = () => true; s.lessons = () => {}; s.teachText = lesson; s.teachT = lesson ? 999 : 0; }, [warn, lesson]);
 const style = (page, id) => ev(page, (id) => { const e = document.getElementById(id), c = getComputedStyle(e); return { display: c.display, visibility: c.visibility, opacity: +c.opacity, animation: c.animationName, text: e.textContent }; }, id);
 
 part('with less motion asked for, a toast, a warning and a lesson can still be read', async () => {
@@ -409,8 +409,8 @@ const boxes = (page, words = WORDS_OF, plain = BOXES_OF) => ev(page, ([words, pl
 }, [words, plain]);
 const clashes = (b) => { const ids = Object.keys(b), hit = []; for (let i = 0; i < ids.length; i++) for (let j = i + 1; j < ids.length; j++) { const p = b[ids[i]], q = b[ids[j]]; if (Math.min(p[2], q[2]) - Math.max(p[0], q[0]) > 1 && Math.min(p[3], q[3]) - Math.max(p[1], q[1]) > 1) hit.push(`${ids[i]}/${ids[j]}`); } return hit; };
 const WORDS = {
-  en: { toast: 'You came too close. Stand still when one is near.', warn: 'It follows your voice. Get clear, then not a sound.', lesson: '<b>Shift</b> runs faster than any of them. Get clear, then <b>stand still</b>: it stops and sniffs.', touch: 'Hold <b>Run</b> and get clear. Then <b>stand still</b>: it stops and sniffs.' },
-  sv: { toast: 'Du kom för nära. Stå still när någon av dem är intill dig.', warn: 'Den följer dina steg. Spring undan, stå sedan blickstilla.', lesson: '<b>Skift</b> springer, snabbare än alla här. Kom undan och <b>stå still</b>: då stannar den och vädrar.', touch: 'Håll <b>Spring</b> och kom undan. <b>Stå sedan still</b>: då stannar den och vädrar.' },
+  en: { toast: 'You came too close. Stand still when one is near.', warn: 'It follows your voice. Get clear, then not a sound.', lesson: '<b>Shift</b> runs faster than any of them. Get clear, then stand still: it stops and sniffs.', touch: 'Hold <b>Run</b> and get clear. Then stand still: it stops and sniffs.' },
+  sv: { toast: 'Du kom för nära. Stå still när någon av dem är intill dig.', warn: 'Den följer dina steg. Spring undan, stå sedan blickstilla.', lesson: '<b>Skift</b> springer, snabbare än alla här. Kom undan och stå sedan still: då stannar den och vädrar.', touch: 'Håll <b>Spring</b> och kom undan. Stå sedan still: då stannar den och vädrar.' },
 };
 // Everything that can be on the screen at once in the maze: the longest warning, a lesson, a voice, a toast, captions.
 const crowd = async (page, lang, touch) => {
@@ -446,12 +446,63 @@ part('the messages on a phone, lying down and upright', async () => {
     await ev(page, () => { const a = __aetheris, st = a.story.maze.stalkers, e = st.list.find((e) => e.id === 'B2'); st.reset(0); for (const o of st.list) o.off = o !== e; a.foot.torchOn = false; e.pos.set(a.foot.pos.x - 2.8, 0, a.foot.pos.z); });
     await page.waitForFunction(() => __aetheris.story.maze.stalkers.closest && document.getElementById('warn').classList.contains('show'), null, { timeout: 30000, polling: 100 }); await page.waitForTimeout(500);
     const near = await boxes(page), said = await page.textContent('#warn');
-    check(low && low[1] > H0 / 2 && near.prompt && near.prompt[3] < H0 / 2, `${name}, ${lang}: the lesson is low, by the thumbs; with one of them at your face ("${said}") it is in the upper half, off its mouth (${low} -> ${near.prompt})`);
+    check(low && low[1] > H0 / 2 && !near.prompt, `${name}, ${lang}: the lesson is low, by the thumbs; with one of them at your face ("${said}") there is none (${low} -> ${near.prompt})`);
     if (W0 > H0) check(near.warn[3] <= 54 && near.warn[0] > W0 * 0.4 && near.warn[2] < near.pausebtn[0] && near.threat[0] > W0 * 0.8, `${name}, ${lang}: the warning has the top row, between the objective and the pause button, and the eye is at the side (${near.warn})`);
     await ev(page, () => __aetheris.story.maze.stalkers.reset(1e9));
     const b = await crowd(page, lang, true), hit = clashes(b), out = Object.entries(b).filter(([, r]) => r[0] < 0 || r[1] < 0 || r[2] > W0 || r[3] > H0).map(([id]) => id);
     check(Object.keys(b).length >= 12 && !hit.length && !out.length, `${name}, ${lang}: warning, lesson, voice, toast and captions at once: none lies on another, on a button or off the screen (${hit.join(' ') || 'no clash'}${out.length ? ', off: ' + out : ''})`);
   }
+});
+
+part('no line begins with the stop or the colon after a key', async () => {
+  const page = await open(); await toHollow(page); await inMaze(page);
+  const bad = await ev(page, () => {
+    const e = document.getElementById('prompt'), found = []; e.style.right = 'auto'; e.style.left = '20px';
+    for (let w = 160; w < 620; w += 3) {
+      e.style.width = w + 'px'; e.innerHTML = 'Get clear with <b>Shift</b>, then hold <b>C</b>: it stops. Tap <b>Sneak</b>. Then <b>right mouse button</b>: it sniffs.';
+      for (const b of e.querySelectorAll('b')) { const r = document.createRange(), t = b.nextSibling; r.setStart(t, 0); r.setEnd(t, 1); if (r.getBoundingClientRect().top > b.getBoundingClientRect().bottom - 4) found.push(`${w}: ${b.textContent}`); }
+    }
+    return found;
+  });
+  check(!bad.length, `at 154 widths no line starts with a mark that belongs to the line before (${bad.length} did: ${bad.slice(0, 4).join(', ')})`);
+});
+
+part('the ring round a hook is only drawn round a hook in the picture', async () => {
+  const page = await open(); await page.click('#solo'); await W(page, 200);
+  await ev(page, () => { const a = __aetheris; [0, 1, 2].forEach(a.flipSwitch); a.skiff.occupied = false; a.G.phase = 'foot'; a.G.cam = 'foot'; a.foot.enter(0, -900, 0); });
+  const look = (d, pitch) => ev(page, ([d, pitch]) => { const a = __aetheris, h = a.world.anchors[3], z = h.z + d; a.foot.place(h.x, a.world.terrainHeight(h.x, z), z, 0); a.foot.pitch = pitch; }, [d, pitch]);
+  const ring = async () => { await W(page, 300); return ev(page, () => { const e = document.getElementById('reticle'), v = __aetheris.foot.aim?.clone().project(__aetheris.camera); return { shown: getComputedStyle(e).display !== 'none', off: e.classList.contains('off'), y: v && +v.y.toFixed(2) }; }); };
+  await look(18, 0); const over = await ring(); await look(18, 0.7); const up = await ring();
+  check(over.shown && over.off && over.y > 0.9 && up.shown && !up.off && up.y < 0.9, `a hook over the picture: an arrow at the edge; looked up at: the ring (${J(over)} -> ${J(up)})`);
+  await ev(page, () => { const a = __aetheris, b = a.world.hiddens[0].mesh.position; a.foot.place(b.x, a.world.terrainHeight(b.x, b.z + 16), b.z + 16, 0); }); await W(page, 400);
+  const fissure = { ...(await ring()), prompt: await page.textContent('#prompt') };
+  check(/fissure/.test(fissure.prompt) && (!fissure.shown || !fissure.off), `at the fissure nothing hangs at the edge, and its own line stands (${J(fissure)})`);
+});
+
+for (const calm of [false, true]) part(`the ending${calm ? ', with less motion' : ''}: the skiff stops, the Core Anchor is in view when the card comes, and then you fly on`, async () => {
+  const page = await open('', calm ? { reducedMotion: 'reduce' } : {}); await toHollow(page);
+  await ev(page, () => { const a = __aetheris, g = a.story.finale.goal; a.story.enterSky(); a.story.boarded(); a.G.phase = 'drive'; a.G.cam = 'chase'; a.skiff.occupied = true; a.foot.leave(); a.skiff.pos.set(g.x, g.y - 6, g.z - 60); a.skiff.alt = g.y - 6; a.skiff.yaw = Math.PI; a.skiff.power = 1; a.skiff.vel.set(0, 0, 50); a.hud.queue.length = 0; a.hud.radioT = 0; });
+  await page.keyboard.down('w'); await until(page, () => __aetheris.G.won, null, 10, 'raf');   // the key stays down: the ending flies the skiff
+  const now = () => ev(page, () => { const a = __aetheris, g = a.story.finale.goal, v = g.clone().project(a.camera); return { x: +v.x.toFixed(2), y: +v.y.toFixed(2), ahead: v.z < 1, kmh: Math.round(a.skiff.speed * 3.6), off: Math.round(a.skiff.pos.distanceTo(g)), card: document.getElementById('endcard').classList.contains('show') }; });
+  const near = await ev(page, () => { const a = __aetheris, g = a.story.finale.goal, t0 = a.G.time; let least = 99, seen = 0, jumps = 0; const last = a.camera.quaternion.clone(); return __frames(() => { least = Math.min(least, a.skiff.pos.distanceTo(g)); if (last.angleTo(a.camera.quaternion) > 0.5) jumps++; last.copy(a.camera.quaternion); const v = g.clone().project(a.camera); if (!seen && v.z < 1 && Math.abs(v.x) < 0.6 && Math.abs(v.y) < 0.6) seen = a.G.time - t0; if (a.G.time - t0 > 6) return { least: +least.toFixed(1), seen: +seen.toFixed(1), jumps }; }); });
+  const stopped = await now(), t0 = await ev(page, () => __aetheris.G.time);
+  await until(page, () => document.getElementById('endcard').classList.contains('show'), null, 40); const secs = 6 + await ev(page, (t) => __aetheris.G.time - t, t0), card = await now();
+  const inPicture = (s) => s.ahead && Math.abs(s.x) < 0.5 && Math.abs(s.y) < 0.5;
+  check(stopped.kmh < 4 && near.least > 9, `the skiff has stopped before the anchor, never inside it (${J(stopped)}, nearest ${near.least} m)`);
+  check(inPicture(stopped) && inPicture(card) && (calm ? near.seen < 0.2 && near.jumps <= 1 : near.jumps === 0), `the anchor is in the picture (${calm ? 'one cut' : 'a turn'}: after ${near.seen} s, ${near.jumps} jumps) and still when the card comes (${J(card)})`);
+  check(secs < 33, `the card comes on time (${secs.toFixed(1)} s)`);
+  await page.keyboard.up('w'); await page.keyboard.press('Enter'); await W(page, 300);
+  await page.keyboard.down('a'); await W(page, 700); await page.keyboard.up('a'); await page.keyboard.down('w'); await W(page, 2000); await page.keyboard.up('w');
+  const free = await now(), won = await ev(page, () => __aetheris.story.ending);
+  check(!free.card && won === null && free.kmh > 40, `the card closed, the skiff answers the keys again (${J(free)})`);
+});
+
+part('after a catch the room can be made out as soon as the black has lifted', async () => {
+  const page = await open('', { viewport: { width: 640, height: 360 } }); await toHollow(page); await inMaze(page, 8, 24);
+  await ev(page, () => { const a = __aetheris, m = a.story.maze, e = m.stalkers.list.find((e) => e.id === 'W1'); a.foot.torchOn = true; a.story.caught(e); });
+  await until(page, () => !!__aetheris.story.fade, null, 6, 'raf'); await until(page, () => !__aetheris.story.fade, null, 6, 'raf');
+  const at = await ev(page, () => ({ adapt: __aetheris.foot.adapt, prompt: document.getElementById('prompt').classList.contains('show'), toast: document.getElementById('toast').textContent }));
+  check(at.adapt === 1 && !at.prompt && /saw your light|heard you|too close/.test(at.toast), `the eye is used to the dark, and the verdict stands alone (${J(at)})`);
 });
 
 // ================================================================== run them

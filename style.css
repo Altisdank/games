@@ -53,7 +53,8 @@ body[data-phase="lobby"] #hud { opacity: 0; }
 @keyframes toast { 0% { opacity: 0; transform: translateY(4px); } 8%, 80% { opacity: 1; transform: none; } 100% { opacity: 0; } }
 
 #prompt { position: absolute; left: max(4vw, 110px); right: max(4vw, 110px); top: max(14%, 92px); font-size: 17px; text-align: center; transition: opacity .4s; opacity: 0; }
-#prompt b { display: inline-block; font-weight: 400; padding: 0 7px; margin: 0 2px; color: var(--soot); background: var(--bone); text-shadow: none; border-radius: 2px;
+/* inline, not a block of its own: a line may never begin with the stop or the colon after a key */
+#prompt b { white-space: nowrap; font-weight: 400; padding: 0 7px; margin: 0 2px; color: var(--soot); background: var(--bone); text-shadow: none; border-radius: 2px;
   box-shadow: 1px 2px 0 rgba(20, 16, 14, .8); font-size: .92em; }
 
 /* what is right in front of you: large, just under the middle of the picture */
@@ -187,6 +188,8 @@ body.touch #touch { display: block; position: fixed; inset: 0; pointer-events: n
 #reticle.on { border-style: solid; border-color: var(--tallow); }
 #reticle.far { border-color: rgba(220, 211, 188, .45); border-style: dotted; }
 #reticle.far::after { content: attr(data-far); position: absolute; top: 40px; left: 50%; transform: translateX(-50%); white-space: nowrap; font-size: 13px; font-style: italic; color: rgba(220, 211, 188, .7); }
+#reticle.off { width: 0; height: 0; margin: -7px 0 0 -7px; border: solid transparent; border-width: 0 7px 12px; border-bottom-color: var(--bone); border-radius: 0; opacity: .7; }
+#reticle.off::after { display: none; }
 /* Tunnel vision is drawn by the screen pass (closing ink with noise); this element only marks it on. */
 #tunnel { position: fixed; inset: 0; pointer-events: none; display: none; --clear: 30vh; --black: 75vh; background: none; }
 /* high up: clear of the tall one's face and of the other's mouth */

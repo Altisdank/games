@@ -136,6 +136,8 @@ const warm = warmup({
 });
 let shake = 0, netT = 0, lastHit = 0, throwHeld = false, tunnel = TUNE.maze.tunnel.clear, darkT = 0, grainT = 0;
 let calm = settings.calm; settings.onChange((s) => { calm = s.calm; audio.setVolume?.(s.volume); });
+const HANDS_OFF = { x: 0, y: 0, boost: false, drift: false, crouch: false };   // the ending flies the skiff
+let gaze = 0;   // 0..1: how far the view has turned from the skiff's nose to the Core Anchor
 let settle = 0, lastPlace = '', lastCaught = 0, lobbyFrames = 0;
 
 // ------------------------------------------------------------------ lobby
@@ -496,7 +498,8 @@ function frame() {
   }
 
   // ---- simulate
-  skiff.update(dt, input);
+  if (story.ending) story.moor(dt);
+  skiff.update(dt, story.ending ? HANDS_OFF : input);
   if (skiff.hit > 0.15 && G.time - lastHit > 0.3) { audio.thud(skiff.hit); shake = Math.max(shake, skiff.hit); lastHit = G.time; }
   skiff.hit = 0;
   foot.voice = G.phase === 'foot' && G.chapter === 2 ? voice : 0; story.maze.voiceOn = mic.on;
@@ -544,12 +547,14 @@ function frame() {
     skiff.group.userData.cockpit.visible = false; skiff.group.userData.spine.visible = true;
     const f = skiff.forward;
     v1.copy(skiff.pos).addScaledVector(f, -(8.5 + skiff.speed * 0.05)); v1.y += 3.1;
-    camPos.lerp(v1, 1 - Math.exp(-dt * 5.5));
+    const end = story.ending;
+    gaze = calm ? +!!end : clamp(gaze + dt / (end ? 2.2 : -1.2), 0, 1);   // reduced motion: one cut
+    if (end && calm) camPos.copy(end.eye); else camPos.lerp(end ? end.eye : v1, 1 - Math.exp(-dt * (end ? 1.5 : 5.5)));
     camPos.y = Math.max(camPos.y, world.terrainHeight(camPos.x, camPos.z) + 1.2);
     camera.position.copy(camPos);
     const sk = calm ? 0 : shake * 0.35 + skiff.boostT * 0.04;
     camera.position.x += (Math.random() - 0.5) * sk; camera.position.y += (Math.random() - 0.5) * sk;
-    camera.lookAt(v2.copy(skiff.pos).addScaledVector(f, 9).setY(skiff.pos.y + 1.1));
+    camera.lookAt(v2.copy(skiff.pos).addScaledVector(f, 9).setY(skiff.pos.y + 1.1).lerp(story.finale.goal, sstep(0, 1, gaze)));
     camera.fov = damp(camera.fov, wide(62) + skiff.speed * 0.24 + (calm ? 0 : skiff.boostT * 10), 4, dt); camera.updateProjectionMatrix();
   }
 
@@ -593,7 +598,7 @@ function frame() {
   // In the maze no distance marker, and no tool bars until one is used.
   hud.mark('marker', story.inMaze ? null : target, camera);
   const close = G.chapter === 2 && !!story.maze.shot.e;
-  if (close) story.teachT = 0;
+  if (close) story.cutLesson();
   document.body.classList.toggle('hush', G.chapter === 2 && story.maze.hushT > 0);
   document.body.classList.toggle('notools', story.inMaze && tools.scanCd <= 0 && tools.sonicCd <= 0);
   // A second, smaller marker on the nearest revealed beacon still to be picked up.
@@ -613,14 +618,16 @@ function frame() {
   }
   if (friend && friendMark.dataset.n !== friend.name) friendMark.children[1].textContent = friendMark.dataset.n = friend.name;
   hud.mark('marker3', friend ? friendAt : null, camera);
-  // The hook the rope would grab.
+  // The hook the rope would grab: a ring round it, or a small arrow at the edge toward one outside the picture (none
+  // at the fissure, whose line is about something else, nor on the rope).
   const aim = G.phase === 'foot' && (foot.aim || foot.aimFar);
   if (aim) v1.copy(aim).project(camera);
-  const seen = aim && v1.z < 1, ret = $('reticle');
+  const off = aim && !story.inView(aim), ret = $('reticle'), seen = aim && v1.z < 1 && !(off && (foot.rope || story.atFissure({ key: story.key })));
   ret.style.display = seen ? 'block' : 'none';
   if (seen) {
     ret.style.left = (clamp(v1.x, -0.94, 0.94) + 1) * 50 + '%'; ret.style.top = (1 - clamp(v1.y, -0.9, 0.9)) * 50 + '%';
-    ret.classList.toggle('on', !!foot.rope); ret.classList.toggle('far', !foot.aim);
+    ret.classList.toggle('on', !!foot.rope); ret.classList.toggle('far', !foot.aim); ret.classList.toggle('off', off);
+    ret.style.transform = off ? `rotate(${Math.atan2(v1.x * innerWidth, v1.y * innerHeight)}rad)` : '';
     ret.dataset.far = foot.aim ? '' : tr('utom räckhåll', 'out of reach');
   }
   const others = remotes.count;

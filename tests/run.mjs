@@ -13,7 +13,7 @@ const list = spawnSync(process.execPath, [file('smoke.mjs'), '--list'], { encodi
 if (list.status) { console.log(list.stdout + list.stderr); process.exit(1); }
 const CH1 = ['drive', 'trench', 'fissure', 'relic'];   // left out by SMOKE_QUICK
 const named = { bridgerules: 'bridge' };   // its file has the name of a smoke section
-const own = ['rules', 'movement', 'bridgerules', 'bodies', 'world', 'shaders', 'hostile', 'net', 'sound', 'ui'].filter((n) => fs.existsSync(file((named[n] || n) + '.mjs')));
+const own = ['rules', 'movement', 'bridgerules', 'bodies', 'world', 'flow', 'shaders', 'hostile', 'net', 'sound', 'ui'].filter((n) => fs.existsSync(file((named[n] || n) + '.mjs')));
 // What a test that left itself out is waiting for, said in the summary.
 const NEEDS = { net: "needs the npm package 'peer', installed outside this folder and found through NODE_PATH" };
 const smoke = list.stdout.trim().split('\n');

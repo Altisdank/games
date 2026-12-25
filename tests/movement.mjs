@@ -247,7 +247,7 @@ for (const calm of [false, true]) {   // the view turns to the cage, or cuts to 
   W1.why = 'light'; maze.catchShot(W1); assert(/saw your light/.test(maze.verdict(W1)), 'taken by its eyes: told so');
   W1.why = 'touch'; assert(/too close/.test(maze.verdict(W1)), 'walked into it: told so');
   maze.catchShot(W1); assert(/It circles/.test(maze.verdict(W1)), 'twice by the same one: help against that one');
-  maze.stones.carried = 0; story.respawnAfter(W1); play(1.5); assert(/lights the torch/.test(hud.text) && maze.stones.carried === 1, 'after the retry: how to light the torch, and a stone in the hand');
+  maze.stones.carried = 0; story.respawnAfter(W1); play(11.5); assert(/lights the torch/.test(hud.text) && maze.stones.carried === 1, 'after the retry: how to light the torch, and a stone in the hand');
 }
 { // the whole way, as it happens in play: taken, the black, back at the plate, and then the words
   const st = maze.stalkers, W1 = st.list.find((e) => e.id === 'W1'), n = story.caughtCount;

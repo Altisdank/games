@@ -35,6 +35,7 @@ export const RADIO_SCRIPT = {
 // A new beat drops what is still waiting, or the voices would lag behind the flight. Except these: [goes first, says what
 // is left of] so that 'Stop. Listen.' comes in time and the maze rules (and the question about the year) are still said.
 const KEEP = { entrance: 'maze', hollow: 'relic' };
+const STORY = new Set(Object.values(RADIO_SCRIPT).flat());
 
 // Writes a text only when it changed: setting the same text again still costs the browser a new layout.
 export function setText(e, t) { if (e.shownText !== t) { e.shownText = t; e.textContent = t; } }
@@ -42,7 +43,7 @@ export function setText(e, t) { if (e.shownText !== t) { e.shownText = t; e.text
 export class Hud {
   constructor(audio) {
     $('toast').addEventListener('animationend', (e) => e.target.classList.remove('show'));   // read: its place in the column is free
-    this.audio = audio; this.queue = []; this.radioT = 0; this.fired = new Set(); this.promptText = ''; this.cues = {};
+    this.audio = audio; this.queue = []; this.radioT = 0; this.fired = new Set(); this.promptText = ''; this.cues = {}; this.restT = 0;
   }
   say(key) {
     if (this.fired.has(key) || !RADIO_SCRIPT[key]) return;
@@ -53,6 +54,11 @@ export class Hud {
   }
   // A single extra line (hints); never cuts off a story beat.
   radio(who, sv, en) { this.queue.push([who, sv, en]); }
+  // A new try: the box goes, and hints given before it with it. Story lines not yet said are kept. Nobody speaks for `secs` seconds.
+  radioClear(secs = 0) {
+    this.queue = [...(this.radioT > 0 ? [this.line] : []), ...this.queue].filter((l) => STORY.has(l));   // one cut off in the middle is said again
+    this.radioT = 0; this.restT = secs; $('radio').classList.remove('show');
+  }
   // Diamond on the goal with its distance; an arrow on the screen edge when it is out of view.
   mark(id, pos, camera) {
     const e = $(id);
@@ -127,11 +133,13 @@ export class Hud {
   update(dt, s) {
     // radio queue
     const hush = document.body.classList.contains('hush');   // nobody reads while a scare has the picture: the voices wait
+    const wait = !!this.warnText || this.restT > 0;   // beside a warning, or a verdict, no new voice begins. One that speaks already ends as usual
+    this.restT -= dt;
     if (!hush) this.radioT -= dt;
     if (!hush && this.radioT <= 0) {
-      const next = this.queue.shift();
+      const next = wait ? null : this.queue.shift();
       if (next) {
-        const [who, sv, en] = next, sp = SPEAKERS[who], text = tr(sv, en);
+        this.line = next; const [who, sv, en] = next, sp = SPEAKERS[who], text = tr(sv, en);
         $('radio').classList.add('show'); $('radio').style.color = sp.color;
         setText($('radio-who'), tr(sp.sv, sp.en)); setText($('radio-text'), text);
         this.audio.voice(who, text.length); this.radioT = 2.2 + text.length * 0.055;

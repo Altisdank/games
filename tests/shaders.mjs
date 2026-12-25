@@ -165,6 +165,7 @@ if (!process.env.COUNT_ONLY) await part('the quality levels', async () => {
 if (!process.env.COUNT_ONLY) await part('reduced motion', async () => {
   const view = () => ev(() => { const a = __aetheris; return { boost: a.skiff.boostT, wide: a.camera.fov - (62 + a.skiff.speed * 0.24) }; });
   const boost = async (calm) => { await ev((calm) => { const a = __aetheris; a.settings.set('calm', calm); a.skiff.flow = 1; }, calm); await page.keyboard.down('Shift'); await W(1.2); const v = await view(); await page.keyboard.up('Shift'); await W(0.8); return v; };
+  await ev(() => { __aetheris.story.ending = null; });   // the ending has the controls until its card is closed
   const still = await boost(true), moved = await boost(false);
   check(still.boost > 0.5 && still.wide < 2.5 && moved.wide > 5, `a boost widens the view by ${moved.wide.toFixed(1)} degrees, and by ${still.wide.toFixed(1)} with reduced motion (boost ${still.boost.toFixed(2)})`);
   const pulse = async (calm) => { await ev((calm) => { const a = __aetheris; a.settings.set('calm', calm); a.tools.sonicCd = 0; a.doSonic(); }, calm); await W(0.15); return ev(() => ({ bends: __aetheris.shockPass?.enabled, flying: __aetheris.tools.pulses.length })); };
