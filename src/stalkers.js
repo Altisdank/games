@@ -20,6 +20,8 @@ import { stareBody, listenerBody, setXray } from './creatures.js';
 
 const GONE = { state: 'patrol', sus: 0, sees: false, hears: false, spilt: false, los: false, close: false, lunge: 0, snapT: 0, d: Infinity, pathDist: Infinity };
 const BREATH = { blind: 2.6, watcher: 2.5 };   // seconds, when the audio does not say how long a breath is
+const FACE_LEN = 1;      // seconds, when it does not say how long a snort or the working jaw is
+const SHRIEK_REST = 6;   // seconds between two shrieks of one Watcher: sooner, only its jaw snaps
 // Room for its body, and floor it may walk on: it is never pushed into a niche.
 const roomAt = (x, z) => clearAt(x, z, 0.55) && enemyOk(tileAt(colOf(x), rowOf(z)));
 const goalV = new THREE.Vector3(), spillV = new THREE.Vector3(), prevV = new THREE.Vector3();
@@ -51,7 +53,7 @@ export class Stalkers {
       Object.assign(e, GONE, { yaw: e.home, leg: 0, dir: 1, path: [], goalKey: -1, repath: 0, lost: 0, t: 0, stride: 0,
         blocked: null, unreachable: false, slamT: 0, voiceT: 1 + Math.random() * 4,
         breathT: Math.random() * 2, sniffCd: grace > 0 ? TUNE.maze.sniffRest : 0, linger: 0, visit: false, stuckT: 0,
-        by: '', why: '', lured: false, rush: 0, closeT: 0, moveT: 0, nicheT: 0 });
+        by: '', why: '', lured: false, rush: 0, closeT: 0, moveT: 0, nicheT: 0, cryT: -99, jawed: false });
       e.mesh.position.copy(e.pos); e.mesh.rotation.y = e.yaw;
     }
     this.grace = grace; this.waiting = grace > 0 ? TUNE.maze.graceWait : 0; this.panic = 0; this.threat = 0; this.chasing = null; this.nearest = Infinity; this.closest = null; this.holding = false;
@@ -96,7 +98,8 @@ export class Stalkers {
   lunge(id, at) {
     const e = this.list.find((e) => e.id === id); if (!e || e.off || e.dead) return null;
     e.sus = 1; e.lunge = 1.6; this.go(e, 'chase', at, true); e.lost = 0;   // quiet: this one shriek is the scare
-    this.soundAt(e.pos, 60, (pan) => this.audio.watcherShriek(pan, 1, false));   // always at full strength, whatever the last distance was
+    // Always at full strength, whatever the last distance was, and straight ahead: the view turns to it.
+    e.cryT = this.time; this.audio.watcherShriek(0, 1, false);
     return e;
   }
   go(e, state, at = null, quiet = false) {
@@ -331,18 +334,21 @@ export class Stalkers {
   }
 
   cry(e) {
-    if (e.kind === 'watcher') this.cue(e, 'skriker', 'shrieking'); else this.cue(e, 'klickar snabbt', 'clicking fast');
-    if (e.kind === 'watcher') this.sound(e, (pan, vol, m) => this.audio.watcherShriek(pan, Math.max(vol, 0.25), m));
-    else this.sound(e, (pan, vol, m) => this.audio.blindClick(pan, Math.max(vol, 0.25), true, m));
+    if (e.kind === 'blind') { this.cue(e, 'klickar snabbt', 'clicking fast'); this.sound(e, (pan, vol, m) => this.audio.blindClick(pan, Math.max(vol, 0.25), true, m)); return; }
+    // A shriek that comes again at every corner wears out: one that finds you again soon only snaps its jaw (go() plays that).
+    if (this.time - e.cryT < SHRIEK_REST) return;
+    e.cryT = this.time; this.cue(e, 'skriker', 'shrieking');
+    this.sound(e, (pan, vol, m) => this.audio.watcherShriek(pan, Math.max(vol, 0.25), m));
   }
-  // Play from where it stands: panned by direction, quieter by floor distance, muffled without sight.
-  // range: metres along the floor at which it fades out; close (0..1) is 1 right at your face.
-  // Returns what play returned (a breath: its length), or undefined when too far off to hear.
+  // Play from where it stands: panned by direction, quieter by distance, muffled without sight.
+  // The distance is along the floor; in sight it is the straight one, so a cell line between you changes nothing.
+  // range: metres at which it fades out; close (0..1) is 1 right at your face.
+  // Returns what play returned (a breath, a snort: its length), or undefined when too far off to hear.
   sound(e, play, range = 46) {
     const l = this.listener; if (!l) return;
-    const dx = e.pos.x - l.pos.x, dz = e.pos.z - l.pos.z, d = Math.hypot(dx, dz) || 1;
-    const pan = (dx * Math.cos(l.yaw) - dz * Math.sin(l.yaw)) / d, vol = clamp(1 - e.pathDist / range, 0, 1) ** 1.5;
-    if (vol > 0.01) return play(pan, vol, !e.los, clamp(1 - (e.pathDist - 1) / 4, 0, 1));
+    const dx = e.pos.x - l.pos.x, dz = e.pos.z - l.pos.z, d = Math.hypot(dx, dz) || 1, far = e.los ? e.d : e.pathDist;
+    const pan = (dx * Math.cos(l.yaw) - dz * Math.sin(l.yaw)) / d, vol = clamp(1 - far / range, 0, 1) ** 1.5;
+    if (vol > 0.01) return play(pan, vol, !e.los, clamp(1 - (far - 1) / 4, 0, 1));
   }
   // The same in words, for those who cannot hear it: at most one per creature every 2 s. mazeRun.js hands it to hud.caption.
   cue(e, sv, en) {
@@ -371,19 +377,20 @@ export class Stalkers {
       e.breathT = (len > 0 ? len : BREATH[e.kind]) + (chase ? 0.1 : e.close ? 0.6 + Math.random() * 0.6 : 1 + Math.random());
     }
     if ((e.voiceT -= dt) > 0) return;
-    if (e.close) {   // at your face: snorts, the jaw working, saliva
-      e.voiceT = 0.9 + Math.random() * 1.1;
-      this.sound(e, Math.random() < 0.65 ? (p, v, m) => A.sniff(p, v, m) : (p, v, m) => A.jaw(p, v, 'open', m), 10);
+    if (e.close) {   // at your face: snorts and the jaw working, one after the other; the jaw one time in three, never twice running
+      e.jawed = !e.jawed && Math.random() < 0.5;
+      const len = this.sound(e, e.jawed ? (p, v, m, c) => A.jaw(p, v, 'open', m, c) : (p, v, m, c) => A.sniff(p, v, m, c), 10);
+      e.voiceT = (len > 0 ? len : FACE_LEN) + 1 + Math.random() * 1.2;
       return;
     }
-    if (e.pathDist < 46) { if (sniff) this.cue(e, 'sniffar', 'sniffing'); else if (e.kind === 'blind') this.cue(e, 'klickar', 'clicking'); else if (!chase) this.cue(e, 'stönar', 'moaning'); }
-    if (sniff) { e.voiceT = 2 + Math.random() * 2; this.sound(e, (p, v, m) => A.sniff(p, v * 0.7, m), 16); return; }
+    if (e.pathDist < 46) { if (sniff) this.cue(e, 'vädrar', 'sniffing'); else if (e.kind === 'blind') this.cue(e, 'klickar', 'clicking'); else if (!chase) this.cue(e, 'stönar', 'moaning'); }
+    if (sniff) { e.voiceT = 3 + Math.random() * 2; this.sound(e, (p, v, m, c) => A.sniff(p, v * 0.7, m, c), 16); return; }
     if (e.kind === 'blind') {
-      e.voiceT = chase ? 0.9 : 2.5 + Math.random() * 3.5;
+      e.voiceT = chase ? 0.9 + Math.random() * 0.7 : 2.5 + Math.random() * 3.5;
       const roll = Math.random();
       this.sound(e, chase || roll < 0.7 ? (p, v, m) => A.blindClick(p, v, chase, m) : (p, v, m) => A.blindCreak(p, v, m));
     } else {
-      e.voiceT = chase ? 2.5 : 5 + Math.random() * 4;
+      e.voiceT = chase ? 2.5 : 9 + Math.random() * 7;   // two of them walk the same quarter: any oftener and there is always a moan
       if (!chase) this.sound(e, (p, v, m) => A.watcherMoan(p, v, m));
     }
   }
