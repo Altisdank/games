@@ -8,6 +8,7 @@ register(`data:text/javascript,${encodeURIComponent(`export const resolve = (s, 
 const pixels = new Uint8ClampedArray(1 << 22);
 const any = () => new Proxy(function () {}, { get: (t, k) => (k === Symbol.toPrimitive ? () => 1 : k === 'data' ? pixels : ['width', 'height'].includes(k) ? 64 : any()), apply: () => any(), set: () => true });
 globalThis.document = { createElement: () => ({ width: 64, height: 64, style: {}, getContext: () => any() }) };
+globalThis.matchMedia = () => ({ matches: false });
 const THREE = await import('three');
 const { createWorld } = await import('../src/world.js');
 
@@ -31,4 +32,5 @@ const crystal = world.crystals[0].group.children[0].material;
 world.update(1 / 60, at(DAY), null); const lit = crystal.envMapIntensity;
 world.update(1 / 60, at(TRENCH), null); const dark = crystal.envMapIntensity;
 assert(lit > 1 && dark < 0.05, `the crystals give back the sky by day and nothing of it in the dark trench (${lit.toFixed(2)}, then ${dark.toFixed(2)})`);
-process.exit(failed ? 1 : 0);
+if (failed) process.exit(1);
+await import('./city.mjs');   // the street on foot, a part of the same world; it ends the run

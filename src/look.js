@@ -110,13 +110,34 @@ const SKIN_LIGHT = /* glsl */`#include <opaque_fragment>
     gl_FragColor.rgb = c;
   }`;
 
+// Glass (option `glass`: { cap, clear, size }): broken planes inside, met along the bent line of sight, so a flat face
+// is never one flat tone. cap: the most it gives back of any lamp. clear: how much shows through where you look straight
+// in. size: metres between the breaks. lit: pale daylight caught in the breaks, for a stone that stands in a shaft of it.
+const glassFrag = ({ cap = 0.8, clear = 0.4, size = 1, lit = 0 }) => /* glsl */`#include <opaque_fragment>
+  {
+    vec3 gN = normalize(cross(dFdx(vWPos), dFdy(vWPos))), gV = normalize(vWPos - cameraPosition);
+    float edge = pow(1.0 - abs(dot(gN, gV)), 1.6);
+    vec3 gP = (vWPos + refract(gV, gN, 0.68) * ${(size * 1.2).toFixed(3)}) / ${size.toFixed(3)};
+    vec3 pl = vec3(dot(gP, vec3(0.86, 0.31, -0.4)), dot(gP, vec3(-0.35, 0.42, 0.84)) * 0.8, dot(gP, vec3(0.5, -0.62, 0.6)) * 1.3), pw = fwidth(pl);
+    vec3 id = floor(pl), pf = abs(fract(pl) - 0.5), seen = 1.0 - smoothstep(0.15, 0.6, pw);
+    float inner = dot(seen * vec3(lkHash(id.xyy + 0.5), lkHash(id.yzz + 3.5), lkHash(id.zxx + 7.5)), vec3(0.4, 0.35, 0.25)) + dot(1.0 - seen, vec3(0.2, 0.175, 0.125));
+    float flaw = dot(seen * smoothstep(0.485 - pw * 0.8, vec3(0.5), pf), vec3(0.6, 0.45, 0.3));
+    vec3 c = gl_FragColor.rgb; float l = max(dot(c, vec3(0.3, 0.59, 0.11)), 1e-5), got = ${cap.toFixed(3)} * (1.0 - exp(-l / ${cap.toFixed(3)}));
+    c = min(c * got / l, vec3(${(cap * 1.4).toFixed(3)}));
+    gl_FragColor.rgb = c * (0.3 + 1.25 * inner * inner * 2.0 + 0.5 * edge) + c * flaw * 0.7${lit ? ` + vec3(0.8, 0.86, 0.84) * ${lit.toFixed(3)} * (0.25 + 0.75 * smoothstep(-0.3, 0.8, gN.y)) * (inner * inner * inner * 2.2 + 0.35 * edge + 0.8 * flaw)` : ''};
+    #ifndef OPAQUE
+      gl_FragColor.a = clamp(mix(${clear.toFixed(3)}, 0.96, edge) + 0.3 * flaw + 0.25 * (inner - 0.5) + 0.35 * got, 0.0, 0.97);
+    #endif
+  }`;
+
 // Patch any MeshStandard/Lambert material: world position, ink, scan contours and (optionally)
 // triplanar painted textures: `side` on walls, `top` on floors, sampled in metres.
+// ground: GLSL that paints diffuseColor of the terrain itself (city.js).
 export const scanUniforms = {
   uScan: { value: [new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4()] },
   uScanA: { value: [0, 0, 0] },
 };
-export function patchLook(mat, { tri = null, ink = true, scan = true, strata = false, skin = null } = {}) {
+export function patchLook(mat, { tri = null, ink = true, scan = true, strata = false, skin = null, ground = '', glass = null } = {}) {
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, LOOK, scanUniforms);
     if (skin) sh.uniforms.uSkin = { value: new THREE.Vector4(skin.vein ?? 1, skin.wet ?? 0.6, skin.grey ?? 0.6, skin.relief ?? 1) };
@@ -176,6 +197,8 @@ export function patchLook(mat, { tri = null, ink = true, scan = true, strata = f
         diffuseColor.rgb *= mix(vec3(1.0), bc * line * grit, steep);
         diffuseColor.rgb *= mix(1.0, 0.82, smoothstep(0.6, 0.2, stN.y) * step(0.0, -stN.x * 0.42 - stN.z * 0.68 + stN.y * 0.6 - 0.2));
       }`);
+    if (ground) frag = frag.replace('#include <color_fragment>', `#include <color_fragment>\n${ground}`);
+    if (glass) frag = frag.replace('#include <opaque_fragment>', glassFrag(glass));
     if (ink || scan) frag = frag.replace('#include <dithering_fragment>', `#include <dithering_fragment>
       ${ink ? (skin ? inkFrag('vObj', true) : INK_FRAG) : ''}
       ${scan ? `
@@ -195,7 +218,7 @@ export function patchLook(mat, { tri = null, ink = true, scan = true, strata = f
       }` : ''}`);
     sh.fragmentShader = frag;
   };
-  mat.customProgramCacheKey = () => `look${tri ? 'T' : ''}${ink ? 'I' : ''}${scan ? 'S' : ''}${strata ? 'R' : ''}${skin ? 'K' : ''}${tri?.twice ? '2' : ''}`;
+  mat.customProgramCacheKey = () => `look${tri ? 'T' : ''}${ink ? 'I' : ''}${scan ? 'S' : ''}${strata ? 'R' : ''}${skin ? 'K' : ''}${tri?.twice ? '2' : ''}${ground ? 'G' : ''}${glass ? 'V' + Object.values(glass).join() : ''}`;
   return mat;
 }
 
@@ -485,7 +508,9 @@ export const SootShader = {
 
 // A shaft of pale light: soft at the edges where you look through less of it, fading along its
 // length, with slow dust drifting through. Additive, one draw, no glow pass.
-export function beamMaterial(color = 0xdcd3bc, strength = 0.3, { fadeTop = true, fadeBottom = true } = {}) {
+// lift: [from, to, near, far]: for an eye nearer than `far` metres its foot thins out between those two heights
+// (parts of the length), so it does not wash over what stands in it; from afar it still reaches the ground.
+export function beamMaterial(color = 0xdcd3bc, strength = 0.3, { fadeTop = true, fadeBottom = true, lift = null } = {}) {
   return new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false,
     uniforms: { uC: { value: new THREE.Color(color) }, uS: { value: strength }, uTime: LOOK.uTime },
@@ -498,6 +523,7 @@ export function beamMaterial(color = 0xdcd3bc, strength = 0.3, { fadeTop = true,
         float a = pow(vF, 2.0) * uS;
         ${fadeTop ? 'a *= smoothstep(1.0, 0.7, vUv.y);' : ''}
         ${fadeBottom ? 'a *= smoothstep(0.0, 0.12, vUv.y);' : ''}
+        ${lift ? `a *= mix(smoothstep(${lift[0].toFixed(4)}, ${lift[1].toFixed(4)}, vUv.y), 1.0, smoothstep(${lift[2].toFixed(1)}, ${lift[3].toFixed(1)}, distance(cameraPosition.xz, vW.xz)));` : ''}
         float dust = sin(vW.y * 0.9 - uTime * 0.6 + vUv.x * 40.0) * sin(vUv.x * 23.0 + uTime * 0.3);
         a *= 0.85 + 0.15 * dust;
         gl_FragColor = vec4(uC * a, 1.0); }`,
