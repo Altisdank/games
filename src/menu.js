@@ -2,14 +2,17 @@
 // A canyon under a floating sea, the mouth of the Hollow at its foot, one torch, and two shapes
 // barely visible inside. Drawn once on a canvas (and again on resize); no image files.
 import { mulberry } from './util.js';
-import { getLang } from './i18n.js';
+import { getLang, tr, onLang } from './i18n.js';
 const $ = (id) => document.getElementById(id);
 
 // Once, before applyLang(). code: the room from an invite link, already cleaned; then joining is the main thing.
 export function setupLobby(code) {
-  $('code').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('join').click(); });
-  // The desktop and phone builds have no page of games to go back to.
-  if (location.protocol === 'file:' || window.Capacitor) $('back')?.remove();
+  $('code').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.repeat) $('join').click(); });   // held down, it would join and cancel in turns
+  // While a room is being opened or joined every other start button is locked and the pressed one cancels (main.js).
+  // A new language puts every label back, so say it again.
+  onLang(() => { if ($('solo').disabled) for (const id of ['create', 'join']) if (!$(id).disabled) $(id).textContent = tr('Avbryt', 'Cancel'); });
+  // The desktop and phone builds have no page of games to go back to, and no tab that Ctrl+W could close.
+  if (location.protocol === 'file:' || window.Capacitor) { $('back')?.remove(); $('cf-fullnote')?.remove(); }
   if (!code) return;
   $('code').value = code;
   const plain = { ...$('join').dataset }, named = { sv: `Gå med i rum ${code}`, en: `Join room ${code}` };

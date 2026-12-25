@@ -17,7 +17,9 @@ export function panel(el, { first, closeKeys = [], onOpen, onClose } = {}) {
     close() {
       if (!p.shown) return;
       open.splice(open.indexOf(p), 1); el.classList.remove('show'); onClose?.();
-      if (from?.isConnected && from !== document.body) from.focus();
+      // Back to where the keyboard was. Under the pause screen that is Go on, never a button of the HUD behind it.
+      const pause = document.getElementById('pause'), back = pause.classList.contains('show') && !pause.contains(from) ? document.getElementById('resume') : from;
+      if (back?.isConnected && back !== document.body) back.focus();
     },
     key(e) {
       e.stopImmediatePropagation();

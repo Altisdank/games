@@ -92,11 +92,15 @@
     <label class="ck"><input id="cf-captions" type="checkbox"><span data-sv="Skriv ut varelsernas ljud som text" data-en="Captions for the creatures' sounds">Captions for the creatures' sounds</span></label>
     <label class="ck" id="cf-sneakrow"><input id="cf-sneak" type="checkbox"><span data-sv="Tryck på C för att börja och sluta smyga" data-en="Tap C to start and stop sneaking">Tap C to start and stop sneaking</span></label>
     <label class="sl"><span data-sv="Volym" data-en="Volume">Volume</span><input id="cf-volume" type="range" min="0" max="1" step="0.05"></label>
-    <label class="sl"><span data-sv="Hur fort du vrider dig" data-en="Look speed">Look speed</span><input id="cf-look" type="range" min="0.3" max="3" step="0.1"></label>
+    <label class="sl"><span data-sv="Hur snabbt du ser dig om" data-en="Look speed">Look speed</span><input id="cf-look" type="range" min="0.3" max="3" step="0.1"></label>
     <div class="row">
       <button id="cf-sound" aria-pressed="true">Sound on</button>
       <button class="micbtn" aria-pressed="false">Mic off</button>
       <button id="cf-lang" data-sv="English" data-en="Svenska">Svenska</button>
+    </div>
+    <div class="row" id="cf-fullrow">
+      <button id="cf-full" aria-pressed="false">Fullscreen off</button>
+      <small id="cf-fullnote" data-sv="I fönsterläge stänger Ctrl+W fliken." data-en="In a window, Ctrl+W closes the tab.">In a window, Ctrl+W closes the tab.</small>
     </div>
     <details id="keys"><summary data-sv="Tangenter" data-en="Keys">Keys</summary><dl>
       <dt>WASD</dt><dd data-sv="gå, flyg" data-en="walk, fly">walk, fly</dd>
