@@ -61,7 +61,7 @@ export class Hands {
   }
   reset() { this.count = 0; this.shown = 0; this.lift = 0; this.aim = 0; this.aiming = false; this.flick = 0; this.nudge = 0; this.near = 1; this.sx = this.sy = 0; this.land = 0; this.lit = 1; }
   // Where the stone in the hand is, seen from the eye.
-  origin(out) { return out.copy(this.stone.position).applyEuler(this.left.rotation).add(this.left.position).multiplyScalar(this.near); }
+  origin(out) { return out.copy(this.stone.position).multiplyScalar(this.left.scale.x).applyEuler(this.left.rotation).add(this.left.position).multiplyScalar(this.near); }
   thrown() { this.flick = FLICK; }
   // A small nod of the view after the throw (radians, down). The throw has already read where you aim.
   get nod() { const t = 1 - this.flick / FLICK; return this.flick > 0 ? 0.028 * Math.sin(Math.PI * t) : 0; }
@@ -90,7 +90,8 @@ export class Hands {
     if (!L.visible) return;
     const f = this.flick > 0 ? 1 - this.flick / FLICK : 0, out = this.flick > 0 ? Math.sin(Math.min(1, f * 2.2) * Math.PI / 2) : 0, away = sstep(0.45, 1, f);
     const e = this.lift < 1 ? 1 - (1 - this.lift) ** 3 : 1, a = this.aim * (1 - out);
-    // A narrow (upright) screen: pull the hand in so it stays in the picture.
+    // A narrow (upright) screen: a smaller hand, pulled in so it stays in the picture and leaves room for it.
+    L.scale.setScalar(clamp(this.camera.aspect * 1.15, 0.6, 1));
     const half = Math.tan(this.camera.fov * Math.PI / 360) * -STONE.z * this.camera.aspect, x = Math.max(STONE.x, -half * 0.62);
     L.position.set(x - 0.03 * a + 0.05 * out + this.sx + jx, STONE.y - 0.3 * (1 - e) - 0.32 * away + 0.055 * a + 0.09 * out * (1 - away) - 0.03 * Math.sin(this.nudge * Math.PI) + bob * 0.6 + dip + this.sy + jy, STONE.z + 0.06 * a - 0.2 * out * (1 - away));
     L.rotation.set(0.25 * a - 0.8 * out, 0.15, 0.1 * a);
