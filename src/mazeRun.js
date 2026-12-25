@@ -314,7 +314,7 @@ export class MazeRun {
       tr('Tryck på <b>Smyg</b>. Riktigt nära hörs även det.', 'Tap <b>Sneak</b>. Very close, even that is heard.'), 9);
     // The bridge rooms: what the planks do, and what a stone down the drop does.
     const room = ROOMS.find((m) => r >= m.r0 && r <= m.r1);
-    if (room && r < room.pit.r0) {
+    if (room && r <= room.pit.r1) {   // on the planks too: after a retry he may be out there before the verdict is gone
       const C = settings.sneakToggle ? { sv: 'tryck <b>C</b>', en: 'tap <b>C</b>' } : { sv: 'håll <b>C</b>', en: 'hold <b>C</b>' };
       if (this.stones.carried > 0 && this.alarm !== 'near') teach('drop',   // with one near, only the quiet way over
         tr(`Varje steg på plankorna hörs långt bort: ${C.sv} och smyg. Eller kasta ner en sten i mörkret bredvid och lyssna.`, `The planks carry every step: ${C.en} and sneak. Or drop a stone into the dark beside them, and listen.`),

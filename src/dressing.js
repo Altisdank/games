@@ -880,10 +880,15 @@ export function dressMaze({ group, MAT, lamps, wallDepth, marks = [], audit = fa
       for (let k = 0; k <= 6; k++) { const f = k / 6; pts.push([x0 + (x1 - x0) * f, 5 - dip * 4 * f * (1 - f) * (0.8 + 0.4 * f), z + Math.sin(f * 3.1) * 0.05]); }
       kit.tube(pts, R(0.02, 0.034), 3, INK.rubber);
     }
-    if (aside) {   // its roller shutter came down and stuck above your head: the daylight behind it is not seen from across the pit
-      const bottom = 2.24, m = new THREE.Matrix4().makeTranslation(cellX(c), 0, cellZ(r) + 1.8); kit.into(part, 'metal').at(m);
-      for (let y = bottom; y < H; y += 0.12) for (const s of [-1, 1]) { const a0 = [-a, y, s * 0.03], a1 = [a, y, s * 0.03], b0 = [-a, Math.min(y + 0.12, H), s * 0.008], b1 = [a, Math.min(y + 0.12, H), s * 0.008]; if (s > 0) kit.quad(a0, a1, b1, b0, INK.hoop); else kit.quad(a1, a0, b0, b1, INK.hoop); }
-      kit.box(-a, a, bottom - 0.03, bottom + 0.06, -0.05, 0.05, INK.dark);
+    if (aside) {   // a torn tarpaulin hangs in it: the daylight behind is not seen from across the pit, and a tall head may push through
+      kit.into(part, 'dull').at(new THREE.Matrix4().makeTranslation(cellX(c), 0, cellZ(r) + 1.8));
+      const n = 14, wave = (k, y) => 0.07 * Math.sin(k * 1.9) + 0.05 * Math.sin(k * 0.8 + y * 1.3), rows = [H, 2.95, 2.6];
+      const hem = Array.from({ length: n + 1 }, (_, k) => 2.24 + R(0, 0.2) + (k % 5 === 2 ? 0.15 : 0)), at = (k, y) => [-a + 2 * a * k / n, y, wave(k, y)];
+      for (let k = 0; k < n; k++) for (let q = 0; q < 3; q++) {
+        const hi = rows[q], lo = (e) => rows[q + 1] ?? hem[e], p = [at(k, lo(k)), at(k + 1, lo(k + 1)), at(k + 1, hi), at(k, hi)];
+        kit.quad(p[0], p[1], p[2], p[3], INK.rubber); kit.quad(p[1], p[0], p[3], p[2], INK.rubber);
+      }
+      for (const x of [-a * 0.8, -a * 0.25, a * 0.3, a * 0.85]) kit.tube([[x, H - 0.1, 0.12], [x + 0.03, H + 0.12, 0.1]], 0.02, 3, INK.dark);   // what holds it
     }
     // the floor before it: a band of stripes across the way
     kit.into(part, 'sign').at(floorAt(cellX(c), cellZ(r) + 2.7));

@@ -75,7 +75,7 @@ Not verified: the streak in the water and the daylight wash on a real graphics c
 All four mended, in `src/dressing.js`, `src/hollow.js` and `tests/art-shots.mjs`. `src/maze.js` is untouched: same grid, checkpoints and saved runs.
 
 THE SECOND BRIDGE ROOM
-- What pulled you into the pit: the lamp of door K-06 straight across, the pale daylight behind it, and the end of a broken girder at the edge that looked like a first plank. The lamp now hangs inside the door by the west wall and is seen from the last stretch of planks on. A roller shutter has stuck at 2.24 m in that doorway and hides the daylight from the far side. The checkpoint's three candles there stand behind the jambs. The girder before the door is gone.
+- What pulled you into the pit: the lamp of door K-06 straight across, the pale daylight behind it, and the end of a broken girder at the edge that looked like a first plank. The lamp now hangs inside the door by the west wall and is seen from the last stretch of planks on. A torn tarpaulin (first a stuck roller shutter) hangs in that doorway and hides the daylight from the far side. The checkpoint's three candles there stand behind the jambs. The girder before the door is gone.
 - What shows the way: a signpost with an arrow and a lamp at the edge before the door, a worn arrow on the floor, two posts with lamps and a pale rope to the first planks, a lamp on both posts of the bridge head, pale rope along both edges of the planks, one lamp halfway to the first bend, a post with arrow and lamp at each bend, a lamp where the planks leave the island.
 - The lamps after the first bend have a bent tin screen toward the door, so none of them calls from across the pit.
 - They are flames in the one existing draw call. No light was added.
@@ -100,7 +100,7 @@ Checked:
 
 Not verified:
 - Nothing was seen on a real graphics card or a phone, and no new player has tried the room.
-- A Stare is taller than the stuck shutter: if it follows you through K-06 its head goes through the steel. Not seen in a picture.
+- After the second look: a Stare's head went through the steel shutter in K-06 (measured: 3.2 to 3.3 m against 2.24 m). A torn tarpaulin hangs there instead, which a head may push through.
 - The posts, ropes and signs stop nobody: you can walk through them, as with the older bridge posts.
 - The floor arrow is weak where the water lies. The signpost carries the message.
 

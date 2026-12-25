@@ -70,6 +70,9 @@ const fresh = (seen = true) => {
   check(/runs/.test(before) && !other.size, `at the fissure its own line stands alone, whatever lesson was up ("${before}" -> "${says()}")${other.size ? `, but also: ${[...other].join(' | ')}` : ''}`);
   world.hiddens[0].revealed = true; play(0.2); const shown = says();
   check(/bridge/.test(shown) && !/Hook/.test(shown), `scanned: the line is about the bridge, not about a hook ("${shown}")`);
+  // a friend took the shard while you are still on the near side: how to cross is said all the same
+  world.relic.taken = true; world.hiddens[0].revealed = false; foot.place(0, 0, FISSURE_Z + 30, 0); play(0.5);
+  check(/fissure/.test(says()), `the shard already taken by a friend: the fissure's line still stands ("${says()}")`); world.relic.taken = false; world.hiddens[0].revealed = true;
   foot.place(0, 0, FISSURE_Z - 30, 0); play(0.5);
   check(/runs/.test(says()), `on the other side the lesson that was cut short is given again ("${says()}")`);
   // the lesson about the hook speaks of one that can be seen
@@ -100,6 +103,10 @@ const fresh = (seen = true) => {
   // a voice already speaking when the warning comes ends as usual, and the next one waits
   fresh(); at(9, 21); hud.radio('VESPER', 'a', 'First.'); hud.radio('VESPER', 'b', 'Second.'); play(0.1); const first = box(); maze.warning = () => 'Hide.'; play(8); const during = box(); delete maze.warning; play(0.2);
   check(first === 'First.' && during === '' && box() === 'Second.', `a voice that speaks as the warning comes finishes, the next one waits ("${first}", "${during}", "${box()}")`);
+}
+{ // back after a catch and straight on: out on the planks before the verdict is gone, he still learns what they do
+  const [one] = M.ROOMS; fresh(); st.reset(0); story.alone = 5.6; at(8, one.pit.r0 + 1); play(5); const early = says(); play(1.5);
+  check(!/planks/.test(early) && /planks/.test(says()), `on the planks when the verdict goes: "${says()}"`);
 }
 { // a bridge room has nothing to hide in, and the lesson about the planks agrees with what is said there
   const [, two] = M.ROOMS; fresh(); at(8, two.r0); st.reset(0); only('B6'); foot.torchOn = false; const e = foe('B6'); play(0.1);
