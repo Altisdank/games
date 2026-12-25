@@ -2,36 +2,39 @@
 
 Read this first, then `design/pause.md` (the builders' notes, newest at the end). Keep this file current: while the work is in the cloud it stands in for the note on the owner's PC.
 
-## STATUS 2026-12-25: read this before the brief
-A new cloud session takes over from here. The review (step 1) and Open work 1 are finished. Seven builders then worked at the same time; the owner asked for a handover before they were all done. Everything they had committed is merged on `aetheris-source`, and the wiring between the packages is mostly in.
+## STATUS 2026-12-25, evening: read this before the brief
+The second cloud session took over at commit `7d5d167`. What it has done is pushed on `aetheris-source` up to the commit that changes this file; the git log has the detail.
 
-**Built and merged** (one report per finished builder in `design/build-2026-12-25/`; the git log has the rest):
-| Package | State |
+**Done and pushed**
+| What | Where it is written down |
 |---|---|
-| CORE: lag, quality steps, warm-up of all shaders, guard on co-op messages | built, no written report; its second look was never done |
-| MAZE-A: senses and fairness of the beasts, grid | built and checked by a second agent |
-| MAZE-B: stones, texts, dread, movement, climb, save and continue | built; the second look was stopped near its end |
-| LOOKS: skulls, eyes, hand, skin, city | built, no written report; stopped while looking at pictures; second look never done |
-| UI: comfort panel, credits, captions, phone layout | built and checked by a second agent |
-| SOUND: 50 clips cut to `assets/audio/game/`, loader, fallbacks | built and measured; the last independent sound check was stopped |
-| TEST: smoke test in sections, `tests/run.mjs` runs everything | built, no written report; second look never done |
+| The whole test suite run on the merged game, and what failed mended: one shader was still built in play (the shadow shader for the terrain), four checks tested rules the game had since changed, and the real-network test ran for the first time | commit `d239116` |
+| The lag measured before (`4ba7c48`) and after, alone and with a simulated friend: 36 and 59 shaders built during play before, none now; a second cause of long frames found and mended (the warm-up drew without edge smoothing) | `design/lag-2026-12-25.md` |
+| Every row of the review marked built or not, by eight agents that had built nothing: 249 built, 28 partly, 14 not built, 17 cut. They also listed about ninety new defects | last column in `design/review-2026-12-23.md`, evidence in `design/audit-2026-12-25/` |
+| The bridge rooms (wishes 12 to 14), first build: two rooms, the lure over the edge, the fall, the fury, your own fall, creaking planks | `design/bridge.md` ("As built"), `tests/bridge.mjs` |
+| Two new picture prompts for the owner; the first (the maze corridor) was given to him in the chat | `design/chatgpt-prompts.md` |
 
-**Checked on the merged game** (software rendering, no graphics card): `tests/rules.mjs`, `movement.mjs`, `hostile.mjs` and `sound.mjs` pass, and so do the smoke sections lobby, pause, maze, watcher, sneak and stones. The game boots through start screen, swing cave and pause with no page errors. Before the builders, the old quick smoke test gave 27 ok and then stopped on a 90 s timeout at a wait in the maze part; that wait has not been looked into.
+**In the air when this was written (not pushed: it lives in worktrees on the cloud machine and is lost if that machine goes)**
+Seven builders, each with its own files, mending what the audits found: SOUND-FIX, CORE-FIX, UI-FIX, TEST-FIX, MAZE-FIX, LOOKS-FIX (the creatures judged from pictures for the first time), and ART-MAZE (the maze made to look like the cellars of a drowned city in 2480, inside the rules of `design/art.md`). If their work is not in the git log after this commit, it was lost: the defects are still listed in `design/audit-2026-12-25/*.md` under "defects", and each builder's files are the package's files in the review's table.
 
-**Not checked:** all other sections of `tests/run.mjs` on the merged game, the lag counts (`tests/shaders.mjs`, `tests/perf.mjs`), pictures of the creatures after the merge. Nobody has listened to a sound, and no real phone, microphone, graphics card or pair of machines has been used.
+**Known to be broken at this commit**
+- `tests/rules.mjs` (15 checks) and `tests/movement.mjs` (2 checks) fail, and so do the smoke sections that name maze cells below row 25: the grid grew from 41 to 63 rows and those tests still use the old row numbers. `tests/bridge.mjs` and the smoke section `bridge` pass. Mending this is part of merging MAZE-FIX and TEST-FIX.
+- `PREFIX` in `src/network.js` has not been raised yet, although the maze has changed: do it before anything is published.
+- A continued run (Continue on the start screen) does not remember which beasts are dead.
 
 **Do next, in this order**
-1. Run `tests/run.mjs` in full, two jobs at a time, and mend what fails. Then the missing second looks: CORE, LOOKS, TEST, SOUND, the end of MAZE-B, and the wiring lists in `design/build-2026-12-25/` line by line (the notes on breath, jaw, sniff and lunge timing in `build-sound.md` are the likeliest to be missing).
-2. Go through the table in `design/review-2026-12-23.md` and mark each row built or not built. Builders ended without reports, so do not assume.
-3. Measure the lag before (commit 4ba7c48) and after, solo and with a friend, and write the numbers down.
-4. Bridge rooms, wishes 12 to 14: design in `design/bridge.md`, with the review's corrections (level-10 to 12, ai-11, ai-12, qa-11, art-14, creature-14, physics-10). Nothing of it is built. The sounds for it exist, and so do the hooks `stalkers.kill(id)`, `maze.onFell`, `maze.friendFell` and the pose fields `e.reach`, `e.fall`, `e.howl`, `e.fury`.
-5. Looks: "much prettier", same theme, science fiction and horror. `design/chatgpt-prompts.md` has picture prompts for the owner to paste into ChatGPT.
-6. Full verification (Open work 6 and the brief below), then the final report in Swedish.
+1. Merge the builders' branches, apply their wiring lists, make the whole suite pass on the 63-row maze, push.
+2. A second agent checks each builder's package (nobody checks his own work), then the defects that are left are mended.
+3. Looks: the maze art pass, then the outdoor world and the title plate. Judge every change from pictures. Give the owner one picture prompt at a time (`design/chatgpt-prompts.md`); number 6, the bridge room, is next.
+4. Full verification (Open work 6 and the brief below): the whole suite, pictures looked at, a harsh first-time-player critic, the sound checked by numbers. Then the final report in Swedish.
 
-**New orders from the owner, 2026-12-25**
-- The new session runs Fable 5.2 at max effort with ultracode, and swarms the build with many agents.
+**Not checked by anybody, still:** how anything sounds, a real graphics card, a real phone or touch laptop, a real microphone, two real machines over the internet, and whether the bridge rooms frighten. The owner has to try those himself.
+
+**Orders from the owner, 2026-12-25** (as passed on by the first cloud session)
+- Swarm the build with many agents in the cloud, not on his PC. Each builder owns its files; another agent checks afterwards.
 - Keep the theme: science fiction and horror. Make it prettier.
-- When something needs designing, a character or a monster, write a prompt for ChatGPT. He pastes it himself.
+- When something needs designing, a character or a monster, write a prompt for ChatGPT. He pastes it himself; one picture at a time.
+- Note for the next session: the tool that makes a worktree for a builder starts it from `main`. Tell each builder to `git reset --hard <the commit of aetheris-source>` first. A many-agent workflow ("ultracode") has to be switched on by the owner himself in the chat; without it, builders are started one by one.
 
 ## Start here: the cloud session's brief
 You work on the branch `aetheris-source` of `Altisdank/games`; the game is the branch root. If your session opened on another branch, fetch this one and work from it. Answer the owner in Swedish, in short, plain words. Everything in the repo (code, comments, notes, commit messages) is in English.
@@ -121,8 +124,8 @@ Three.js, no build step, PeerJS for co-op. You wake in a skiff, fly to the sunke
 - Torch on and off, sneak, run, stones to pick up and throw as a lure, checkpoints (`src/mazeRun.js`, `src/stones.js`, `src/playerOnFoot.js`).
 - Fear (`src/fear.js`, `src/look.js`, `src/shots.js`): heartbeat by distance, a thin red pulse at the screen edges on every beat while one lurks near, panting and whimpers, the first scare (the view turns to the face, a clawed hand grabs from the side, the screen shakes, you are dragged toward the bars) and a catch shot where the jaw fills the screen.
 - Optional microphone (`src/mic.js`): off until the player turns it on; only the loudness is used; talking is heard by the creatures. Browsers allow it only on https or localhost.
-- All sound is still computed in code (`src/audio.js`, `src/fear.js`).
-- Tests: `tests/smoke.mjs` (all 64 checks passed on 2026-12-17), `tests/maze-shots.mjs` (screenshots), `tests/perf.mjs` (frame and shader measurements).
+- Sound: 52 clips cut from free recordings (`assets/audio/game/`, makers named in the game), each with a computed fallback (`src/audio.js`, `src/sounds.js`, `src/fear.js`). Nobody has listened to any of it.
+- Tests: `node tests/run.mjs` runs everything (about 30 parts: the smoke sections and `rules`, `movement`, `bridge`, `shaders`, `hostile`, `net`, `sound`); `tests/maze-shots.mjs` takes the creature pictures; `tests/perf.mjs` counts shaders, lights and draw calls.
 
 ## What the owner asked for (everything, in his order)
 1. Much prettier: design and graphics, everything.
@@ -136,16 +139,16 @@ Three.js, no build step, PeerJS for co-op. You wake in a skiff, fly to the sunke
 9. Optional: the laptop microphone, so that talking is heard by them.
 10. The first scare shakes the whole screen, grabs you and shows how frightened the character is.
 11. The pulse, "dunk, dunk, dunk", seen around the screen as if the screen were his eyes, every time a monster lurks in the dark. He moans and pants, most the first time, and breathes heavier every time an enemy comes.
-12. NOT BUILT: big rooms in the maze where you cannot see far, with something to cross, such as a narrow bridge over a drop. You must sneak across or they come and take you.
-13. NOT BUILT: throw things down the drop so that a beast follows, falls and dies. The others hear it, are furious that their friend died, and want you even more.
+12. BUILT 2026-12-25, first build, played by nobody: big rooms in the maze where you cannot see far, with something to cross, such as a narrow bridge over a drop. You must sneak across or they come and take you.
+13. BUILT 2026-12-25, first build, played by nobody: throw things down the drop so that a beast follows, falls and dies. The others hear it, are furious that their friend died, and want you even more.
 14. Picking up and throwing must be obvious (he reminded us twice).
-15. NOT FIXED: the game lags a lot, most of all with two players.
-16. NOT FIXED: Ctrl+W (sneak and forward) makes the browser ask to leave the page.
+15. MENDED AS FAR AS CAN BE MEASURED HERE (no shader is built in play any more; `design/lag-2026-12-25.md`); his own PC has to say whether the freezes are gone: the game lags a lot, most of all with two players.
+16. BUILT 2026-12-25 (C sneaks; Ctrl only while the browser has handed over the keyboard); a real Ctrl+W in a real window is untested: Ctrl+W (sneak and forward) makes the browser ask to leave the page.
 
 ## Open work, in order
 1. **Ctrl+W.** BUILT 2026-12-25 (C sneaks; Ctrl only while the browser has handed over the keyboard; fullscreen comes back after a pause; P pauses, Enter or a click goes on). Real Ctrl+W in a real browser window cannot be tested here. The old note: A page cannot stop Ctrl+W. Make C the sneak key in the game and in every text (EN and SV); allow Ctrl only in fullscreen with the keyboard locked; keep the leave-page question during play. The plan with line numbers is at the end of `design/pause.md`.
 2. **Lag.** BUILT 2026-12-25, not yet measured after the merge. The old note: Measured headless on his PC (8 GB RAM, RTX 3050): the steady frame rate was fine there (over 200 fps), but the game froze 3.1-3.4 s when a friend joined and 1.6-1.9 s when stepping out of the skiff, and the shader programs grew from 35 to 91 during a run. Likely causes are listed at the end of `design/pause.md`: a SpotLight on every remote skiff, lights switched with `visible`, antialias wasted behind the composer, DOM writes every frame, nothing disposed when a friend leaves, no automatic quality step-down. Not measured: weak graphics, a phone as the second player (he tried the game on his phone the same day), two real machines. Fix the causes, add a quality step-down that reacts to a low frame rate, and prove it with counts (shader programs, lights, draw calls, compile hitches): frame rates from a cloud machine without a graphics card say nothing about his PC.
-3. **Bridge rooms** (wishes 12 to 14). Design first: the rooms, the bridge, the drop, where the stones lie, how a beast is lured over the edge, what "furious" changes in the others. Then build, then test. `tests/maze-shots.mjs` already has a `bridge` slot.
+3. **Bridge rooms** (wishes 12 to 14). BUILT 2026-12-25, first build (`design/bridge.md`, "As built"). The old note: Design first: the rooms, the bridge, the drop, where the stones lie, how a beast is lured over the edge, what "furious" changes in the others. Then build, then test. `tests/maze-shots.mjs` already has a `bridge` slot.
 4. **Real sounds.** BUILT 2026-12-25, measured, heard by nobody. The old note: The 50 chosen clips are in `assets/audio/raw/`; the list and treatment are in `design/sound-final.md` (read `assets/audio/README.md` first). The last sound check (`design/soundcheck-round4.md`) was applied as gain changes but never measured again, and nobody has listened. Torch, pick-up and throw, checkpoint and "caught" have no clips yet.
 5. **Looks the critic still found weak** (first pass BUILT 2026-12-25, not judged after the merge) (`design/critic-round4.md`): the grabbing hand is smooth and puppet-like; lit close-ups of face and jaw look flat tan, like plastic; the eyes sit mostly off screen in the catch shot; the shake may still be small in real play.
 6. **Never verified:** a real microphone on the https page, a real phone and the touch layout, a full playthrough from start to end, sound by ear, co-op between two real machines.
