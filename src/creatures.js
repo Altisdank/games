@@ -654,7 +654,7 @@ export function stareBody(seed = 1) {
     for (const E of eyes) {   // the halo keeps a readable size as it walks away; at your face there is no halo, only eyes
       E.halo.material.color.setRGB(1, 1 - 0.55 * fury, 1 - 0.7 * fury);
       E.halo.material.opacity = Math.min(1, (ctx.torch ? 0.4 : 0.8) * st.glow * (1 + 0.5 * fury)) * flick * (ctx.face ? (ctx.torch ? 0 : 0.04) : lerp(ctx.torch ? 0.03 : 0.08, 1, close));
-      E.halo.scale.setScalar((0.1 + 0.07 * st.glow) * (ctx.torch ? 1 : 1.35) * Math.max(0.8, v3.length() / 7));
+      E.halo.scale.setScalar((0.1 + 0.07 * st.glow) * (ctx.torch ? 1 : 1.35) * clamp(v3.length() / 7, 0.8, 1.6));
     }
     const stoop = chase ? clamp((6 - v3.length()) / 3, 0, 1) : 0;
     st.lean += ((chase ? 0.22 : sniff ? 0.12 : sus ? 0.08 : 0) - st.lean) * Math.min(1, dt * 3);

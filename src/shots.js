@@ -10,7 +10,7 @@ import { tileAt, colOf, rowOf, cellX, cellZ } from './maze.js';
 import { clamp, lerp, sstep, angleLerp } from './util.js';
 
 const SCARE = 1.05, BACK = 0.8;                      // seconds; from BACK on the beast slides home. The catch stays until the respawn
-const IN = new THREE.Vector3(0.3, -0.09, -0.54), OUT = new THREE.Vector3(1.05, -0.55, -0.55);
+const IN = new THREE.Vector3(0.34, -0.09, -0.54), OUT = new THREE.Vector3(1.05, -0.55, -0.55);
 const KEY = new THREE.Vector3(-0.62, -0.18, -0.3);   // the side light in a close-up: low, and well off to the left of the eye
 const BARS = 1.85;                                   // the rods stand this far from the middle of their cell, toward the cage (hollow.js)
 const fwd = new THREE.Vector3(), face = new THREE.Vector3();
@@ -64,7 +64,7 @@ export class CloseShot {
     } else {
       const k = calm ? 1 : sstep(0, 0.4, t), press = calm ? 0 : Math.max(0, t - 0.5) * 0.1;
       d = lerp(tall ? 1.9 : 1.4, tall ? 1.16 : 0.84, k) - press;
-      up = tall ? 0.1 : 0.12; aim = 0; F.jaw = lerp(0.5, 1.22, k); F.wide = lerp(1.05, tall ? 1.35 : 1.5, k);
+      up = tall ? 0.05 : 0.1; aim = 0; F.jaw = lerp(0.5, 1.22, k); F.wide = lerp(1.05, tall ? 1.35 : 1.5, k);
       // Nobody turns his view with reduced motion: the face comes to where he looks, as far up or down as a neck can.
       if (calm) { this.yaw = foot.yaw; this.pitch = clamp(foot.pitch, -0.35, 0.35); s.yaw = this.yaw + Math.PI; }
     }
@@ -87,9 +87,16 @@ export class CloseShot {
       F.pos.lerp(face, home); F.jaw = lerp(F.jaw, 0.9, home);
     }
   }
+  // Sniffed at from arm's length: the same low side light, softer, so there is a face and not a glare or a black hole.
+  sniffed() {
+    const { foot } = this, near = this.stalkers.list.some((e) => !e.off && e.state === 'sniff' && Math.hypot(e.pos.x - foot.pos.x, e.pos.z - foot.pos.z) < 3.4);
+    this.low = lerp(this.low || 0, near ? 1 : 0, 0.06); if (this.low < 0.01) { this.low = 0; return; }
+    foot.light.intensity *= lerp(1, 0.4, this.low);
+    foot.dim.position.lerpVectors(this.dimHome, KEY, this.low); foot.dim.intensity = lerp(foot.dim.intensity, 7, this.low);
+  }
   // After the game camera is set: turn it to the face, move the hand, light them.
   camera(camera) {
-    if (!this.e) return;
+    if (!this.e) return this.sniffed();
     const { t, calm, foot } = this, scare = this.kind === 'scare';
     this.shake = calm ? 0 : scare ? (t < 0.8 ? 1.8 : 0.6) : (t > 0.2 ? 1.8 : 0.8);
     if (this.cut) { this.cut = false; foot.yaw = camera.rotation.y = this.yaw; foot.pitch = camera.rotation.x = 0; }

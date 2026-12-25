@@ -245,7 +245,7 @@ function windowTexture() {
 }
 
 // Far mesas (three rings, each paler), boulders and scree at the wall feet, and three landmarks.
-function buildDepth(scene, mobile, rnd) {
+function buildDepth(scene, mobile, rnd, colliders) {
   const geoStrip = (side, dist, base, amp, seed) => {
     const r = mulberry(seed), pos = [], idx = [];
     let h = base, n = 0;
@@ -266,18 +266,19 @@ function buildDepth(scene, mobile, rnd) {
     m.frustumCulled = false; m.renderOrder = -5 + k; scene.add(m);
   }
 
-  // Boulders and scree at the wall feet (inside the "wall" band, so they never block the flight line).
+  // Boulders and scree fallen to the foot of the walls, outside the flight line. The big ones lie lowest and are solid.
   const rockMat = patchLook(new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.95 }));
   const bgeo = grime(new THREE.DodecahedronGeometry(1, 0), 0xa0703f, { dark: 0.5, seed: 4, scale: 1.3 });
   const N = mobile ? 500 : 1400, boulders = new THREE.InstancedMesh(bgeo, rockMat, N);
   const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), P = new THREE.Vector3(), S = new THREE.Vector3(), col = new THREE.Color();
   let n = 0;
   for (let tries = 0; n < N && tries < N * 12; tries++) {
-    const z = 110 - rnd() * 1260, side = rnd() < 0.5 ? -1 : 1, x = centerX(z) + side * (halfWidth(z) + rnd() * 26);
+    const z = 110 - rnd() * 1260, side = rnd() < 0.5 ? -1 : 1, x = centerX(z) + side * (halfWidth(z) + rnd() * 20);
     const w = wallFactor(x, z);
-    if (w < 0.2 || w > 0.34 || (z < -860 && z > -1150)) continue;
-    const big = rnd() < 0.08, s = big ? 2.5 + rnd() * 3.5 : 0.4 + rnd() * 1.4;
-    P.set(x, terrainHeight(x, z) - s * 0.25, z);
+    if (w < 0.03 || w > 0.12 || (z < -860 && z > -1150)) continue;
+    const big = w < 0.07 && rnd() < 0.16, s = big ? 2.2 + rnd() * 2.8 : 0.4 + rnd() * 1.4, y = terrainHeight(x, z);
+    P.set(x, y - s * 0.45, z);
+    if (big) colliders.push({ minX: x - s * 0.8, maxX: x + s * 0.8, minY: y - s, maxY: y + s * 0.4, minZ: z - s * 0.8, maxZ: z + s * 0.8, on: true });
     Q.setFromEuler(E.set(rnd() * 3, rnd() * 3, rnd() * 3));
     boulders.setMatrixAt(n, M.compose(P, Q, S.set(s * (0.8 + rnd() * 0.5), s * (0.6 + rnd() * 0.4), s * (0.8 + rnd() * 0.5))));
     col.setHex(0xffffff).lerp(C(0x4a4f5c), depthT(z) * 0.85).multiplyScalar(0.75 + rnd() * 0.4);
@@ -286,7 +287,7 @@ function buildDepth(scene, mobile, rnd) {
   boulders.count = n; boulders.castShadow = !mobile; boulders.receiveShadow = true; scene.add(boulders);
 
   // Landmarks: a leaning tower, a broken arch over the canyon, a ship's hull in the wall.
-  const stone = patchLook(new THREE.MeshStandardMaterial({ color: 0xb59b78, roughness: 0.95, flatShading: true }), { tri: { side: rockTexture(21, { size: mobile ? 256 : 512 }), scale: 0.08 } });
+  const stone = patchLook(new THREE.MeshStandardMaterial({ color: 0xb59b78, roughness: 0.95, flatShading: true }), { tri: { side: rockTexture(21, { size: mobile ? 256 : 512, strata: 0.09 }), scale: 0.08 } });
   const tz = -128, tx = centerX(tz) + 62;
   const tower = new THREE.Group(); tower.position.set(tx, terrainHeight(tx, tz) - 4, tz); tower.rotation.set(0.05, 0.4, -0.2); scene.add(tower);
   const winMat = patchLook(new THREE.MeshStandardMaterial({ color: 0xb0a898, roughness: 0.9 }), { tri: { side: windowTexture(), scale: 1 / 24 } });
@@ -312,6 +313,13 @@ function buildDepth(scene, mobile, rnd) {
   hull.add(ribs); ribs.rotation.z = Math.PI;
 }
 
+// Several shapes in one geometry, so they are one draw call.
+function fuse(parts) {
+  const g = new THREE.BufferGeometry(), flat = parts.map((p) => (p.index ? p.toNonIndexed() : p));
+  for (const k of ['position', 'normal', 'uv']) g.setAttribute(k, new THREE.Float32BufferAttribute(flat.flatMap((p) => [...p.attributes[k].array]), k === 'uv' ? 2 : 3));
+  return g;
+}
+
 // ---------------------------------------------------------------- world
 export function createWorld(scene, { mobile = false } = {}) {
   const sunDir = new THREE.Vector3(-0.42, 0.6, -0.68).normalize();
@@ -325,7 +333,8 @@ export function createWorld(scene, { mobile = false } = {}) {
   scene.fog = new THREE.FogExp2(0xd9c7a6, 0.0011);
   const hemi = new THREE.HemisphereLight(0xd8e0e6, 0x8a5a36, 0.7);
   const sun = new THREE.DirectionalLight(0xfff0d6, 3.2);
-  sun.castShadow = true;
+  sun.castShadow = true;            // never switched: it would rebuild every shader. update() decides when the map is redrawn
+  sun.shadow.autoUpdate = false;
   sun.shadow.mapSize.setScalar(mobile ? 1024 : 2048);
   const sc = sun.shadow.camera; sc.left = -90; sc.right = 90; sc.top = 90; sc.bottom = -90; sc.near = 1; sc.far = 420;
   sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.6;
@@ -333,11 +342,11 @@ export function createWorld(scene, { mobile = false } = {}) {
 
   buildTerrain(scene, mobile);
   const sky = buildSky(scene, sunDir);
-  buildDepth(scene, mobile, mulberry(99));
+  buildDepth(scene, mobile, mulberry(99), colliders);
 
   // Mirror Flats: a sheet of still brine reflecting the sky-oceans.
   const mirror = new THREE.Mesh(new THREE.CircleGeometry(1, 48),
-    patchLook(new THREE.MeshStandardMaterial({ color: 0xcfc4ae, metalness: 0.35, roughness: 0.14, envMapIntensity: 0.9 })));
+    patchLook(new THREE.MeshStandardMaterial({ color: 0x9a9488, metalness: 0.9, roughness: 0.06, envMapIntensity: 0.9 }), { ink: false }));
   mirror.rotation.x = -Math.PI / 2; mirror.scale.set(175, 78, 1); mirror.position.set(centerX(-340), 0.06, -340);
   scene.add(mirror);
 
@@ -427,7 +436,7 @@ export function createWorld(scene, { mobile = false } = {}) {
 
   // ------------------------------------------------ the drowned city
   const winTex = windowTexture();
-  const ruinMat = patchLook(new THREE.MeshStandardMaterial({ color: 0xb0a898, roughness: 0.88, metalness: 0.05 }), { tri: { side: winTex, top: rockTexture(33, { size: 256 }), scale: 1 / 24 } });
+  const ruinMat = patchLook(new THREE.MeshStandardMaterial({ color: 0xb0a898, roughness: 0.88, metalness: 0.05 }), { tri: { side: winTex, top: rockTexture(33, { size: 256, strata: 0.09 }), scale: 1 / 24 } });
   const ruins = [];
   for (let i = 0; i < 26; i++) {
     const z = -915 - rnd() * 200, side = rnd() < 0.5 ? -1 : 1;
@@ -479,10 +488,14 @@ export function createWorld(scene, { mobile = false } = {}) {
   bridge.position.set(bx, bTop - 0.3, bz); bridge.receiveShadow = true;
   addHidden(bridge, 'bridge');
   platforms.push({ minX: bx - 2.5, maxX: bx + 2.5, minZ: bz - 15, maxZ: bz + 15, top: bTop });
-  const beaconGeo = new THREE.OctahedronGeometry(0.7, 0);
+  // a small lantern: smoked glass, still lit, in an iron cage. No fog on the glass, so it reads from afar.
+  const beaconGeo = new THREE.CylinderGeometry(0.2, 0.26, 0.62, 6);
+  const beaconMat = new THREE.MeshStandardMaterial({ color: 0x8a5a30, emissive: 0xffa04a, emissiveIntensity: 0.85, roughness: 0.3, flatShading: true, fog: false });
+  const cageGeo = fuse([new THREE.ConeGeometry(0.38, 0.26, 6).translate(0, 0.46, 0), new THREE.CylinderGeometry(0.32, 0.36, 0.1, 6).translate(0, -0.36, 0), new THREE.TorusGeometry(0.14, 0.025, 5, 12).translate(0, 0.7, 0),
+    ...[0, 1, 2].map((i) => new THREE.CylinderGeometry(0.022, 0.022, 0.72, 4).translate(Math.cos(i * 2.094) * 0.31, 0, Math.sin(i * 2.094) * 0.31))]);
   for (const [dx, z] of [[-11, -940], [12, -974], [-12, -1028], [11, -1058]]) {
     const x = centerX(z) + dx;
-    const b = new THREE.Mesh(beaconGeo, new THREE.MeshBasicMaterial({ color: 0xffc27a, fog: false }));
+    const b = new THREE.Mesh(beaconGeo, beaconMat); b.add(new THREE.Mesh(cageGeo, hoopMat));
     b.position.set(x, terrainHeight(x, z) + 1.6, z);
     addHidden(b, 'beacon');
   }
@@ -494,9 +507,13 @@ export function createWorld(scene, { mobile = false } = {}) {
   const ped = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 2.2, 1.4, 6), plinth); ped.position.y = 0.7; ped.castShadow = ped.receiveShadow = true; relic.add(ped);
   for (const s of [-1, 1]) { const b = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.25, 1.4, 6), hoopMat); b.position.set(s * 4, 0.7, 0); relic.add(b); }
   relic.add(flames([{ x: -4, y: 1.9, z: 0, s: 1.6 }, { x: 4, y: 1.9, z: 0, s: 1.6 }]));
-  const shard = new THREE.Mesh(new THREE.OctahedronGeometry(0.9, 0), new THREE.MeshBasicMaterial({ color: 0xfff1d2, fog: false }));
-  shard.scale.y = 1.9; shard.position.y = 3.4; relic.add(shard);
-  const relicLight = new THREE.PointLight(0xffb36b, 30, 40, 2); relicLight.position.y = 3.4; relic.add(relicLight);
+  // four long splinters of one broken thing, bone-white and just barely lit from within
+  const splinter = (r0, h, sides, x, z, lean, turn, y) => new THREE.CylinderGeometry(0.02, r0, h, sides, 2).translate(0, h / 2, 0).applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(lean, turn, lean * 0.6))).translate(x, y, z).toNonIndexed();
+  const shard = new THREE.Mesh(fuse([
+    splinter(0.42, 3.0, 5, 0, 0, 0.05, 0.3, -1.1), splinter(0.27, 2.2, 4, 0.3, 0.12, -0.2, 1.1, -1.0), splinter(0.22, 1.7, 5, -0.28, 0.16, 0.24, 2.4, -1.05), splinter(0.2, 1.3, 4, 0.05, -0.3, -0.3, 0.2, -0.95),
+    splinter(0.4, 1.0, 5, 0, 0, Math.PI, 0.3, -1.05)]), new THREE.MeshStandardMaterial({ color: 0xe9dfc8, emissive: 0xc9b48a, emissiveIntensity: 0.16, roughness: 0.22, metalness: 0.05, flatShading: true }));
+  shard.position.y = 3.4; relic.add(shard);
+  const relicLight = new THREE.PointLight(0xffb36b, 30, 40, 2); relicLight.position.set(-3.6, 6.4, 3.4); relic.add(relicLight);   // to one side and above, so the splinters get a light and a dark side
   const halo = new THREE.Mesh(new THREE.TorusGeometry(2.2, 0.07, 6, 40), new THREE.MeshStandardMaterial({ color: 0xb9823f, metalness: 0.8, roughness: 0.35 }));
   halo.position.y = 3.4; relic.add(halo);
   // a shaft of daylight falling through a crack far above
@@ -522,7 +539,7 @@ export function createWorld(scene, { mobile = false } = {}) {
       if (roped || vy > 0 || cavernT(p.z) <= 0 || Math.abs(p.z - fz) > 8.5) return '';
       return p.y < Math.min(terrainHeight(p.x, fz - 10), terrainHeight(p.x, fz + 10)) - 3.5 ? 'fissure' : '';
     },
-    walkable: (x, z) => wallFactor(x, z) < 0.3,
+    walkable: (x, z) => wallFactor(x, z) < (z < -1140 ? 0.02 : 0.3),   // the end wall stops you at its foot
     collide: (p) => resolveCircle(p, 0.5, p.y + 0.4, p.y + 1.8),
     // Never remember a spot on the lip of the fissure as the place to return to.
     safeSpot(p, out) { if (terrainHeight(p.x, p.z) > -175 && !(cavernT(p.z) > 0 && Math.abs(p.z - fissureZ(p.x)) < 14)) out.copy(p); },
@@ -535,7 +552,8 @@ export function createWorld(scene, { mobile = false } = {}) {
   }
 
   const state = { abyss: 0, time: 0 };
-  const fogSun = C(0xd9c7a6), fogAbyss = C(0x0d1114);
+  let frame = 0;
+  const fogSun = C(0xd9c7a6), fogAbyss = C(0x2c3335);   // mist paler than the stone: the towers stand dark against it
 
   // cave = { fog, density, light } while the camera is inside the Hollow.
   function update(dt, cam, cave) {
@@ -544,15 +562,20 @@ export function createWorld(scene, { mobile = false } = {}) {
     state.abyss = t;
     const stallFog = sstep(STALL_Z + 30, STALL_Z - 20, cam.z);
     scene.fog.color.copy(fogSun).lerp(fogAbyss, Math.min(1, t * 1.25));
-    scene.fog.density = lerp(0.0011, 0.012, Math.pow(t, 1.6)) + stallFog * 0.004;
+    scene.fog.density = lerp(0.0011, 0.0085, Math.pow(t, 1.6)) - stallFog * 0.0015;
     if (cave) { scene.fog.color.setHex(cave.fog); scene.fog.density = cave.density; }
     scene.background = scene.fog.color;
     const day = 1 - t;
-    sun.intensity = 3.2 * day * day; sun.castShadow = day > 0.05;
+    sun.intensity = 3.2 * day * day;
+    // The one rule for the shadow map: never in the dark, and only every shadowEvery-th frame (a quality level sets it).
+    sun.shadow.needsUpdate = frame === 0 || (day > 0.05 && frame % api.shadowEvery === 0); frame++;
+    if (!mirror.material.envMap && scene.environment) mirror.material.envMap = crystalMat.envMap = scene.environment;   // their own, or envMapIntensity is ignored
     hemi.intensity = cave ? cave.light : 0.7 * day + 0.6 * t;   // cold glow from far above, so the trench has shapes
     hemi.color.setHex(t > 0.5 ? 0x8a9aa6 : 0xd8e0e6);
     scene.environmentIntensity = day * 0.5;
     sky.skyMat.uniforms.uDim.value = sky.waterMat.uniforms.uDim.value = sky.fallMat.uniforms.uDim.value = day * day;
+    // black oceans and a black dome would hide the mist: gone once they are dark
+    sky.skyMat.visible = sky.waterMat.visible = sky.fallMat.visible = day * day > 0.02;
     sky.waterMat.uniforms.uT.value = sky.fallMat.uniforms.uT.value = sky.skyMat.uniforms.uT.value = state.time;
     sun.target.position.set(Math.round(cam.x / 8) * 8, Math.round(cam.y / 8) * 8, Math.round(cam.z / 8) * 8);
     sun.position.copy(sun.target.position).addScaledVector(sunDir, 200);
@@ -580,7 +603,8 @@ export function createWorld(scene, { mobile = false } = {}) {
     relicLight.intensity = relicState.taken ? 0 : 30 + Math.sin(state.time * 3) * 6;
   }
 
-  return {
+  const api = {
+    shadowEvery: 1,
     ...zone, sunDir, deck, gates, crystals, hiddens, relic: relicState, colliders, state, sky,
     terrainHeight, groundAt, wallFactor, wallNormal, resolveCircle, update,
     openDoor() { doorTarget = 1; },
@@ -589,4 +613,5 @@ export function createWorld(scene, { mobile = false } = {}) {
     shatter(c) { if (!c.alive) return false; c.alive = false; c.group.visible = false; c.col.on = false; return true; },
     takeRelic() { relicState.taken = true; shard.visible = false; halo.visible = false; },
   };
+  return api;
 }
