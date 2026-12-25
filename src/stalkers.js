@@ -19,6 +19,8 @@ import { stareBody, listenerBody, setXray } from './creatures.js';
 
 const GONE = { state: 'patrol', sus: 0, sees: false, hears: false, spilt: false, los: false, close: false, lunge: 0, snapT: 0, d: Infinity, pathDist: Infinity };
 const BREATH = { blind: 2.6, watcher: 2.5 };   // seconds, when the audio does not say how long a breath is
+// Room for its body, and floor it may walk on: it is never pushed into a niche.
+const roomAt = (x, z) => clearAt(x, z, 0.55) && enemyOk(tileAt(colOf(x), rowOf(z)));
 const goalV = new THREE.Vector3(), spillV = new THREE.Vector3(), prevV = new THREE.Vector3();
 
 export class Stalkers {
@@ -63,7 +65,9 @@ export class Stalkers {
 
   // A sound at `at`: 'stone' | 'land' | 'scan' | 'sonic'. Whoever hears it along the floor reacts.
   hear(at, kind) {
-    if (this.grace > 0) { this.waiting = 0; if (kind !== 'stone') return; }   // a lure thrown early still works
+    // Your own noise starts the clock after a retry. A stone does not (it may have been in the air when it took
+    // you, or be a friend's), but a lure thrown early still works.
+    if (this.grace > 0 && kind !== 'stone') { this.waiting = 0; return; }
     const field = distanceField(colOf(at.x), rowOf(at.z));
     for (const e of this.list) {
       if (e.off || e.dead) continue;
@@ -76,7 +80,7 @@ export class Stalkers {
         this.go(e, 'investigate', at); e.lured = true; e.rush = 0;   // the sound beats the smell of you
       } else if (kind === 'land') {
         e.by = 'sound'; e.sus = Math.min(0.9, e.sus + 0.5);
-        if (e.state !== 'chase') this.go(e, 'investigate', at);
+        if (e.state !== 'chase') { this.go(e, 'investigate', at); e.lured = false; }
       } else { e.by = 'sound'; e.sus = 1; e.lost = 0; this.go(e, 'chase', at); }
     }
   }
@@ -142,7 +146,8 @@ export class Stalkers {
       e.sus = clamp(e.sus, 0, 1);
       if (e.sees || e.hears) { e.target.set(p.pos.x, 0, p.pos.z); e.lost = 0; e.lured = false; }
       if (e.sees || spill) e.by = 'light'; else if (awake && pd < radius) e.by = spoken > steps ? 'voice' : 'sound';
-      e.sniffCd = Math.max(0, e.sniffCd - dt); e.lunge = Math.max(0, e.lunge - dt);
+      if (this.waiting <= 0) e.sniffCd = Math.max(0, e.sniffCd - dt);
+      e.lunge = Math.max(0, e.lunge - dt);
       this.think(e, dt, spill, awake, p, still);
       this.move(e, dt);
       e.close = e.state === 'sniff' && e.d < 3.2;
@@ -264,7 +269,7 @@ export class Stalkers {
     const P = this.player, a = Math.atan2(prevV.z - P.z, prevV.x - P.x), s = e.side || 1;
     for (const k of [s, -s]) {
       const x = P.x + Math.cos(a + k * step / K) * K, z = P.z + Math.sin(a + k * step / K) * K;
-      if (clearAt(x, z, 0.55)) { e.pos.x = x; e.pos.z = z; e.side = k; return true; }
+      if (roomAt(x, z)) { e.pos.x = x; e.pos.z = z; e.side = k; return true; }
     }
     return false;
   }
@@ -273,7 +278,7 @@ export class Stalkers {
   keepOff(e, K, step, from = e.d) {
     const px = e.pos.x - this.player.x, pz = e.pos.z - this.player.z, pd = Math.hypot(px, pz) || 1, k = Math.min(K, from + step) / pd;
     const nx = this.player.x + px * k, nz = this.player.z + pz * k;
-    if (!clearAt(nx, nz, 0.55)) return false;
+    if (!roomAt(nx, nz)) return false;
     e.pos.x = nx; e.pos.z = nz; return true;
   }
   // Step along the floor toward goal. Returns true once there (or as close as it can get).

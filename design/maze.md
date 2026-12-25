@@ -77,7 +77,7 @@ Sight is a straight grid ray: `#` blocks it, `=` does not, a ray through a wall 
 - **Light spill:** no LOS to you, but LOS to a torch-lit cell within 4 m of you: investigate only, never chase.
 - **Caught:** within 1.3 m while you are lit (Watcher) or noisy (Blind) or it is chasing and sees/hears you; or within 0.9 m if you move or it has perceived you in the last 0.3 s. A still, dark, silent player is never taken.
 - **At your face** (`sniff`, both kinds): 0.8 s to read the warning, then 0.35 s of any movement, sneaking too, and it snaps; for 2.2 s it then hears everything within 4.5 m. Walking near a Blind, light near a Watcher, or your voice snaps at once. Turning on the spot is free; running for it still works.
-- **In your way:** it keeps 1.4 m off and squeezes past you if there is room; if not, it walks its round the other way. No beast stays with a still player.
+- **In your way:** it keeps 1.4 m off and squeezes past you if there is room; if not, it walks its round the other way. It is never pushed into a niche. No beast stays with a still player, except a sleeper whose post you are standing at.
 - **Why it caught you:** `e.why` is light, sound, voice or touch: the light now, else the last cue that drove it, else you walked into it.
 - **Off and dead:** `off` leaves a creature out (tests, sleepers behind your checkpoint); `dead` is set by `kill(id)` and lasts until a new run.
 
@@ -113,7 +113,7 @@ Throw check: b1 is heard-lured from anywhere within 28 m; from the stones' cells
 - Thrown stones stay and can be reused. Each `o` regrows 20 s after being taken, so a sleeper can never become impassable. A stone does no damage.
 
 ## Checkpoints and death
-`C` cells: entering one saves. Caught: 0.7 s black with a breath at your ear (no gore), then respawn there, torch **off**, hands holding at least 1 stone, all enemies back to start positions and states. They perceive nothing for 3 s, counted from your first step or light (it waits at most 12 s). Nothing comes to smell you while you stand on a checkpoint, unless a script sends it; they still hear. Sleepers above your checkpoint are gone, the dead stay dead. Checkpoint persists for the session; open sections are never locked behind you.
+`C` cells: entering one saves. Caught: 0.7 s black with a breath at your ear (no gore), then respawn there, torch **off**, hands holding at least 1 stone, all enemies back to start positions and states. They perceive nothing for 3 s, counted from your first step, light, jump or scan (it waits at most 12 s). A stone thrown before that is still heard and does not start the clock. Nothing comes to smell you while you stand on a checkpoint, unless a script sends it; they still hear. Sleepers above your checkpoint are gone, the dead stay dead. Checkpoint persists for the session; open sections are never locked behind you.
 
 ## Finding the way
 - Objective and marker name the next gate only: "Cross to the door" (8,6), "Get past the sleeper" (9,16), "Cross the galleries" (8,25), "Follow the wind down" (8,37), then the climb.

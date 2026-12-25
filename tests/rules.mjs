@@ -152,6 +152,16 @@ for (const [id, c, r] of [['W1', 8, 24], ['W2', 4, 30], ['B2', 14, 22], ['B3', 1
   assert(!res.by && near / met < 0.6 && long < 45, `${id}, still in the corridor at ${c},${r}: near ${(100 * near / met).toFixed(0)} % of the time, at most ${long.toFixed(0)} s in a row`);
 }
 
+// You at the mouth of a niche, one squeezing past: it is never pushed in there.
+{
+  let inside = 0;
+  for (const [id, c, r, side] of [['B2', 14, 23, 1], ['W1', 2, 23, -1]]) for (let k = 0; k < 8; k++) {
+    const st = stage(id), e = st.by(id); e.route = [[c, 21], [c, 24]]; e.pos.copy(V(c, 21)); e.sniffCd = 99;
+    run(st, V(c, 23, side * (k / 4 - 1), 0.4), 40, () => { if (M.tileAtPos(e.pos.x, e.pos.z) === 'n') inside++; return {}; });
+  }
+  assert(!inside, 'squeezing past you, it never steps into a niche');
+}
+
 // ---- the throw at each door: from the stones' own cells the sleeper goes the right way at many angles
 for (const [c, r, id, yaw] of [[11, 15, 'b1', Math.PI / 2], [12, 15, 'b1', Math.PI / 2], [11, 35, 'b4', Math.PI / 2], [5, 35, 'b4', -Math.PI / 2]]) {
   assert(M.tileAt(c, r) === 'o', `a stone lies at ${c},${r}`); let works = 0;
@@ -197,7 +207,8 @@ for (const [name, ways] of [['first gallery', [[[9, 17], [9, 18], [6, 18], [6, 2
 { // the grace waits for you, but not for ever, and a stone thrown in it still lures
   const st = stage('B3'), pos = V(14, 14); st.reset(3); run(st, pos, 10); const a = st.grace; run(st, pos, 2, () => ({ sound: 'sneak' })); const b = st.grace;
   st.reset(3); run(st, pos, 15.5); assert(a === 3 && Math.abs(b - 1) < 0.05 && st.grace === 0, `grace waits for the first step (${a}, then ${b.toFixed(1)}), at most 12 s`);
-  st.reset(3); st.hear(V(9, 15), 'stone'); assert(st.by('b1').state === 'investigate', 'a stone thrown during the grace is heard');
+  st.reset(3); st.hear(V(9, 15), 'stone'); assert(st.by('b1').state === 'investigate' && st.waiting > 0, 'a stone thrown during the grace is heard, and does not start the clock');
+  st.hear(V(9, 14), 'land'); assert(st.waiting === 0, 'a jump does');
 }
 
 // ---- sleepers behind you, the dead, a new run
