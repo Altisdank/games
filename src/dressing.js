@@ -42,8 +42,8 @@ export const PARTS = [
 ];
 PARTS.forEach((p, i) => { if (i) p.r0 = PARTS[i - 1].r1 + 1; p.i = i; });
 export const partOf = (r) => PARTS.find((p) => r <= p.r1) || PARTS[PARTS.length - 1];
-// The side walls of the first hall are the cave's own rock; the tall wall with the door is the first thing built.
-export const wallKind = (wallRow, openRow) => { const p = partOf(openRow); return p.i === 0 && wallRow < GATES[0][1] ? { lined: false, rough: 1.4, tide: p.tide } : p; };
+// The side walls of the first hall are cast like the rest, but rougher and bare: nothing hangs on them.
+export const wallKind = (wallRow, openRow) => { const p = partOf(openRow); return p.i === 0 && wallRow < GATES[0][1] ? { ...p, rough: 1.1, bare: true } : p; };
 
 // How the stone of a wall is tinted at a point: damp patches, runs from the roof, soot under it, and the mark the
 // water left, dark and green below, a pale crust along it. Returns a multiplier for each of red, green and blue.
@@ -270,11 +270,23 @@ const skin = (base, bloom = base, { f = 1.3, at = 0.5, dark = 0.3 } = {}) => {
   };
 };
 const flat = (hex, k = 1) => { const A = lin(hex).map((v) => v * k); return () => A; };
+// Old plate iron: rust in large blotches with smaller ones in them, and thin runs of it drawn down by the water. Bluer
+// than iron is, because the torch turns all of it orange.
+const rusted = (base, bloom, dirt) => {
+  const A = lin(base), B = lin(bloom), C = lin(dirt);
+  return (x, y, z, k = 1) => {
+    const n = noise3(x * 2.3 + 3, y * 2.1, z * 2.3) * 0.6 + noise3(x * 5.3, y * 4.6 + 8, z * 5.3) * 0.4, t = sstep(0.5, 0.62, n), run = sstep(0.55, 0.8, noise3(x * 9 + 1, y * 0.55, z * 9));
+    const m = k * (0.72 + 0.5 * noise3(x * 2.1, y * 2.1 + 40, z * 2.1)) * (y > -0.2 && y < 0.5 ? 0.75 + 0.5 * y : 1);
+    for (let i = 0; i < 3; i++) { const v = A[i] + (B[i] - A[i]) * t; OUT[i] = (v + (C[i] - v) * run * 0.65) * m; }
+    return OUT;
+  };
+};
 // Verdigris: bluer than the palette's, because the torch is the only light and it is orange. It still reads green.
 const VERDIGRIS = 0x488f8c;
 const INK = {
   iron: skin(0x4a4640, 0x6b4a34, { at: 0.42 }), steel: skin(0x56524c, 0x5e4534, { at: 0.3, f: 0.9 }), dark: skin(0x2a2826, 0x3a2e26, { at: 0.3 }),
-  copper: skin(0x5e3a26, VERDIGRIS, { at: 0.36, f: 2.3, dark: 0.5 }), green: skin(0x4a3424, VERDIGRIS, { at: 0.4, f: 1.3, dark: 0.5 }), collar: skin(0x3a2a20, 0x6a4028, { at: 0.5, f: 4 }),
+  copper: skin(0x5e3a26, VERDIGRIS, { at: 0.36, f: 2.3, dark: 0.5 }), collar: skin(0x3a2a20, 0x6a4028, { at: 0.5, f: 4 }),
+  hull: rusted(0x3f4751, 0x4d4038, 0x1c1816), hoop: rusted(0x3a3f46, 0x54382a, 0x1c1816), cord: skin(0xc9bd9e, 0x8b8069, { at: 0.35, f: 3, dark: 0.3 }), chalked: skin(0x7d745f, 0x4f473a, { at: 0.36, f: 4 }),
   yellow: skin(0xcdc468, 0x3a3428, { at: 0.34, f: 3.4 }),
   rubber: skin(0x1b1a19, 0x3b372f, { at: 0.3, f: 2.2, dark: 0.2 }), enamel: skin(0x74786c, 0x3c3832, { at: 0.34, f: 2.6 }), pale: skin(0xa39f92, 0x5a5348, { at: 0.3, f: 1.9 }),
   soot: flat(0x14100e), glass: flat(0x06080a), wood: skin(0x5c4028, 0x35261a, { at: 0.45, f: 2.4 }), oldwood: skin(0x4a3524, 0x2a1f17, { at: 0.5, f: 2.4 }),
@@ -348,6 +360,12 @@ class Kit {
   drum(p0, p1, r, sides, ink) { this.tube([p0, p1], r, sides, ink, 3); }
   // A small pyramid standing on a face: a rivet or a bolt head. Its foot is in the plane z = z0 of the frame.
   stud(x, y, z0, s, ink) { const h = s * 0.7, p = [[x - s, y - s, z0], [x + s, y - s, z0], [x + s, y + s, z0], [x - s, y + s, z0]], top = [x, y, z0 + h]; for (let i = 0; i < 4; i++) this.tri(p[i], p[(i + 1) % 4], top, ink); }
+  // A flat sheet in the plane z of the frame, cut small enough for its rust to show. out: 1 faces +z, -1 faces -z.
+  sheet(x0, x1, y0, y1, z, ink, out = 1, step = 0.22) {
+    const nx = Math.max(1, Math.round((x1 - x0) / step)), ny = Math.max(1, Math.round((y1 - y0) / step)), first = this.b.pos.length / 3, W = nx + 1;
+    for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) this.v(x0 + (x1 - x0) * i / nx, y0 + (y1 - y0) * j / ny, z, 0, 0, out, ink);
+    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const a = first + j * W + i, b = a + 1, c = a + W, d = c + 1; if (out > 0) this.b.idx.push(a, b, d, a, d, c); else this.b.idx.push(a, d, b, a, c, d); }
+  }
   // Paint: a flat piece of the sign sheet, tinted. Corners anticlockwise from the lower left as seen from outside.
   decal(name, p0, p1, p2, p3, tint, alpha = 1) {
     const [u0, v0, u1, v1] = SIGN[name], ink = () => tint, keep = this.shade; this.shade = false;
@@ -371,6 +389,13 @@ const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]], UP = new THREE.Vector3(0, 1, 0)
 const open = (c, r) => tileAt(c, r) !== '#';
 const pitCell = (c, r) => { const t = tileAt(c, r); return t === '~' || t === '+'; };
 const lowRoof = (r) => r >= LOW_ROOF_ROW && !roomRow(r);
+// A door on the far side of a pit whose bridge does not begin straight across from it.
+const lureDoor = (c, r) => PITS.some((p) => r > p.r1 && r <= p.r1 + 3 && tileAt(c, p.r0) === '~');
+// The three small lamps of a checkpoint: [x, z, height of the tin]. At a lure door they stand behind its jambs.
+export const checkpointLamps = (c, r) => [0, 1, 2].map((k) => {
+  const a = k * 2.1 + 0.4, h = 0.18 + k * 0.08, [dx, dz] = lureDoor(c, r) ? [[1.7, 0.5], [-1.7, -0.4], [1.7, -0.9]][k] : [Math.cos(a) * 1.05, Math.sin(a) * 1.05];
+  return [cellX(c) + dx, cellZ(r) + dz, h];
+});
 // What hangs in each part. frames: steel ribs across the corridor at every cell edge. guards: steel angles on
 // the outer corners (2: striped). code: the letter of its section numbers.
 const STYLE = {
@@ -392,7 +417,7 @@ export function dressMaze({ group, MAT, lamps, wallDepth, marks = [], audit = fa
   // Cells where the walls stay bare up to the height of a raised arm: where you stand to look through bars, and beside a niche.
   const hush = (c, r) => DIRS.some(([dc, dr]) => { const t = tileAt(c + dc, r + dr); return t === '=' || t === 'n'; });
   const gates = [...GATES, EXIT], gateAt = (c, r) => gates.some(([gc, gr]) => gc === c && gr === r);
-  const usable = (c, r, dc, dr) => open(c, r) && !open(c + dc, r + dr) && !quiet(c, r) && wallKind(r + dr, r).lined;
+  const usable = (c, r, dc, dr) => open(c, r) && !open(c + dc, r + dr) && !quiet(c, r) && !wallKind(r + dr, r).bare;
   const world = new THREE.Matrix4(), only = (side) => 'xXyYzZ'.replace(side, '');
   const names = {};   // the thing to name in each part, and where it is: [x, z]
 
@@ -535,26 +560,54 @@ export function dressMaze({ group, MAT, lamps, wallDepth, marks = [], audit = fa
     }
   }
 
-  // -- the tanks: three great vessels set in the wall of the second galleries, banded, green with verdigris
+  // -- the tanks: three great vessels set in the wall of the second galleries. Courses of riveted plate, each lapped
+  // over the one below, a hoop over every joint, and an upright of angle iron at both sides where they meet the wall:
+  // the wall is uneven, and without the uprights its bulges would draw the vessel's outline.
   {
     const part = PARTS[4], run = runs.filter((q) => q.part === part && q.n >= 4 && q.dr && q.cells[0][1] === part.r0).sort((p, q) => q.n - p.n).find((q) => [1, 2, 3].every((i) => q.free(i * CELL + 0.6, i * CELL + 3.4, 0.2, 4.4)));
     if (run) {
       for (const i of [1, 2, 3]) {
-        const x = i * CELL + 2, half = 1.32, bulge = 0.4, top = 4.3, N = 6;
+        const x = i * CELL + 2, half = 1.3, zf = 0.36, z0 = clamp(run.most(x - half - 0.2, x + half + 0.2, 0, 4.7) + 0.02, 0.02, 0.17), N = 18, joints = [0.14, 1.2, 2.26, 3.32, 4.38];
+        const at = (a, swell = 0) => [x - Math.cos(a) * (half + swell), z0 + Math.sin(a) * (zf - z0 + swell)];
+        // a stretch of the shell from y0 to y1, its edge standing `swell` proud of the plates; back: how far it leans to the wall at the top
+        const shell = (y0, y1, swell, ink, rows, back = 0) => {
+          const first = kit.b.pos.length / 3;
+          for (let j = 0; j <= rows; j++) for (let k = 0; k <= N; k++) { const a = k / N * Math.PI, [px, pz] = at(a, swell), ny = back ? 0.7 : 0, l = Math.hypot(Math.cos(a) * 0.5, Math.sin(a), ny); kit.v(px, y0 + (y1 - y0) * j / rows, pz - back * Math.sin(a) * j / rows, -Math.cos(a) * 0.5 / l, ny / l, Math.sin(a) / l, ink); }
+          for (let j = 0; j < rows; j++) for (let k = 0; k < N; k++) { const p = first + j * (N + 1) + k, q = p + N + 1; kit.b.idx.push(p, p + 1, q + 1, p, q + 1, q); }
+        };
+        // the lip under or over a hoop, so that it has a thickness
+        const lip = (y, swell, up) => { for (let k = 0; k < N; k++) { const [ax, az] = at(k / N * Math.PI, 0), [bx, bz] = at((k + 1) / N * Math.PI, 0), [cx, cz] = at((k + 1) / N * Math.PI, swell), [dx, dz] = at(k / N * Math.PI, swell); if (up) kit.quad([dx, y, dz], [cx, y, cz], [bx, y, bz], [ax, y, az], INK.hoop); else kit.quad([ax, y, az], [bx, y, bz], [cx, y, cz], [dx, y, dz], INK.soot); } };
+        const rivet = (a, y, swell, s = 0.017) => { const [px, pz] = at(a, swell); kit.stud(px, y, pz, s, INK.hoop); };
         P(run, 'metal');
-        const strip = (k) => { const f = k / N * 2 - 1; return [x + f * half, -0.25 + bulge * (1 - f * f) + 0.02]; };
-        for (let k = 0; k < N; k++) {
-          const [xa, za] = strip(k), [xb, zb] = strip(k + 1);
-          for (const [y0, y1] of [[0, 0.5], [0.59, 1.3], [1.3, 2.15], [2.24, 3.0], [3.0, 3.7], [3.79, top]]) kit.quad([xa, y0, za], [xb, y0, zb], [xb, y1, zb], [xa, y1, za], INK.green);
-          kit.quad([xa, top, za], [xb, top, zb], [xb, top + 0.25, zb - 0.2], [xa, top + 0.25, za - 0.2], INK.green);   // the shoulder
-          for (const y of [0.5, 2.15, 3.7]) { kit.quad([xa, y, za + 0.03], [xb, y, zb + 0.03], [xb, y + 0.09, zb + 0.03], [xa, y + 0.09, za + 0.03], INK.collar); kit.stud((xa + xb) / 2, y + 0.045, (za + zb) / 2 + 0.03, 0.02, INK.collar); }   // the bands, riveted
+        kit.box(x - half - 0.16, x + half + 0.16, 0, 0.14, -0.2, 0.42, INK.concrete, 'zy');                     // the footing
+        for (let j = 0; j < 4; j++) {
+          kit.into(part.i, 'dull'); shell(joints[j], joints[j + 1], j % 2 ? 0.012 : 0, INK.hull, 8); kit.into(part.i, 'metal');
+          const seam = [0.36, 0.66, 0.3, 0.58][(j + i) % 4] * Math.PI;                                         // the upright lap of this course: two rows of rivets
+          for (let y = joints[j] + 0.16; y < joints[j + 1] - 0.1; y += 0.13) for (const e of [-0.035, 0.035]) rivet(seam + e, y, 0.012);
         }
-        const zc = -0.25 + bulge + 0.02;
-        kit.drum([x, 1.35, zc - 0.02], [x, 1.35, zc + 0.05], 0.3, 10, INK.iron);                         // the manhole
-        for (let k = 0; k < 8; k++) { const an = k / 8 * Math.PI * 2; kit.stud(x + Math.cos(an) * 0.24, 1.35 + Math.sin(an) * 0.24, zc + 0.05, 0.022, INK.iron); }
-        kit.drum([x + 0.62, 2.55, zc - 0.1], [x + 0.62, 2.55, zc + 0.0], 0.13, 8, INK.iron);                // the dial, dead
-        kit.into(part.i, 'glass'); kit.drum([x + 0.62, 2.55, zc + 0.0], [x + 0.62, 2.55, zc + 0.012], 0.105, 8, INK.glass);
-        kit.into(part.i, 'sign').at(run.m); paint('run', x - 0.5, 2.9, 0.55, 2.2, zc + 0.03, TINTS.damp); text(`${run.style.code}${i}`, x - 0.25, 3.3, 0.42, zc + 0.03, TINTS.bone);
+        shell(4.38, 4.8, 0, INK.hull, 3, zf - 0.02);                                                           // the shoulder
+        for (const y of joints) {
+          shell(y - 0.06, y + 0.06, 0.03, INK.hoop, 1); lip(y - 0.06, 0.03, false); lip(y + 0.06, 0.03, true);
+          for (let k = 1; k < 16; k++) rivet(k / 16 * Math.PI, y, 0.03);
+        }
+        for (const e of [-1, 1]) {
+          const xa = x + e * (half - 0.03), xb = x + e * (half + 0.15);
+          kit.box(xa, xb, 0.14, 4.85, -0.2, z0 + 0.07, INK.hoop, 'zy');
+          for (let y = 0.4; y < 4.7; y += 0.33) kit.stud((xa + xb) / 2, y, z0 + 0.07, 0.022, INK.iron);
+        }
+        // the manhole: a ring, its cover hung on a hinge, bolts all round and a bar to lift it by
+        const mx = x + 0.12, my = 0.73, ring = [];
+        for (let k = 0; k <= 16; k++) { const an = k / 16 * Math.PI * 2; ring.push([mx + Math.cos(an) * 0.35, my + Math.sin(an) * 0.35, zf]); }
+        kit.tube(ring, 0.032, 5, INK.hoop); kit.drum([mx, my, zf - 0.06], [mx, my, zf + 0.035], 0.31, 16, INK.hull);
+        for (let k = 0; k < 12; k++) { const an = k / 12 * Math.PI * 2; kit.stud(mx + Math.cos(an) * 0.26, my + Math.sin(an) * 0.26, zf + 0.035, 0.02, INK.iron); }
+        kit.box(mx - 0.45, mx - 0.2, my - 0.05, my + 0.05, zf + 0.02, zf + 0.055, INK.hoop, 'z'); kit.box(mx - 0.12, mx + 0.12, my - 0.018, my + 0.018, zf + 0.05, zf + 0.075, INK.iron);
+        // the gauge glass on its two cocks, and the dial, dead
+        { const [gx, gz] = at(0.3 * Math.PI, 0.05); for (const y of [1.45, 2.02]) { kit.drum([gx, y, gz - 0.08], [gx, y, gz + 0.02], 0.028, 6, INK.iron); kit.box(gx - 0.035, gx + 0.035, y - 0.03, y + 0.03, gz - 0.02, gz + 0.03, INK.iron, 'z'); } kit.into(part.i, 'glass').at(run.m); kit.tube([[gx, 1.45, gz], [gx, 2.02, gz]], 0.014, 5, INK.glass); }
+        const dx = x + 0.52, dy = 2.85, dz = at(Math.acos(-0.4), 0)[1];
+        P(run, 'metal'); kit.drum([dx, dy, dz - 0.1], [dx, dy, dz + 0.07], 0.17, 14, INK.iron); kit.into(part.i, 'glass'); kit.drum([dx, dy, dz + 0.07], [dx, dy, dz + 0.08], 0.135, 14, INK.glass);
+        P(run, 'metal'); kit.drum([x - 0.5, 4.5, 0.12], [x - 0.5, 5.02, 0.12], 0.11, 8, INK.hoop); kit.drum([x - 0.5, 4.84, 0.12], [x - 0.5, 4.9, 0.12], 0.17, 8, INK.hoop);   // the feed, up through the roof
+        kit.into(part.i, 'sign').at(run.m); text(`${run.style.code}${i}`, x - 0.3, 2.82, 0.44, zf + 0.018, TINTS.bone);
+        paint('run', dx, 2.3, 0.3, 0.8, zf + 0.034, TINTS.soot); paint('run', mx + 0.1, 0.35, 0.4, 0.3, zf + 0.04, TINTS.soot);
         run.take(x - half - 0.1, x + half + 0.1, 0, 5);
       }
       names.pump = run.world(2.5 * CELL, 0, 0);
@@ -819,6 +872,7 @@ export function dressMaze({ group, MAT, lamps, wallDepth, marks = [], audit = fa
       kit.into(part, 'sign');
       text(CODES[gi], 0, 4.22, 0.5, t + 0.004, TINTS.bone);
     }
+    const aside = lureDoor(c, r);
     // black cables hang in loops from the roof across the head of the doorway
     kit.into(part, 'dull').at(new THREE.Matrix4().makeTranslation(cellX(c), 0, cellZ(r) + 1.8));
     for (let i = 0; i < 4; i++) {
@@ -826,14 +880,21 @@ export function dressMaze({ group, MAT, lamps, wallDepth, marks = [], audit = fa
       for (let k = 0; k <= 6; k++) { const f = k / 6; pts.push([x0 + (x1 - x0) * f, 5 - dip * 4 * f * (1 - f) * (0.8 + 0.4 * f), z + Math.sin(f * 3.1) * 0.05]); }
       kit.tube(pts, R(0.02, 0.034), 3, INK.rubber);
     }
+    if (aside) {   // its roller shutter came down and stuck above your head: the daylight behind it is not seen from across the pit
+      const bottom = 2.24, m = new THREE.Matrix4().makeTranslation(cellX(c), 0, cellZ(r) + 1.8); kit.into(part, 'metal').at(m);
+      for (let y = bottom; y < H; y += 0.12) for (const s of [-1, 1]) { const a0 = [-a, y, s * 0.03], a1 = [a, y, s * 0.03], b0 = [-a, Math.min(y + 0.12, H), s * 0.008], b1 = [a, Math.min(y + 0.12, H), s * 0.008]; if (s > 0) kit.quad(a0, a1, b1, b0, INK.hoop); else kit.quad(a1, a0, b0, b1, INK.hoop); }
+      kit.box(-a, a, bottom - 0.03, bottom + 0.06, -0.05, 0.05, INK.dark);
+    }
     // the floor before it: a band of stripes across the way
     kit.into(part, 'sign').at(floorAt(cellX(c), cellZ(r) + 2.7));
     paint('stripes', 0, 0, 3.4, 0.5, 0.008, TINTS.yellow); paint('scuff', 0.4, 0.05, 2.2, 0.7, 0.012, TINTS.soot);
-    // the lamp: a dish on three chains under the head of the opening
-    kit.into(part, 'dull').at(new THREE.Matrix4().makeTranslation(cellX(c), 0, cellZ(r) + 1.8));
+    // the lamp: a dish on three chains under the head of the opening. Where the way in does not run straight to the
+    // door (a pit lies between), it hangs inside by the wall: a light straight ahead would call you over the edge.
+    const lx = cellX(c) - (aside ? 1.68 : 0), ly = aside ? -0.6 : 0, lz = cellZ(r) + (aside ? 0.3 : 1.8);
+    kit.into(part, 'dull').at(new THREE.Matrix4().makeTranslation(lx, ly, lz));
     kit.tube([[0, 2.74, 0], [0, 2.76, 0], [0, 2.8, 0]], [0.03, 0.11, 0.12], 7, INK.tin, 1);
-    for (let i = 0; i < 3; i++) { const an = i / 3 * Math.PI * 2 + 0.4; kit.tube([[Math.cos(an) * 0.11, 2.8, Math.sin(an) * 0.11], [0, H, 0]], 0.006, 3, INK.dark); }
-    lamps.push({ x: cellX(c), y: 2.95, z: cellZ(r) + 1.8, s: 0.5 });
+    for (let i = 0; i < 3; i++) { const an = i / 3 * Math.PI * 2 + 0.4; kit.tube([[Math.cos(an) * 0.11, 2.8, Math.sin(an) * 0.11], [0, aside ? 5 : H, 0]], 0.006, 3, INK.dark); }
+    lamps.push({ x: lx, y: 2.95 + ly, z: lz, s: aside ? 0.4 : 0.5 });
     kit.shade = true;
   });
 
@@ -928,6 +989,7 @@ export function dressMaze({ group, MAT, lamps, wallDepth, marks = [], audit = fa
       for (let x = xW + 2 + CELL; x < xE - 1; x += CELL) {   // the old floor's girders, broken off
         if (heads.some(([hx]) => Math.abs(hx - x) < 2.2) || chance(0.25)) continue;
         const len = R(0.5, 1.9), sag = chance(0.4) ? R(0.2, 0.7) : 0.03, g = along([x, -0.42, lip - out * 0.3], [x + R(-0.15, 0.15), -0.42 - sag, lip + out * len]);
+        if (out < 0 && Math.abs(x - cellX(8)) < 5) continue;   // before the door it would look like the first plank of a bridge
         kit.at(g.m); kit.box(-0.11, 0.11, 0.13, 0.15, 0, g.len, INK.iron); kit.box(-0.11, 0.11, -0.15, -0.13, 0, g.len, INK.iron); kit.box(-0.01, 0.01, -0.13, 0.13, 0, g.len, INK.iron, 'yY'); kit.at(world);
       }
       kit.into(part, 'dull');
@@ -953,23 +1015,114 @@ export function dressMaze({ group, MAT, lamps, wallDepth, marks = [], audit = fa
       // the lift: a car of the old city hangs in its shaft beside the planks, askew, its door open
       const cells = []; for (let r = pit.r0; r <= pit.r1; r++) for (let c = pit.c0; c <= pit.c1; c++) if (tileAt(c, r) === '+' && tileAt(c + 1, r) === '+' && tileAt(c, r - 1) === '~') cells.push([c, r]);
       const [c, r] = cells[Math.floor(cells.length / 3)] || [pit.c0 + 3, pit.r0 + 3], x = cellX(c) + 2, z = cellZ(r) + 3.45, m = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(0.05, 0.12, -0.06)).setPosition(x, -0.55, z);
-      const w = 1.15, top = 2.6, bar = 0.05;
+      const w = 1.15, top = 2.6;
       kit.into(part, 'metal').at(m);
-      kit.box(-w, w, -0.08, 0, -w, w, INK.dark); kit.box(-w, w, top, top + 0.08, -w, w, INK.dark);
-      for (const sx of [-1, 1]) for (const sz of [-1, 1]) kit.box(sx * w - bar * (sx > 0 ? 1 : 0), sx * w + bar * (sx > 0 ? 0 : 1), 0, top, sz * w - bar * (sz > 0 ? 1 : 0), sz * w + bar * (sz > 0 ? 0 : 1), INK.dark, 'yY');
-      for (const y of [0.9, 1.7]) { for (const sx of [-1, 1]) kit.box(sx * w - 0.015, sx * w + 0.015, y - 0.025, y + 0.025, -w, w, INK.iron, 'zZ'); kit.box(-w, w, y - 0.025, y + 0.025, w - 0.015, w + 0.015, INK.iron, 'xX'); }
-      for (const sx of [-1, 1]) kit.quad([sx * w * 0.999, 0, -w], [sx * w * 0.999, 0, w], [sx * w * 0.999, 0.9, w], [sx * w * 0.999, 0.9, -w], INK.dark), kit.quad([sx * w * 0.999, 0.9, -w], [sx * w * 0.999, 0.9, w], [sx * w * 0.999, 0, w], [sx * w * 0.999, 0, -w], INK.dark);
-      kit.box(-w, w, 0, top, w - 0.01, w, INK.dark, 'yY');   // its back wall; the side toward the planks stands open
-      kit.box(-w, -w + 0.45, 0, top, -w, -w + 0.03, INK.iron, 'yY');   // one leaf of its door, half shut
-      kit.box(-0.5, 0.5, top + 0.08, top + 0.3, -0.12, 0.12, INK.iron); kit.drum([0, top + 0.42, -0.14], [0, top + 0.42, 0.14], 0.2, 8, INK.iron);
-      kit.box(w - 0.32, w - 0.02, 1.1, 1.6, w - 0.1, w - 0.02, INK.iron);   // the panel inside, its little screen dead
-      kit.into(part, 'glass'); kit.box(w - 0.28, w - 0.06, 1.32, 1.54, w - 0.106, w - 0.1, INK.glass, only('z'));
-      kit.into(part, 'sign'); kit.decal('stripes', [w, 0.0, -w - 0.004], [-w, 0.0, -w - 0.004], [-w, -0.08, -w - 0.004], [w, -0.08, -w - 0.004], TINTS.yellow);
+      // the floor: a plate on two channels and a rim; the roof the same way, with the crosshead over it
+      for (const y of [-0.02, top]) { kit.at(m.clone().multiply(new THREE.Matrix4().makeRotationX(-Math.PI / 2).setPosition(0, y, 0))); kit.sheet(-w, w, -w, w, 0.02, INK.hull, 1, 0.3); kit.sheet(-w, w, -w, w, 0, INK.hoop, -1, 0.3); }
+      kit.at(m);
+      for (const y of [-0.17, top - 0.03]) for (const s of [-1, 1]) { kit.box(-w - 0.05, w + 0.05, y, y + 0.17, s * w - 0.05, s * w + 0.05, INK.hoop); kit.box(s * w - 0.05, s * w + 0.05, y, y + 0.17, -w, w, INK.hoop, 'zZ'); }
+      for (const s of [-1, 1]) kit.box(s * 0.5 - 0.06, s * 0.5 + 0.06, -0.3, -0.17, -w, w, INK.hoop);
+      // its three walls: riveted plate up to the chest, laps and a rail over it, bars from there to the roof
+      const half = new THREE.Matrix4().makeRotationY(Math.PI);
+      for (const turn of [0, Math.PI / 2, -Math.PI / 2]) {   // frame: z out of the car; the side toward the planks stands open
+        const f = m.clone().multiply(new THREE.Matrix4().makeRotationY(turn)).multiply(new THREE.Matrix4().makeTranslation(0, 0, w)), chest = 1.25;
+        for (const [g, inside] of [[f, 0], [f.clone().multiply(half), 1]]) {
+          kit.at(g); const z = inside ? 0.006 : 0.012;
+          kit.sheet(-w, w, 0, chest, z, INK.hull);
+          for (const px of [-w + 0.07, -0.38, 0.38, w - 0.07]) { kit.box(px - 0.055, px + 0.055, 0, chest, z, z + 0.014, INK.hoop, 'zyY'); for (let y = 0.12; y < chest - 0.05; y += 0.16) for (const e of [-0.03, 0.03]) kit.stud(px + e, y, z + 0.014, 0.014, INK.hoop); }
+          kit.box(-w, w, 0, 0.12, z, z + 0.022, INK.hoop, 'zyxX'); kit.box(-w, w, chest - 0.05, chest + 0.05, z - 0.02, z + 0.035, INK.hoop, 'xX');
+          for (let px = -w + 0.18; px < w - 0.1; px += 0.17) kit.stud(px, chest, z + 0.035, 0.018, INK.iron);
+        }
+        kit.at(f); for (let px = -w + 0.15; px < w - 0.08; px += 0.17) if (Math.abs(px - 0.23) > 0.1 || turn !== Math.PI / 2) kit.tube([[px, chest, 0], [px, top, 0]], 0.014, 4, INK.hoop);
+        kit.box(-w, w, 1.9, 1.96, -0.02, 0.02, INK.hoop, 'xX');
+      }
+      kit.at(m);
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) {   // corner posts of angle iron, and the shoes that ran on the rails
+        kit.box(sx * (w + 0.035), sx * (w - 0.1), 0, top, sz * (w + 0.035), sz * (w + 0.015), INK.hoop, 'yY'); kit.box(sx * (w + 0.035), sx * (w + 0.015), 0, top, sz * (w + 0.035), sz * (w - 0.1), INK.hoop, 'yY');
+      }
+      for (const sx of [-1, 1]) for (const y of [-0.05, top + 0.2]) kit.box(sx * (w + 0.02), sx * (w + 0.2), y - 0.1, y + 0.1, 0.18, 0.42, INK.iron);
+      // the gate: a lattice that folds, stuck half shut, under a header plate with the car's number
+      const rods = 6, pitch = 0.17, gz = -w + 0.03, gx = -w + 0.1;
+      for (let k = 0; k < rods; k++) kit.box(gx + k * pitch - 0.014, gx + k * pitch + 0.014, 0.02, 2.22, gz - 0.012, gz + 0.012, INK.iron, 'yY');
+      for (let k = 0; k < rods - 1; k++) for (let y = 0.12; y < 2.0; y += 0.42) for (const e of [0, 1]) kit.tube([[gx + (k + e) * pitch, y, gz - 0.018], [gx + (k + 1 - e) * pitch, y + 0.42, gz - 0.018]], 0.009, 3, INK.hoop);
+      kit.at(m.clone().multiply(half)); kit.sheet(-w, w, 2.22, top, w + 0.02, INK.hull); kit.box(-w, w, 2.2, 2.26, w - 0.04, w + 0.06, INK.hoop); for (let px = -w + 0.1; px < w; px += 0.15) for (const y of [2.31, top - 0.08]) kit.stud(px, y, w + 0.02, 0.015, INK.hoop);
+      kit.into(part, 'sign'); text('K-2', 0, 2.42, 0.24, w + 0.026, TINTS.bone); paint('stripes', 0, -0.085, 2.2, 0.14, w + 0.056, TINTS.yellow);
+      // the crosshead: two channels across the roof, the wheel between its cheeks
+      kit.into(part, 'metal').at(m);
+      for (const s of [-1, 1]) { kit.box(-w - 0.05, w + 0.05, top + 0.14, top + 0.36, s * 0.2 - 0.03, s * 0.2 + 0.03, INK.hoop); kit.box(-0.2, 0.2, top + 0.36, top + 0.74, s * 0.16 - 0.02, s * 0.16 + 0.02, INK.hull); }
+      kit.drum([0, top + 0.6, -0.08], [0, top + 0.6, 0.08], 0.26, 16, INK.iron); for (const s of [-1, 1]) kit.drum([0, top + 0.6, s * 0.08], [0, top + 0.6, s * 0.115], 0.32, 16, INK.hoop); kit.drum([0, top + 0.6, -0.22], [0, top + 0.6, 0.22], 0.05, 6, INK.iron);
+      kit.box(w - 0.32, w - 0.04, 1.36, 1.86, w - 0.12, w - 0.03, INK.iron);   // the panel inside, its little screen dead
+      kit.into(part, 'glass'); kit.box(w - 0.28, w - 0.08, 1.58, 1.8, w - 0.126, w - 0.12, INK.glass, only('z'));
+      // the rails it ran on, up into the dark and down into it, tied to each other
+      kit.into(part, 'metal').at(world);
+      for (const s of [-1, 1]) { const rx = x + s * 1.42; for (let y = -10; y < ROOM_ROOF; y += 3) { const y1 = Math.min(y + 3, ROOM_ROOF + 0.1); kit.box(rx - 0.07, rx + 0.07, y, y1, z + 0.43, z + 0.46, INK.hoop, 'yY'); kit.box(rx - 0.012, rx + 0.012, y, y1, z + 0.32, z + 0.43, INK.hoop, 'yYZ'); } }
+      for (const y of [-6, 4.6, 9]) kit.box(x - 1.42, x + 1.42, y, y + 0.14, z + 0.46, z + 0.54, INK.hoop);
       kit.into(part, 'dull').at(world);
       for (const s of [-1, 1]) kit.tube([[x + s * 0.1, 2.5, z], [x + s * 0.14, 8, z + 0.1], [x + s * 0.12, ROOM_ROOF + 0.1, z + 0.05]], 0.018, 3, INK.rubber);
       kit.tube([[x + 0.9, 2.1, z + 0.6], [x + 1.0, 0.6, z + 0.7], [x + 0.95, -1.4, z + 0.75]], [0.02, 0.02, 0.008], 3, INK.rubber);   // a cable torn loose under it
       names.shaft = [x, z];
     }
+    kit.free = false; kit.shade = true;
+  });
+
+  // -- the way over a pit whose bridge does not begin at the door: a string of small lamps. A signpost at the edge
+  // before the door, posts with a pale rope from it to the first planks, a rope along the edges of the planks, and a
+  // post with an arrow in every bend. A tin screen hides the later lamps from the bank you come from, so that nothing
+  // calls from across the pit: each one is seen when you are on the way to it.
+  PITS.forEach((pit) => {
+    const inPit = (r) => r >= pit.r0 && r <= pit.r1, door = CHECKPOINTS.find(([, r]) => r < pit.r0 && r >= pit.r0 - 3);
+    if (!door || tileAt(door[0], pit.r0) !== '~') return;
+    const part = partOf(pit.r0).i, h = BRIDGE_W / 2, k = CELL / 2, way = []; for (let at = door; at && at[1] <= pit.r1 + 1; at = stepToExit(...at)) way.push(at);
+    const first = way.findIndex(([, r]) => inPit(r)), head = way[first], lip = cellZ(pit.r0) + k, doorX = cellX(door[0]), doorZ = cellZ(pit.r0 - 2), turn = Math.sign(head[0] - door[0]);
+    kit.free = true; kit.shade = false;
+    const pole = (x, z, y0, y1) => { kit.into(part, 'metal').at(world); kit.box(x - 0.045, x + 0.045, y0, y1, z - 0.045, z + 0.045, INK.steel, 'y'); };
+    const lamp = (x, y, z, s) => { kit.into(part, 'dull').at(world); kit.drum([x, y, z], [x, y + 0.07, z], 0.055, 6, INK.tin); lamps.push({ x, y: y + 0.07 + s * 0.24, z, s }); };
+    // a bent sheet of tin beside a flame, between it and the bank you come from. spread: how far round it reaches; aside: turned off the line to the door
+    const screen = (x, y, z, spread, rad = 0.17, aside = 0) => {
+      const mid = Math.atan2(doorX - x, doorZ - z) + aside, ring = [-1, -0.5, 0, 0.5, 1].map((e) => [x + Math.sin(mid + e * spread) * rad, z + Math.cos(mid + e * spread) * rad]); kit.into(part, 'dull').at(world);
+      for (let i = 0; i < 4; i++) { const [ax, az] = ring[i], [bx, bz] = ring[i + 1]; kit.quad([ax, y, az], [bx, y, bz], [bx, y + 0.34, bz], [ax, y + 0.34, az], INK.dark); kit.quad([bx, y, bz], [ax, y, az], [ax, y + 0.34, az], [bx, y + 0.34, bz], INK.dark); }
+    };
+    const rope = (p, q, sag) => { kit.into(part, 'dull').at(world); const pts = []; for (let i = 0; i <= 6; i++) { const f = i / 6; pts.push([p[0] + (q[0] - p[0]) * f, p[1] + (q[1] - p[1]) * f - sag * 4 * f * (1 - f), p[2] + (q[2] - p[2]) * f]); } kit.tube(pts, 0.02, 4, INK.cord); };
+    // an arrow in the plane z of the frame; w: half its length, below nought when it points to the left
+    const arrow = (w, l, z, tint) => { const c = [[-w, -l, z], [w, -l, z], [w, l, z], [-w, l, z]]; kit.decal('>', ...(w > 0 ? c : c.reverse()), tint); };
+    // a pale board with an arrow, read by one who walks along (dx, dz); right: the way on is to the right
+    const sign = (x, y, z, dx, dz, right) => {
+      const m = new THREE.Matrix4().makeRotationY(Math.atan2(-dx, -dz)).setPosition(x, y, z), e = right ? 1 : -1;
+      kit.into(part, 'dull').at(m); kit.box(-0.5, 0.5, -0.17, 0.17, 0.05, 0.08, INK.chalked);
+      kit.into(part, 'sign').at(m); arrow(0.4 * e, 0.15, 0.084, TINTS.soot);
+    };
+    // the bank: the signpost, two posts, the bridge head's own; the rope runs through them all
+    const z = lip + 0.4, x0 = doorX + turn * 0.7, x1 = cellX(head[0]) - turn * (h + 0.1), posts = [0, 1, 2].map((i) => x0 + (x1 - x0) * i / 3);
+    posts.forEach((x, i) => { pole(x, z, 0, i ? 0.95 : 1.62); lamp(x, i ? 0.95 : 1.62, z, i ? 0.26 : 0.34); rope([x, 0.86, z], i < 2 ? [posts[i + 1], 0.86, z] : [x1, 0.9, lip + 0.25], 0.16); });
+    sign(posts[0], 1.36, z, 0, -1, turn > 0);
+    lamp(cellX(head[0]) + turn * (h + 0.1), 1.09, lip + 0.25, 0.34);
+    kit.into(part, 'sign').at(floorAt(doorX + turn * 0.5, lip + 2.3));   // chalked large on the floor where you come in
+    arrow(1.05 * turn, 0.75, 0.012, TINTS.bone);
+    // the planks
+    let bends = 0;
+    for (let i = first; i < way.length - 1; i++) {
+      const [c, r] = way[i], cx = cellX(c), cz = cellZ(r), into = [c - way[i - 1][0], way[i - 1][1] - r], on = [way[i + 1][0] - c, r - way[i + 1][1]];   // the way here and the way on, as x and z
+      const right = on[0] * -into[1] + on[1] * into[0], next = tileAt(...way[i + 1]);
+      if (tileAt(c, r) === '+') {
+        // pale rope lashed along every open edge
+        for (const [dc, dr] of DIRS) {
+          const n = tileAt(c + dc, r + dr), leads = n !== '~' && n !== '#', e = h + 0.03, out = (a, s) => [cx + (dc ? dc * a : s * e), 0.02, cz + (dr ? -dr * a : s * e)];
+          if (leads) for (const s of [-1, 1]) rope(out(e, s), out(k, s), 0.03); else rope(out(e, -1), out(e, 1), 0.03);
+        }
+        if (right) {   // a bend: straight ahead of you a post, its arrow and its lamp
+          const px = cx + into[0] * (h + 0.12), pz = cz + into[1] * (h + 0.12); pole(px, pz, -0.2, 1.5); sign(px, 1.24, pz, into[0], into[1], right > 0); lamp(px, 1.5, pz, 0.36);
+          if (bends++) screen(px, 1.5, pz, 0.62, 0.2);
+        } else if (next !== '+' && inPit(way[i + 1][1]) || i === first + 1) {   // on the long stretches, one lamp at the side
+          const px = cx - Math.abs(into[1]) * (h + 0.1), pz = cz - Math.abs(into[0]) * (h + 0.1); pole(px, pz, -0.2, 1.0); lamp(px, 1.0, pz, 0.28);
+          if (bends) screen(px, 1.0, pz, 0.95);
+        }
+      } else if (inPit(r) && next === '+') {   // off the island: two posts where the planks go on
+        for (const s of [-1, 1]) pole(cx + on[0] * (k - 0.25) + on[1] * s * (h + 0.1), cz + on[1] * (k - 0.25) + on[0] * s * (h + 0.1), 0, 1.1);
+        const lx = cx + on[0] * (k - 0.25) - Math.abs(on[1]) * (h + 0.1), lz = cz + on[1] * (k - 0.25) - Math.abs(on[0]) * (h + 0.1); lamp(lx, 1.1, lz, 0.34); screen(lx, 1.1, lz, 0.95);
+      }
+    }
+    // the far bank's own lamp stands on the post to the right of the planks (hollow.js)
+    { const [c] = way.find(([, r]) => r > pit.r1); screen(cellX(c) + h + 0.1, 1.09, cellZ(pit.r1) - k - 0.25, 0.29, 0.3, Math.sign(doorX - cellX(c)) * 0.13); }   // open toward the last bend
     kit.free = false; kit.shade = true;
   });
 
@@ -982,7 +1135,7 @@ export function dressMaze({ group, MAT, lamps, wallDepth, marks = [], audit = fa
     kit.box(x - 1.2, x + 1.2, 0, 0.05, z - 1.2, z + 1.2, INK.steel, 'y'); kit.box(x - 1.08, x + 1.08, 0.05, 0.062, z - 1.08, z + 1.08, INK.dark, 'y');
     for (const [u, v] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) kit.box(x + u * 1.13 - 0.03, x + u * 1.13 + 0.03, 0.05, 0.075, z + v * 1.13 - 0.03, z + v * 1.13 + 0.03, INK.iron, 'y');
     kit.into(part, 'dull');
-    for (let k = 0; k < 3; k++) { const a = k * 2.1 + 0.4, h = 0.18 + k * 0.08, lx = x + Math.cos(a) * 1.05, lz = z + Math.sin(a) * 1.05; kit.tube([[lx, 0.06, lz], [lx, 0.06 + h, lz]], [0.06, 0.052], 6, INK.tin, 2); }
+    for (const [lx, lz, h] of checkpointLamps(c, r)) { kit.tube([[lx, 0.06, lz], [lx, 0.06 + h, lz]], [0.06, 0.052], 6, INK.tin, 2); }
     kit.shade = true; kit.free = false;
   }
   // The old city's paint on the floor of its corridors: a line along one wall, worn through, and the section's number.
