@@ -175,7 +175,9 @@ body.touch #threat { left: 50%; bottom: auto; top: 44px; }
   body.touch #prompt { bottom: 306px; width: 94vw; }
   #card { margin: 0 auto; }
 }
-@media (prefers-reduced-motion: reduce) { #warn.show, #toast.show { animation-duration: .01s; } }
+/* less shake and flashing (settings.js puts .calm on the body): messages appear and go without moving */
+body.calm #warn.show { animation: none; } body.calm #toast.show { animation: toastStill 4.5s linear forwards; }
+@keyframes toastStill { 0%, 90% { opacity: 1; } 100% { opacity: 0; } }
 
 /* ------------------------------------------------------------------ microphone (optional) */
 #micpanel { position: fixed; inset: 0; display: none; z-index: 30; overflow: auto; padding: 16px; background: rgba(20, 16, 14, .8); text-align: left; }
