@@ -247,7 +247,9 @@ export class OnFoot {
         if (out > want) { v.x -= nx * (out - want); v.y -= ny * (out - want); v.z -= nz * (out - want); }
       }
       const s = v.length(); if (s > R.maxSpeed) v.multiplyScalar(R.maxSpeed / s);
-      if (p.y > r.anchor.y - 1) { this.release(); this.spent = true; v.y = Math.min(v.y, 4); }   // never left hanging above the hook, nor thrown up from it
+      // Never left hanging above the hook, nor thrown up from it. A hook of the climb is then spent (anchor.from: the ledge it belongs to).
+      // Over a gap there is nothing to stand on: the rope may be taken again, and one who reeled up drops straight down under the hook.
+      if (p.y > r.anchor.y - 1) { const gap = r.anchor.from === undefined; this.release(); this.spent = !gap; v.y = Math.min(v.y, 4); if (gap && climb) { v.x *= 0.3; v.z *= 0.3; } }
     }
     const hit = z.collide(p);
     if (hit) { const vn = v.x * hit.x + v.z * hit.z; if (vn < 0) { v.x -= vn * hit.x; v.z -= vn * hit.z; } }
