@@ -1,6 +1,8 @@
-# Hollow maze: sound picks
+# Hollow maze: sound picks (superseded by `design/sound-final.md`)
 
-Picked from `D:\Claude\Audio` by file name, pack notes, duration and level. **Nothing has been listened to. The owner must hear every pick before it is final.**
+This is the first list of picks, kept as a record. Where the two differ, sound-final.md is right, and `src/sounds.js` holds what the game plays.
+
+Picked from the owner's sound library by file name, pack notes, duration and level. **Nothing has been listened to. The owner must hear every pick before it is final.**
 
 ## Identity: wet, bowed, too close
 The beasts are built from things that are not monsters: a sleeper's breath, a bowed saw, a cello, a tongue click, mud.
@@ -11,10 +13,10 @@ No library roars, no jumpscare stings, no canned heartbeat blip. Silence is part
 - Note: `maze.md` still describes the Watcher as short and hunched. The owner now wants long, gangly, drooling beasts with big jaws, so these sounds assume both types are tall.
 
 ## Licence
-All files below are **CC0 1.0**, no credit needed. Licence texts: `D:\Claude\Audio\_licenses\`. The collections state this; files were not verified one by one.
+All files below are **CC0 1.0**, no credit needed. Licence texts: in the owner's sound library. The collections state this; files were not verified one by one.
 `Maximiliano-Stradex-Ambient` has no notice of its own (covered only by the collection licence), so it is marked "weaker" below.
 
-`ROOT` in the tables means `D:\Claude\Audio\GameDev`, `LAV` means `D:\Claude\Audio\GameDev\free-sfx\lavender-cc0-sounds`.
+`ROOT` in the tables means the owner's sound library, `LAV` its folder `free-sfx\lavender-cc0-sounds`.
 
 ## Creatures
 

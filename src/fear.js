@@ -9,6 +9,7 @@ import { clamp } from './util.js';
 import { settings } from './settings.js';
 
 const FAR = 16, NEAR = 2.5;   // path metres: no fear beyond FAR, full terror at NEAR
+const CARRY = 40;             // path metres: as far as the caged one's breath after the first scare is heard
 
 export class Fear {
   constructor(audio) {
@@ -26,18 +27,27 @@ export class Fear {
     this.panic = Math.max(this.panic, v); this.breath = Math.max(this.breath, v); this.shake = Math.max(this.shake, v);
     const A = this.audio, first = !this.met && v >= 1; if (first) this.met = true;
     A.fearVoice('gasp', v);
-    // The first scare ends the silence before it: the hand, his cry, two sobs and a moan. Then, each with room around it: the wrong
-    // chord, a far wail, and its breath from where it stands. He pants all the way.
+    // The first scare ends the silence before it: the hand, his cry, two sobs and a moan. Then, each with room around it: its
+    // breath from where it stands (as his moan dies: whoever walks on is still near enough to have it behind him), the wrong
+    // chord and a far wail. He pants all the way.
+    let cues = [];
     if (first) {
       A.hush?.(0); this.voiceT = 14;
-      this.cue.push([0.18, 'cry', v], [0.2, 'grab'], [1.4, 'sob', v], [2.3, 'sob', v * 0.8], [3.2, 'moan', v * 0.8], [5, 'wrongChord'], [6.5, 'wail'], [7.5, 'whimper', 0.9], [9.5, 'behind'], [11, 'moan', 0.6]);
-    } else if (v > 0.6) this.cue.push([0.18, 'cry', v], [2.4, 'sob', v]);   // heard at every death: nothing more than this
+      cues = [[0.18, 'cry', v], [0.2, 'grab'], [1.4, 'sob', v], [2.3, 'sob', v * 0.8], [3.2, 'moan', v * 0.8], [4, 'behind'], [5, 'wrongChord'], [6.5, 'wail'], [7.5, 'whimper', 0.9], [11, 'moan', 0.6]];
+    } else if (v > 0.6) cues = [[0.18, 'cry', v], [2.4, 'sob', v]];   // heard at every death: nothing more than this
+    for (const [t, kind, vol] of cues) this.cue.push([t, kind, vol, true]);   // true: part of a scare (busy)
   }
+  // Cues of a scare are still waiting: what must not be talked over (the radio) holds off.
+  get busy() { return this.cue.some((c) => c[3]); }
   // One thing from the cue list. While he holds his breath only a gasp gets out.
   play([, kind, v], held, st) {
     const A = this.audio;
     if (kind === 'grab' || kind === 'wrongChord' || kind === 'wail') A[kind]?.();
-    else if (kind === 'behind') { const e = st.list.find((e) => e.sealed && e.kind === 'watcher' && !e.off && !e.dead); if (e && !held) st.sound(e, (pan) => A.behind?.(pan), FAR * 1.5); }   // never a false one: only from the caged one, and only near
+    else if (kind === 'behind') {   // never a false one: only from the caged one, and no further than it carries
+      const e = st.list.find((e) => e.sealed && e.kind === 'watcher' && !e.off && !e.dead);
+      // his own breath catches while it breathes: his panting is the same kind of sound, louder, and would cover it
+      if (e && !held && e.pathDist < CARRY) st.sound(e, (pan) => { this.pantT = Math.max(this.pantT, 1.3); A.behind?.(pan); }, 2 * CARRY);
+    }
     else if (!held || kind === 'gasp') A.fearVoice(kind, v);
   }
   // One came into his life again (it is near and he can feel it): heavier breathing every time.
@@ -73,8 +83,8 @@ export class Fear {
 
     A.beast = nearest;   // no pebble while one is near (audio.js)
 
-    // one that cannot come, or sleeps and has noticed nothing: after 6 s the red ring and the heart ease to half, so they keep meaning something
-    this.cageT = closest && (closest.sealed || (closest.route?.length === 1 && closest.state === 'patrol')) ? this.cageT + dt : 0;
+    // one that cannot come, or sleeps and has noticed nothing: after 6 s near it the red ring and the heart ease to half, so they keep meaning something
+    this.cageT = closest && nearest < FAR && (closest.sealed || (closest.route?.length === 1 && closest.state === 'patrol')) ? this.cageT + dt : 0;
     this.ring += ((this.cageT > 6 ? 0.5 : 1) - this.ring) * Math.min(1, dt);
 
     // ---- the heart: lub-dub, faster and harder as it comes

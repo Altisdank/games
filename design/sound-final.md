@@ -125,9 +125,9 @@ All at the game's output; every step must be heard as a step. This is what the m
 **First scare** (row 8):
 - 0 s: one shriek (volume 1, straight ahead), one snap, one rattle, his gasp. Nothing doubled. The hush ends.
 - 0.2 s: the hand (`grab`). 0.2 to 2.5 s: cry, sob, sob. 3.2 s: he moans. The owner asked for moaning and panting, most of all this first time, so the moan stays; only the crowd after it is thinned: one whimper at 7.5 s, one last moan at 11 s, and he pants all the way.
+- 4 s, as his moan dies: one breath behind you. Heavy breathing b reversed, then `breath.wav` at 0.6, LP 2500, target -34, gain 0.22. It comes from where the caged Stare really is (its pan, `side`, not dry): whoever has walked on has it behind him. Left out if that one is dead or more than 40 m away along the floor (rule 5). It cannot wait for the chord and the wail: at 4 s a walker is about 24 m from the cage and a runner 32 m, at 9.5 s a walker is 50 m away. His own breath catches for as long as it lasts.
 - 5 s: the wrong chord. Cello `C2 - Sustain 1` 10.0-15.0, reversed, at 0.75 and 0.795 together (a semitone apart), LP 1000, 0.4 s fades, 6.7 s, target -30, gain 0.11. At half speed with LP 400 it was 10 dB weaker on a laptop: gone.
 - 6.5 s: a far thin wail. `Monster Noise 7` 0.45-1.70 at 0.5, LP 900, fade in 60 ms, far left, target -36, gain 0.16.
-- 9.5 s: one breath behind you. Heavy breathing b reversed, then `breath.wav` at 0.6, LP 2500, target -34, gain 0.22. It comes from where the caged Stare really is (its pan, `side`, not dry): whoever has walked on has it behind him. Left out if it is more than 24 m away (rule 5).
 - Each part is started by a timer in `audio.update`, never scheduled ahead, so that a pause or a restart stops it.
 
 **At your face:** ambience at 0.2, music nothing, breath dry, sniff, jaw, one drop of saliva. Your heart is slower and heavier. When it leaves: his shaky breath out, and 2 s before the bed returns.
@@ -151,7 +151,7 @@ All at the game's output; every step must be heard as a step. This is what the m
 - **Volume:** `setVolume(v)` sets master to 0.8 x v x v. Mute, start and slider share one value.
 - **Muffled:** low-pass 1500 Hz, Q 0.5, for beasts round a corner (650 Hz removed the Stare completely). Knock and drag keep 650 Hz.
 - **Loading** (`src/sounds.js`): 4 s after the sound has started, one file at a time, with addresses relative to the module (the public page lies in a subfolder). It fails quietly, once per file, and never blocks play. Reversed copies are made once after decoding.
-- **Loops:** cut a little longer than the loop and crossfade the ends 2 s with equal power. The file holds the loop plus 0.15 s of itself at each end, and `loopStart` / `loopEnd` lie inside, so the silence that MP3 adds at the ends is never played.
+- **Loops:** cut a little longer than the loop and crossfade the ends 2 s with equal power. The file holds the loop plus 0.15 s of itself at each end, and `loopStart` / `loopEnd` lie inside, so the silence that MP3 adds at the ends is never played. The two beds are played slower than they were recorded (0.8 and 0.85), and their filters are baked in for that speed: one table, `LOOP_RATE` in `src/sounds.js`, is read by the player and by the cutter.
 - **Cutting** (`scripts/cut-sounds.mjs`): ffmpeg to mono float at 48 kHz (twelve files pass full scale when mixed to mono, by up to 3 dB: never via 16 bit), cut, HP 30 Hz, fades by kind (below), peak to -3 dBFS, MP3 mono 96 kbps, loops 64 kbps. The script holds the same cut list as this table, so files can be made again from `raw/`.
 - **Fades:** in 0.5 ms where the clip starts by itself (stone, rock, bones, crack: their peak lies 1 to 20 ms in, and 5 ms would shave off the hit); 3 ms for the concrete steps (peak at 1 ms: a little softer is kinder over a thousand steps); 20 ms in and 30 ms out where a cut lies inside the sound (chase breaths, wail, cello longer). Out 10 ms otherwise.
 - **Start at once:** MP3 puts up to 50 ms of silence first, and not every browser takes it away. After decoding find the first sample above -50 dBFS and start 1 ms before it, or steps, stone and snap come late.
@@ -211,16 +211,24 @@ A clip that measures worse than its computed body (out of its ladder step, or lo
 7. A death on the bridge, from the stone to the last howl.
 
 ## As built
-Rendered in a headless browser through the game's own buses and limiter; nobody has listened. Every row above is wired: all clips are within 2.5 dB of their target, none passes -2.5 dBFS alone, and every method also plays its computed body without files.
+Rendered in a headless browser through the game's own buses and limiter; nobody has listened. Every row above has its method in `src/audio.js`: all clips are within 2.5 dB of their target, none passes -2.5 dBFS alone, and every method also plays its computed body without files (the bodies lie between 12.5 dB under their clip and 5.7 dB over it).
+
+**Not every row is called by the game.** Who calls a sound, and how often, is decided in `mazeRun.js`, `stalkers.js`, `story.js` and `main.js`. `tests/sound.mjs` does not test that; its first part lists the methods that have no caller. On 2026-12-25 an audit found eight rows without one (wet steps, boards, the stone down the drop, both howls, the falling cry, the body landing, your own fall: they wait for the bridge rooms), and callers that did not keep these "How often" values: sniff and jaw at your face, the shriek's 6 s, the moans, clicks in a chase, drips, knocks, scrape and drag, a friend's stone. What has been wired since is in the reports in `design/build-2026-12-25/`.
 - **Gains:** all set again after that render. The table's Gain column is where they started; `src/sounds.js` holds the ones in use.
-- **Limiter:** threshold -6, knee 3. The number after it is 0.785, not 0.7: then a quiet tone comes out as it went in.
-- **Bed:** 0.18 and 0.2 gave a bed 7 dB too loud, now 0.09 and 0.125. With wind it averages -36.5 (deep -34.4); steps in a row: sneaking -40, walking -34, running -26; stone at 12 m -34 with the bed 4.5 dB down.
-- **First scare:** -14.6 LUFS, peak -4, louder than one shriek because hand, bars, snap and cry come with it. Flying -22, boosting -19 (music x0.33, engine x0.42: the limiter no longer holds them down).
+- **Limiter:** threshold -6, knee 3, then 0.785. A held quiet tone comes out 0.65 dB up, the same at -40 and at -20 dBFS (the 0.785 was set with a tone that was dying away). Every level here is measured after it.
+- **Bed:** both beds play slower than they were recorded, the upper one at 0.8 and the deep one at 0.85, as their files are filtered for. Gains 0.0864 and 0.11 put the loudest moment of each loop alone on its target (-36.0 and -33.0; averages -40.2 and -36.8). With the drone under it the loudest moment is -34.4 (deep -32.0). With wind the bed averages -36.4 (deep -34.4), on a laptop -40.6 (deep -39.1); steps in a row: sneaking -40, walking -34.5, running -27; stone at 12 m -34 while the bed dips 4.4 dB (the cave echo fills in the rest of the 6).
+- **Wind:** gain 0.11, as planned. Its loudest gust is -35.7, 2.3 dB over the table, and its average -40.6. Left there: it is the guide out, and at the exit it already lies under the deep bed.
+- **At your face** means 2.5 m (Listener) and 2.6 m (Stare) from the body: that is where a sniffing beast stops. Closeness, counted by straight distance, is then 0.63 and 0.6: the breath is dry and at -25.1 and -24.2, and snorts and jaw are dry too when `stalkers.js` hands them the closeness. That is about 3 dB under the table's level, which is for volume 1 and closeness 1 and is never reached in play. At 8 m the breath is at -33.0 and -32.4.
+- **First scare:** -14.1 LUFS, peak -4.0, with shriek, snap and bars as the table has them (-14.4 and -3.6 with the shriek from the right). It is louder than one shriek because hand, bars, snap and cry come with it. Flying -22, boosting -19 (music x0.33, engine x0.42: the limiter no longer holds them down).
+- **After the first scare** the cues run in `fear.js`, so a restart clears them: hand 0.2 s, cry, two sobs, moan 3.2 s, the breath from the cage 4 s, chord 5 s, wail 6.5 s, whimper 7.5 s, moan 11 s. While the cage breathes he starts no pant of his own for 1.3 s: his panting is the same kind of sound and about 5 dB louder, and would cover it. In the ear on the cage's side the breath is then level with everything else above 300 Hz (-36.3 against -35.4); all of the rest together, mostly his heart, which lies lower, is 8 dB over it. `Fear.busy` is true until the last of the cues has started, for whatever must not talk over them.
 - **Silences** have a gain of their own (`hushG`), and so has the dip under a stone (`duckG`), instead of `ambLevel()` answering 0: the maze can go on setting its level every frame. Their clocks stop with the game.
-- **Landing** has a mode of its own, `footstep(hard, 'land')`: `hard` is also true while running, so the +2 dB needs to know which it is.
+- **Landing** has a mode of its own, `footstep(hard, 'land')`: `hard` is also true while running, so the +2 dB needs to know which it is. The one drip 3 s after the landing does not go through the ambience, which has only begun to open again (there it added nothing to the -51 of that half second): it is at -40.
+- **Saliva:** `drool()` itself lets one drop sound every 1.8 s at most, however many land.
+- **The red ring and the heart** ease to half after 6 s within 16 m of a caged or a sleeping beast, and are whole again when you come back to it.
+- **A friend's** broken crystal and beacon chime follow his distance, as his scan and his cannon do.
+- **Lengths:** the breaths, `sniff`, `jaw`, `howl`, `fallCry`, `bodyFall`, `boardCreak`, `stoneDrop` and `playerFall` return their length in seconds (0 when nothing was played), so that a caller can wait for the end.
 - **Boards:** every fourth creak is only the thud, at -32.
-- **After the first scare** the cues run in `fear.js`, so a restart clears them.
-- **Files:** 52, 782 kB together.
+- **Files:** 52, 782 kB together. A file that is missing, cannot be decoded or decodes to silence (a loop too) is left out, and whatever is built from it plays its computed sound.
 - **Not tried:** the desktop program itself (files from disk), Safari and iPhones, real speakers.
 
 ## What the second check changed
