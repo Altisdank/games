@@ -31,17 +31,20 @@ const NOISE = /* glsl */`
   float lkNoise(vec3 x){ vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
     return mix(mix(mix(lkHash(i), lkHash(i + vec3(1,0,0)), f.x), mix(lkHash(i + vec3(0,1,0)), lkHash(i + vec3(1,1,0)), f.x), f.y),
                mix(mix(lkHash(i + vec3(0,0,1)), lkHash(i + vec3(1,0,1)), f.x), mix(lkHash(i + vec3(0,1,1)), lkHash(i + vec3(1,1,1)), f.x), f.y), f.z); }
+  // skin: x = vein, y = the bottom of a fold, z = slow swells
+  vec3 lkRelief(vec3 p){ float w = lkNoise(p * 24.0);
+    return vec3(1.0 - smoothstep(0.02, 0.15, abs(2.0 * lkNoise(p * 15.0 + w * 1.1) - 1.0)), smoothstep(0.55, 1.0, 1.0 - abs(2.0 * lkNoise(vec3(p.x * 30.0, p.y * 85.0, p.z * 38.0) + w * 1.6) - 1.0)), w); }
   float lkInk(float c){ float w = fwidth(c); float f = abs(fract(c) - 0.5); return 1.0 - smoothstep(0.14 - w * 0.7, 0.14 + w * 0.7, f); }
 `;
 
 // The ink: two hatch directions laid by how dark the lit surface is, a hand-drawn wobble, applied
 // while colour is still linear. Also the dark-adapted eye and the scanner's chalk contours.
-export const INK_FRAG = /* glsl */`
+const inkFrag = (P, skin) => /* glsl */`
   {
-    vec3 inkN = normalize(cross(dFdx(vWPos), dFdy(vWPos)));
+    vec3 inkN = normalize(cross(dFdx(${P}), dFdy(${P})));
     vec3 col = gl_FragColor.rgb;
     float eyeD = distance(vWPos, uEye);
-    vec2 hp = abs(inkN.y) > 0.6 ? vWPos.xz : vec2(vWPos.x + vWPos.z, vWPos.y);
+    vec2 hp = abs(inkN.y) > 0.6 ? ${P}.xz : vec2(${P}.x + ${P}.z, ${P}.y);
     hp *= uInk;
     float c1 = hp.x + hp.y, c2 = (hp.x - hp.y) * 1.03;
     // Strokes keep a steady width on screen: pick the octave whose period is about 8 px and blend to the next.
@@ -53,14 +56,57 @@ export const INK_FRAG = /* glsl */`
     float far = smoothstep(0.05, 0.4, fwidth(vWPos.x) + fwidth(vWPos.y) + fwidth(vWPos.z));
     float lum = dot(col, vec3(0.3, 0.59, 0.11));
     float h = k1 * (1.0 - smoothstep(uInkLo, uInkHi, lum)) + k2 * (1.0 - smoothstep(uInkLo * 0.2, uInkHi * 0.25, lum));
-    h *= uInkOn * mix(0.6 + 0.4 * lkNoise(vWPos * 2.3), 0.8, far);
+    h *= uInkOn * mix(0.6 + 0.4 * lkNoise(${P} * 2.3), 0.8, far);
+    ${skin ? '// skin: a weaker hatch, so a body is not drawn like the wall behind it, but a little stays under the torch\n    h = max(h * 0.4, k1 * 0.16 * uInkOn);' : ''}
     col = mix(col, col * 0.4, min(h, 1.0));
     // the dark-adapted eye: after the torch goes out, near stone comes back as a faint bone shape
     // the stone's own colour, so texture and edges survive (faces turned to you a little brighter)
-    col += mix(vec3(0.71, 0.66, 0.52), diffuseColor.rgb, 0.7) * uAdapt * (1.0 - smoothstep(1.0, 4.5, eyeD)) * (0.45 + 0.55 * max(dot(inkN, normalize(uEye - vWPos)), 0.0));
+    col += mix(vec3(0.71, 0.66, 0.52), diffuseColor.rgb, 0.7) * uAdapt * (1.0 - smoothstep(1.0, 4.5, eyeD)) * (0.45 + 0.55 * max(dot(${skin ? 'normal, normalize(vViewPosition)' : 'inkN, normalize(uEye - vWPos)'}), 0.0));
     gl_FragColor.rgb = col;
   }
 `;
+export const INK_FRAG = inkFrag('vWPos', false);
+
+// Skin (option `skin`): pores, folds, veins and wet patches, painted in metres on the body itself, so they
+// follow a moving limb and do not smear when a unit mesh is stretched between two joints.
+// uSkin = (veins, wet, grey, relief): grey is how much it refuses the torch's orange, so a beast never
+// has the colour of the wall behind it.
+const SKIN_FRAG = /* glsl */`#include <normal_fragment_maps>
+  {
+    float fw = length(fwidth(vObj)), near = 1.0 - smoothstep(0.004, 0.02, fw), micro = 1.0 - smoothstep(0.0012, 0.004, fw);
+    float blotch = lkNoise(vObj * 7.0 + 3.0) * 0.65 + lkNoise(vObj * 19.0) * 0.35;
+    float dark = 0.0, wet = smoothstep(0.52, 0.72, blotch) * uSkin.y;
+    diffuseColor.rgb *= 0.62 + 0.76 * blotch;
+    diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.05, 0.72, 0.78), smoothstep(0.35, 0.2, lkNoise(vObj * 11.0 + 9.0)));   // livid patches
+    if (near > 0.0) {
+      // the relief is measured at three points: differences between neighbouring pixels alone come in blocks of 2x2
+      float mask = smoothstep(0.3, 0.6, lkNoise(vObj * 5.0 + 20.0)) * uSkin.x, k = near * uSkin.w;
+      vec3 a = lkRelief(vObj), b = lkRelief(vObj + dFdx(vObj)), c = lkRelief(vObj + dFdy(vObj));
+      vec3 amp = k * vec3(0.0016 * mask, -0.0022, 0.0025);
+      float pore = smoothstep(0.62, 0.9, lkNoise(vObj * 210.0)) * micro;
+      dark = near * (0.55 * a.x * mask + 0.5 * a.y + 0.35 * pore);
+      diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.42, 0.3, 0.4), min(dark, 0.85));
+      vec3 px = dFdx(-vViewPosition), py = dFdy(-vViewPosition), r1 = cross(py, normal), r2 = cross(normal, px);
+      float det = dot(px, r1);
+      normal = normalize(abs(det) * normal - sign(det) * (dot(b - a, amp) * r1 + dot(c - a, amp) * r2));
+    }
+    roughnessFactor = mix(roughnessFactor, 0.2, wet * (1.0 - 0.6 * dark));
+    diffuseColor.rgb *= 1.0 - 0.3 * wet;
+  }`;
+const SKIN_LIGHT = /* glsl */`#include <opaque_fragment>
+  {
+    vec3 c = gl_FragColor.rgb;
+    float l = dot(c, vec3(0.3, 0.59, 0.11));
+    c = mix(c, l * vec3(1.03, 1.0, 0.93), uSkin.z);
+    // a thin edge that only gives back light that reaches it: nothing in the dark, gone by 12 m
+    float got = 0.0;
+    #if NUM_POINT_LIGHTS > 0
+      for ( int i = 0; i < NUM_POINT_LIGHTS; i ++ ) got += dot(pointLights[i].color, vec3(0.3, 0.59, 0.11)) * getDistanceAttenuation(distance(pointLights[i].position, -vViewPosition), pointLights[i].distance, pointLights[i].decay);
+    #endif
+    float edge = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 3.0);
+    c += vec3(0.74, 0.8, 0.86) * edge * min(got * 0.035, 0.09) * (1.0 - smoothstep(8.0, 13.0, length(vViewPosition))) * smoothstep(0.7, 2.5, length(vViewPosition));
+    gl_FragColor.rgb = c;
+  }`;
 
 // Patch any MeshStandard/Lambert material: world position, ink, scan contours and (optionally)
 // triplanar painted textures: `side` on walls, `top` on floors, sampled in metres.
@@ -68,21 +114,30 @@ export const scanUniforms = {
   uScan: { value: [new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4()] },
   uScanA: { value: [0, 0, 0] },
 };
-export function patchLook(mat, { tri = null, ink = true, scan = true, strata = false } = {}) {
+export function patchLook(mat, { tri = null, ink = true, scan = true, strata = false, skin = null } = {}) {
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, LOOK, scanUniforms);
+    if (skin) sh.uniforms.uSkin = { value: new THREE.Vector4(skin.vein ?? 1, skin.wet ?? 0.6, skin.grey ?? 0.6, skin.relief ?? 1) };
     if (tri) Object.assign(sh.uniforms, { uTriSide: { value: tri.side }, uTriTop: { value: tri.top || tri.side }, uTriScale: { value: tri.scale || 0.25 }, uTriWet: { value: tri.wet || 0 } });
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vWPos;')
+      .replace('#include <common>', `#include <common>\nvarying vec3 vWPos;${skin ? ' varying vec3 vObj;' : ''}`)
       .replace('#include <project_vertex>', `#include <project_vertex>
         vec4 wp4 = vec4( transformed, 1.0 );
         #ifdef USE_INSTANCING
           wp4 = instanceMatrix * wp4;
         #endif
-        vWPos = ( modelMatrix * wp4 ).xyz;`);
+        vWPos = ( modelMatrix * wp4 ).xyz;
+        ${skin ? `vec3 objS = vec3( length( modelMatrix[0].xyz ), length( modelMatrix[1].xyz ), length( modelMatrix[2].xyz ) );
+        #ifdef USE_INSTANCING
+          objS *= vec3( length( instanceMatrix[0].xyz ), length( instanceMatrix[1].xyz ), length( instanceMatrix[2].xyz ) );
+          vObj = position * objS + instanceMatrix[3].xyz;
+        #else
+          vObj = position * objS;
+        #endif` : ''}`);
     let frag = sh.fragmentShader.replace('#include <common>', `#include <common>
       varying vec3 vWPos; uniform vec4 uScan[3]; uniform float uScanA[3];
       uniform float uInk; uniform float uInkOn; uniform float uInkLo; uniform float uInkHi; uniform float uAdapt; uniform vec3 uEye; uniform float uTime;
+      ${skin ? 'varying vec3 vObj; uniform vec4 uSkin;' : ''}
       ${tri ? 'uniform sampler2D uTriSide; uniform sampler2D uTriTop; uniform float uTriScale; uniform float uTriWet;' : ''}
       ${NOISE}`);
     if (tri) {
@@ -92,10 +147,20 @@ export function patchLook(mat, { tri = null, ink = true, scan = true, strata = f
         vec3 triP = vWPos * uTriScale;
         vec4 triTop = texture2D(uTriTop, triP.xz);
         vec3 triC = texture2D(uTriSide, triP.zy).rgb * triW.x + triTop.rgb * triW.y + texture2D(uTriSide, triP.xy + 0.37).rgb * triW.z;
+        ${tri.twice ? 'triC = mix(triC, texture2D(uTriSide, triP.zy * 0.37 + 0.2).rgb * triW.x + triTop.rgb * triW.y + texture2D(uTriSide, triP.xy * 0.37 + 0.6).rgb * triW.z, smoothstep(0.35, 0.65, lkNoise(vWPos * 0.6)));' : ''}
         diffuseColor.rgb *= triC * 2.2;`)
+        // the painted stone also has relief: its own brightness tilts the light (no extra texture reads)
+        .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        {
+          float th = dot(triC, vec3(0.33)) * RELIEF * (1.0 - smoothstep(0.01, 0.05, length(fwidth(vWPos))));
+          vec3 px = dFdx(-vViewPosition), py = dFdy(-vViewPosition), r1 = cross(py, normal), r2 = cross(normal, px);
+          float det = dot(px, r1);
+          normal = normalize(abs(det) * normal - sign(det) * (dFdx(th) * r1 + dFdy(th) * r2));
+        }`.replace('RELIEF', '0.05'))
         .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
         roughnessFactor = mix(roughnessFactor, 0.16, uTriWet * triW.y * smoothstep(0.45, 0.2, triTop.a));`);
     }
+    if (skin) frag = frag.replace('#include <normal_fragment_maps>', SKIN_FRAG).replace('#include <opaque_fragment>', SKIN_LIGHT);
     if (strata) frag = frag.replace('#include <color_fragment>', `#include <color_fragment>
       {
         vec3 stN = normalize(cross(dFdx(vWPos), dFdy(vWPos)));
@@ -110,9 +175,9 @@ export function patchLook(mat, { tri = null, ink = true, scan = true, strata = f
         diffuseColor.rgb *= mix(1.0, 0.82, smoothstep(0.6, 0.2, stN.y) * step(0.0, -stN.x * 0.42 - stN.z * 0.68 + stN.y * 0.6 - 0.2));
       }`);
     if (ink || scan) frag = frag.replace('#include <dithering_fragment>', `#include <dithering_fragment>
-      ${ink ? INK_FRAG : ''}
+      ${ink ? (skin ? inkFrag('vObj', true) : INK_FRAG) : ''}
       ${scan ? `
-      {
+      if ( uScanA[0] + uScanA[1] + uScanA[2] > 0.0 ) {   // nothing to pay when no scan is out
         float scanC = 0.0;
         float scanFar = smoothstep( 0.03, 0.2, fwidth( vWPos.x ) + fwidth( vWPos.y ) + fwidth( vWPos.z ) );
         float chalk = mix( 0.35 + 0.65 * smoothstep( 0.25, 0.6, lkNoise( vWPos * 4.0 ) ), 0.7, scanFar );
@@ -128,7 +193,7 @@ export function patchLook(mat, { tri = null, ink = true, scan = true, strata = f
       }` : ''}`);
     sh.fragmentShader = frag;
   };
-  mat.customProgramCacheKey = () => `look${tri ? 'T' : ''}${ink ? 'I' : ''}${scan ? 'S' : ''}${strata ? 'R' : ''}`;
+  mat.customProgramCacheKey = () => `look${tri ? 'T' : ''}${ink ? 'I' : ''}${scan ? 'S' : ''}${strata ? 'R' : ''}${skin ? 'K' : ''}${tri?.twice ? '2' : ''}`;
   return mat;
 }
 
@@ -165,16 +230,25 @@ function fbmTile(n, x, y, P, oct = 4) {
   return s / norm;
 }
 
+// Draw a shape again on the other side wherever it crosses the edge, so the texture really tiles.
+function wrapped(size, pts, draw) {
+  const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]), pad = 4;
+  for (const ox of [-size, 0, size]) for (const oy of [-size, 0, size]) {
+    if (Math.max(...xs) + ox < -pad || Math.min(...xs) + ox > size + pad || Math.max(...ys) + oy < -pad || Math.min(...ys) + oy > size + pad) continue;
+    draw(ox, oy);
+  }
+}
+
 // Rock: night slate with blotches, uneven strata, cracks and specks. Mid-grey around 0.45 so the
 // material colour sets the hue (the shader multiplies by 2.2).
-export function rockTexture(seed = 3, { size = 512, base = 0xb4aea6, strata = true } = {}) {
+export function rockTexture(seed = 3, { size = 512, base = 0xb4aea6, strata = 0.035 } = {}) {
   const c = document.createElement('canvas'); c.width = c.height = size;
   const g = c.getContext('2d'), img = g.createImageData(size, size), n = noise2(seed), r = mulberry(seed + 9);
   const [br, bg, bb] = hexRGB(base), P = 8;
   for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
     const u = x / size * P, v = y / size * P;
     let k = fbmTile(n, u, v, P, 4);
-    if (strata) { const s = Math.sin((y / size) * Math.PI * 2 * 7 + fbmTile(n, u * 0.5, v * 0.5 + 3, P / 2, 2) * 5); k += 0.09 * Math.sign(s) * Math.min(1, Math.abs(s) * 3); }
+    if (strata) { const s = Math.sin((y / size) * Math.PI * 2 * 7 + fbmTile(n, u * 0.5, v * 0.5 + 3, P / 2, 2) * 5); k += strata * (0.4 + 1.2 * fbmTile(n, u + 31, v + 5, P, 2)) * Math.sign(s) * Math.min(1, Math.abs(s) * 3); }
     const m = 1 + (k - 0.5) * 1.25, i = (y * size + x) * 4;
     img.data[i] = Math.min(255, br * m); img.data[i + 1] = Math.min(255, bg * m); img.data[i + 2] = Math.min(255, bb * m); img.data[i + 3] = 255;
   }
@@ -182,11 +256,13 @@ export function rockTexture(seed = 3, { size = 512, base = 0xb4aea6, strata = tr
   g.lineCap = 'round';
   for (let k = 0; k < 40; k++) {   // cracks: soot random walks (drawn wrapped)
     let x = r() * size, y = r() * size, a = r() * 6.28;
-    g.strokeStyle = `rgba(20,16,14,${0.5 + r() * 0.4})`; g.lineWidth = 0.8 + r() * 2;
-    g.beginPath(); g.moveTo(x, y);
-    for (let s = 0; s < 14; s++) { a += (r() - 0.5) * 1.1; x += Math.cos(a) * 9; y += Math.sin(a) * 9; g.lineTo(x, y); }
-    g.stroke();
-    g.strokeStyle = 'rgba(220,211,188,0.08)'; g.lineWidth = 1; g.save(); g.translate(1, 1); g.stroke(); g.restore();
+    const pts = [[x, y]], style = `rgba(20,16,14,${0.5 + r() * 0.4})`, width = 0.8 + r() * 2;
+    for (let s = 0; s < 14; s++) { a += (r() - 0.5) * 1.1; x += Math.cos(a) * 9; y += Math.sin(a) * 9; pts.push([x, y]); }
+    wrapped(size, pts, (ox, oy) => {
+      g.beginPath(); pts.forEach(([px, py], i) => (i ? g.lineTo(px + ox, py + oy) : g.moveTo(px + ox, py + oy)));
+      g.strokeStyle = style; g.lineWidth = width; g.stroke();
+      g.strokeStyle = 'rgba(220,211,188,0.08)'; g.lineWidth = 1; g.save(); g.translate(1, 1); g.stroke(); g.restore();
+    });
   }
   for (let k = 0; k < 3000; k++) { g.fillStyle = r() < 0.6 ? `rgba(20,16,14,${r() * 0.6})` : `rgba(220,211,188,${r() * 0.25})`; g.fillRect(r() * size, r() * size, 1 + r() * 1.5, 1 + r() * 1.5); }
   return tex(c);
@@ -208,9 +284,11 @@ export function floorTexture(seed = 5, size = 512) {
   for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) {
     if (r() < 0.25) continue;
     const x = i * cell + (j % 2) * cell * 0.5 + r() * 6, y = j * cell + r() * 6, w = cell - 8 - r() * 10, h = cell - 8 - r() * 10;
-    g.fillStyle = `rgba(225,214,195,${0.18 + r() * 0.15})`;
-    g.beginPath(); g.moveTo(x + r() * 6, y); g.lineTo(x + w, y + r() * 6); g.lineTo(x + w - r() * 6, y + h); g.lineTo(x, y + h - r() * 6); g.closePath(); g.fill();
-    g.strokeStyle = 'rgba(20,16,14,0.75)'; g.lineWidth = 2 + r() * 2; g.stroke();
+    const fill = `rgba(225,214,195,${0.18 + r() * 0.15})`, pts = [[x + r() * 6, y], [x + w, y + r() * 6], [x + w - r() * 6, y + h], [x, y + h - r() * 6]], joint = 2 + r() * 2;
+    wrapped(size, pts, (ox, oy) => {
+      g.beginPath(); pts.forEach(([px, py], i) => (i ? g.lineTo(px + ox, py + oy) : g.moveTo(px + ox, py + oy))); g.closePath();
+      g.fillStyle = fill; g.fill(); g.strokeStyle = 'rgba(20,16,14,0.75)'; g.lineWidth = joint; g.stroke();
+    });
   }
   for (let k = 0; k < 2500; k++) { g.fillStyle = r() < 0.5 ? `rgba(20,16,14,${r() * 0.5})` : `rgba(220,211,188,${r() * 0.2})`; const s = 1 + r() * 2.5; g.fillRect(r() * size, r() * size, s, s); }
   g.globalCompositeOperation = 'source-over';
@@ -245,6 +323,29 @@ export function grainTexture(size = 256) {
   }
   g.putImageData(img, 0, 0);
   const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = t.magFilter = THREE.LinearFilter; t.generateMipmaps = false;
+  return t;
+}
+
+// The vessels at the back of his own eyes: they grow in from the edges of sight and branch (white on black).
+export function veinTexture(w = 512, h = 288) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const g = c.getContext('2d'), r = mulberry(404);
+  g.fillStyle = '#000'; g.fillRect(0, 0, w, h); g.lineCap = 'round';
+  const grow = (x, y, a, width, left, depth) => {
+    while (left > 0 && width > 0.35) {
+      const step = 4 + r() * 5, nx = x + Math.cos(a) * step, ny = y + Math.sin(a) * step;
+      g.strokeStyle = `rgba(255,255,255,${Math.min(1, 0.35 + width * 0.3)})`; g.lineWidth = width;
+      g.beginPath(); g.moveTo(x, y); g.lineTo(nx, ny); g.stroke();
+      x = nx; y = ny; left -= step; width *= 0.965; a += (r() - 0.5) * 0.75;
+      if (depth < 4 && r() < 0.16) grow(x, y, a + (r() < 0.5 ? -1 : 1) * (0.5 + r() * 0.7), width * 0.7, left * 0.75, depth + 1);
+    }
+  };
+  for (let i = 0; i < 46; i++) {
+    const t = (i + r() * 0.8) / 46 * 2 * (w + h);
+    const [x, y] = t < w ? [t, -2] : t < w + h ? [w + 2, t - w] : t < 2 * w + h ? [2 * w + h - t, h + 2] : [-2, 2 * (w + h) - t];
+    grow(x, y, Math.atan2(h / 2 - y, w / 2 - x) + (r() - 0.5) * 0.9, 1.6 + r() * 2.2, 50 + r() * 70, 0);
+  }
+  const t = new THREE.CanvasTexture(c); t.minFilter = t.magFilter = THREE.LinearFilter; t.generateMipmaps = false;
   return t;
 }
 
@@ -314,7 +415,7 @@ export function grime(geo, base, { dark = 0.45, seed = 1, scale = 4, low = 0 } =
 // noisy closing edge, desaturation outside it, a heartbeat pulse, and paper grain.
 export const SootShader = {
   uniforms: {
-    tDiffuse: { value: null }, tGrain: { value: null },
+    tDiffuse: { value: null }, tGrain: { value: null }, tVein: { value: typeof document === 'undefined' ? null : veinTexture() },
     uTime: { value: 0 }, uAspect: { value: 1 }, uRes: { value: new THREE.Vector2(1280, 720) },
     uTunnel: { value: 0 }, uClear: { value: 0.3 }, uBlack: { value: 0.75 }, uFear: { value: 0 }, uPulse: { value: 0 }, uThrob: { value: 0 },
     uVig: { value: 0.5 }, uGrainOn: { value: 1 }, uGrainShift: { value: new THREE.Vector2() }, uBlur: { value: 1 },
@@ -322,7 +423,7 @@ export const SootShader = {
   },
   vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
   fragmentShader: /* glsl */`
-    uniform sampler2D tDiffuse; uniform sampler2D tGrain; uniform float uTime; uniform float uAspect; uniform vec2 uRes;
+    uniform sampler2D tDiffuse; uniform sampler2D tGrain; uniform sampler2D tVein; uniform float uTime; uniform float uAspect; uniform vec2 uRes;
     uniform float uTunnel; uniform float uClear; uniform float uBlack; uniform float uFear; uniform float uPulse; uniform float uThrob;
     uniform float uVig; uniform float uGrainOn; uniform vec2 uGrainShift; uniform float uBlur;
     uniform vec3 uShadow; uniform vec3 uHigh; uniform float uSat; uniform float uLift;
@@ -333,8 +434,8 @@ export const SootShader = {
       vec2 p = (vUv - 0.5) * vec2(uAspect, 1.0);
       float r = length(p * vec2(0.82, 1.0));
       vec4 gn = texture2D(tGrain, vUv * vec2(uAspect, 1.0) * 0.9);
-      // closing ink: a slow wobbling noise along the edge
-      float edgeN = texture2D(tGrain, vec2(atan(p.y, p.x) * 0.6 + uTime * 0.02, r * 0.5 + uTime * 0.01)).b;
+      // closing ink: a slow wobbling noise along the edge (whole repeats round the circle, or a seam shows on the left)
+      float edgeN = texture2D(tGrain, vec2(atan(p.y, p.x) * 0.63662 + uTime * 0.02, r * 0.5 + uTime * 0.01)).b;
       // grade: soft S-curve, split tone, a touch of desaturation, inked blacks
       float l = dot(c, vec3(0.3, 0.59, 0.11));
       c = mix(c, c * c * (3.0 - 2.0 * c), 0.35);
@@ -348,11 +449,13 @@ export const SootShader = {
         float k = smoothstep(rad, uBlack, e);
         vec3 blur = c;
         if (uBlur > 0.5) {
-          vec2 d = (vUv - 0.5) * 0.018 * k;
+          vec2 d = (vUv - 0.5) * 0.006 * k * (0.6 + 0.8 * gn.r);
           blur = (c + texture2D(tDiffuse, vUv - d).rgb + texture2D(tDiffuse, vUv - d * 2.0).rgb + texture2D(tDiffuse, vUv - d * 3.0).rgb) * 0.25;
         }
         float grey = dot(blur, vec3(0.3, 0.59, 0.11));
-        c = mix(c, mix(blur, vec3(grey), 0.6), k * uTunnel);
+        // fire keeps its colour: only something both bright and clearly red is spared, lit rock is not
+        float fire = smoothstep(0.3, 0.6, blur.r - blur.b) * smoothstep(0.62, 0.85, blur.r);
+        c = mix(c, mix(blur, vec3(grey), 0.6 * (1.0 - fire)), k * uTunnel);
         c = mix(c, SOOT, smoothstep(rad + 0.12, uBlack + 0.12, e) * uTunnel);
       } else {
         float e = r + (edgeN - 0.5) * 0.1;
@@ -360,15 +463,15 @@ export const SootShader = {
       }
       // the pulse at the corners of the eyes: a dark red throb with vessels, on every heartbeat while one is near
       if (uThrob > 0.0) {
-        float a = atan(p.y, p.x);
-        float vein = texture2D(tGrain, vec2(a * 1.9 + 0.31, r * 0.35)).b * 0.6 + texture2D(tGrain, vec2(a * 4.3, r * 0.9 + 0.5)).r * 0.4;
-        vein = smoothstep(0.56, 0.68, vein) * smoothstep(0.3, 0.75, r);
+        float vein = texture2D(tVein, vUv).r;
         // a thin ring round the outer edge: nearly gone between beats, a sharp hit on each
         vec2 q = abs(vUv - 0.5) * 2.0;
-        float ring = smoothstep(0.84, 1.12, pow(pow(q.x, 4.0) + pow(q.y, 4.0), 0.25) + (edgeN - 0.5) * 0.1);
+        float ring = smoothstep(0.88, 1.14, pow(pow(q.x, 4.0) + pow(q.y, 4.0), 0.25) + (edgeN - 0.5) * 0.1);
         float beat = uThrob * (0.06 + 0.94 * uPulse);
         vec3 blood = mix(vec3(0.38, 0.022, 0.018), vec3(0.66, 0.05, 0.03), uPulse);
-        c = mix(c, blood, min(ring * beat * (0.65 + 0.7 * vein), 0.6));
+        // an even flush, and the vessels swelling in it: they reach further in than the flush does
+        c = mix(c, blood * 0.8, min(ring * beat * 0.5, 0.45));
+        c = mix(c, blood, min(vein * beat * smoothstep(0.55, 1.0, max(q.x, q.y)) * 0.75, 0.6));
       }
       // paper grain and fibres
       vec2 gp = vUv * uRes / 256.0 + uGrainShift;
