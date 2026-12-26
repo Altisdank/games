@@ -1,14 +1,14 @@
 # Games
 
 Four games to play right in the browser, on a computer or a phone:
-**https://altisdank.github.io/games/**
+**https://altisdank.com/games/**
 
 | Game | What it is | Direct link |
 |------|------------|-------------|
-| Vinga 3D | Run, beat your wings and glide between islands in the sky. Five levels. | https://altisdank.github.io/games/vinga-3d/ |
-| Vinga | The same hero, seen from the side. Six levels. | https://altisdank.github.io/games/vinga/ |
-| Orbit Bloom | A seed hops from world to world. One button. | https://altisdank.github.io/games/orbit-bloom/ |
-| Aetheris | Drift a hovercraft beneath the ocean in the sky, step out with a torch and play with a friend. | https://altisdank.github.io/games/aetheris/ |
+| Vinga 3D | Run, beat your wings and glide between islands in the sky. Five levels. | https://altisdank.com/games/vinga-3d/ |
+| Vinga | The same hero, seen from the side. Six levels. | https://altisdank.com/games/vinga/ |
+| Orbit Bloom | A seed hops from world to world. One button. | https://altisdank.com/games/orbit-bloom/ |
+| Aetheris | Drift a hovercraft beneath the ocean in the sky, step out with a torch and play with a friend. | https://altisdank.com/games/aetheris/ |
 
 Everything is built in code: every shape is drawn and every sound is calculated. This repository holds
 only the finished web versions. Vinga and Vinga 3D are made in Godot 4.7, Orbit Bloom in plain JavaScript
