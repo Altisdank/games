@@ -155,7 +155,7 @@ All at the game's output; every step must be heard as a step. This is what the m
 - **Cutting** (`scripts/cut-sounds.mjs`): ffmpeg to mono float at 48 kHz (twelve files pass full scale when mixed to mono, by up to 3 dB: never via 16 bit), cut, HP 30 Hz, fades by kind (below), peak to -3 dBFS, MP3 mono 96 kbps, loops 64 kbps. The script holds the same cut list as this table, so files can be made again from `raw/`.
 - **Fades:** in 0.5 ms where the clip starts by itself (stone, rock, bones, crack: their peak lies 1 to 20 ms in, and 5 ms would shave off the hit); 3 ms for the concrete steps (peak at 1 ms: a little softer is kinder over a thousand steps); 20 ms in and 30 ms out where a cut lies inside the sound (chase breaths, wail, cello longer). Out 10 ms otherwise.
 - **Start at once:** MP3 puts up to 50 ms of silence first, and not every browser takes it away. After decoding find the first sample above -50 dBFS and start 1 ms before it, or steps, stone and snap come late.
-- **Room:** about 25 s of single sounds and 58 s of loops, estimated 0.8 MB. Limit 1.5 MB.
+- **Room:** about 25 s of single sounds and 58 s of loops, estimated 0.8 MB. Limit 1.75 MB since the music of the ending came in (0.8 MB, `scripts/make-theme.py`).
 - **Shipping:** only `assets/audio/game/` goes into `www/` and the desktop build. `raw/` (11 MB) never does. The desktop build opens the page from disk: whether loading works there must be tried once in the real program; if not, the computed sounds play.
 
 ## Files to cut

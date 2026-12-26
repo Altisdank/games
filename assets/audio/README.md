@@ -34,6 +34,9 @@ How the proof was read:
 | `redeclipse-ambience/`: `eerie_ambience`, `ominous`, `eerie_wind`, `water_drops` | garsipal | "License=CC0" and the name inside each file; his `read.txt` says the same |
 | `stargate-sample-pack/karoryfer/percussion/bones_down` | Karoryfer Samples, in the Stargate sample pack | The pack's `LICENSE` is CC0 1.0 for all of it |
 
+## The music of the ending
+`game/theme.mp3` (stereo) has no source in `raw/`: it is written for the game as notes in `scripts/make-theme.py` and played by the instruments of the sound font FluidR3_GM by Frank Wen, MIT licence (Debian package `fluid-soundfont-gm`, its `copyright` file). The sound font itself is not in the repo.
+
 ## In `raw/` but not used
 - `MissLavs Sounds/angerdog1`, `beast_or_animal/Growl 2`, `beast_or_animal/Voice 3`: no maker named and no notice of their own, only the collection's CC0. Do not use them.
 - `alvana-sfx/body/heartbeat` (computed by the collection itself), `80-CC0-creature-SFX/breath` (double), `alvana-sfx/footsteps/concrete-003`, `-004` (nearly the same as the others).

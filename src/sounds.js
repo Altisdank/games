@@ -106,6 +106,9 @@ export const LOOP_GAIN = { bed: 0.0864, deep: 0.11, wind: 0.11 };
 // A note: [seconds into the bar, seconds, MIDI note, strength]. low: the recorded string, whose loudest partial is the twelfth,
 // so it goes in octaves on the root and never on the fifth (that would ring a second); mid and tune: computed strings;
 // bell: the clocks strike. k: how strong the bar is; soft: all of it from the second pass on, under the card.
+// The music of the ending is a finished piece (scripts/make-theme.py), in stereo and with its own hall. len: seconds from one
+// round to the next. THEME below is what plays if the file is missing.
+export const MUSIC = { clip: 'theme', len: 60, gain: 0.75, soft: 0.7 };
 export const THEME = { bar: 4, gain: 1, soft: 0.7,
   wrong: { hold: 2.2, slide: 1.8, notes: [[32, 31, 0.8], [44, 43, 0.5]] },   // [from, to, strength]
   bars: [
@@ -158,7 +161,7 @@ export class Sounds {
   // One file at a time, so that it never disturbs the game. Never rejects.
   load(ctx) {
     return this.done ||= (async () => {
-      for (const name of [...CLIPS, ...Object.keys(LOOPS)]) {
+      for (const name of [...CLIPS, ...Object.keys(LOOPS), MUSIC.clip]) {
         try { const b = await decode(ctx, await read(new URL(`${name}.mp3`, BASE))); this.add(ctx, name, b); }
         catch (e) { this.failed.push(name); }
       }
@@ -170,7 +173,7 @@ export class Sounds {
     const d = b.getChannelData(0), lim = 10 ** (-50 / 20); let a = 0, z = d.length - 1;
     while (a < z && Math.abs(d[a]) < lim) a++; while (z > a && Math.abs(d[z]) < lim) z--;
     if (z - a < 100) throw new Error('silent');
-    if (LOOPS[name]) { this.buf.set(name, b); return; }   // a loop is played from inside itself: nothing to trim
+    if (LOOPS[name] || name === MUSIC.clip) { this.buf.set(name, b); return; }   // a loop is played from inside itself, music from where it was: nothing to trim
     a = Math.max(0, a - Math.round(b.sampleRate * 0.001)); z = Math.min(d.length, z + Math.round(b.sampleRate * 0.005));
     const f = ctx.createBuffer(1, z - a, b.sampleRate), g = ctx.createBuffer(1, z - a, b.sampleRate), x = f.getChannelData(0), y = g.getChannelData(0);
     x.set(d.subarray(a, z)); for (let i = 0; i < x.length; i++) y[i] = x[x.length - 1 - i];

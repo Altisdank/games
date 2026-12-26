@@ -54,3 +54,4 @@ Callers use `audio.name?.()`, the scene is called with `?.` too, so each part ru
 - 3.5 s without words while the sky opens (17.6 to 21.2 s). The card comes at 43.6 s, at 58 s with all four beacons.
 - From 33 s a very slow pull back; with four beacons the view rises to the stars again. The save is cleared when the card comes, not before.
 - After the end a mark leads to the nearest beacon that is still dark. The year is not told before the ending any more.
+- The theme is a music box (`scripts/make-theme.py`), chosen by the owner out of three on 2026-12-26; he found the first, computed theme bad. That one plays only if the file is missing.

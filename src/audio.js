@@ -2,7 +2,7 @@
 // those methods still has its computed sound, for when a file is missing or not loaded yet. The plan: design/sound-final.md.
 // Solar zones: a D-dorian pad + cello line + arpeggio whose brightness and tempo follow your speed and Flow.
 // Abyss: the music drains away into a sub drone, radio static and distant knocks.
-import { Sounds, pick, LOOPS, LOOP_RATE, LOOP_GAIN, THEME, RINGS } from './sounds.js';
+import { Sounds, pick, LOOPS, LOOP_RATE, LOOP_GAIN, MUSIC, THEME, RINGS } from './sounds.js';
 import { settings } from './settings.js';
 const mtof = (m) => 440 * Math.pow(2, (m - 69) / 12);
 const CHORDS = [[50, 57, 60, 64, 65], [46, 53, 57, 62, 65], [53, 57, 60, 64, 69], [48, 55, 59, 62, 64]]; // Dm9 Bbmaj7 Fmaj7 Cmaj9
@@ -528,17 +528,23 @@ export class GameAudio {
   endTheme(on) {
     if (!this.started || (on && this.th)) return;
     this.cues = this.cues.filter((c) => c !== this.clock && c !== this.th?.cue); this.clock = null;
-    if (on) { this.ending = true; if (this.stillT <= 0) this.glide(this.restG.gain, 1, 0.1); this.th = { n: 0, cue: null, out: null }; this.themeBar(0); return; }
+    if (on) { this.ending = true; if (this.stillT <= 0) this.glide(this.restG.gain, 1, 0.1); const file = this.sounds?.buf.get(MUSIC.clip); this.th = { n: 0, cue: null, out: null, file, len: file ? MUSIC.len : THEME.bar }; this.themeBar(0); return; }
     if (this.th) this.closeTheme(1.1);
     this.th = null; this.ending = false; this.rings = 0; this.stillT = 0; this.glide(this.restG.gain, 1, 0.3);
   }
-  themeBar(late) { const th = this.th; this.cues.push(th.cue = [THEME.bar + late, (l) => { th.n++; this.themeBar(l); }]); if (!this.paused) this.playBar(-late); }
-  // Fades what is sounding. Its notes end by themselves within a bar.
-  closeTheme(sec) { const o = this.th.out, t = this.ctx.currentTime; this.th.out = null; if (!o) return; o.gain.cancelScheduledValues(0); o.gain.setValueAtTime(o.gain.value, t); o.gain.linearRampToValueAtTime(0, t + sec); }
-  // A pause: the notes cannot be frozen, so they are let go, and what was left of the bar is played when the game goes on.
-  holdTheme(on) { if (on) this.closeTheme(0.2); else this.playBar(THEME.bar - this.th.cue[0]); }
+  themeBar(late) { const th = this.th; this.cues.push(th.cue = [th.len + late, (l) => { th.n++; this.themeBar(l); }]); if (!this.paused) this.playBar(-late); }
+  // Fades what is sounding. Computed notes end by themselves within a bar.
+  closeTheme(sec) { const o = this.th.out, t = this.ctx.currentTime; this.th.out = null; if (!o) return; o.gain.cancelScheduledValues(0); o.gain.setValueAtTime(o.gain.value, t); o.gain.linearRampToValueAtTime(0, t + sec); this.th.src?.stop(t + sec); this.th.src = null; }
+  // A pause: the notes cannot be frozen, so they are let go, and what was left of the bar (or the piece) is played when the game goes on.
+  holdTheme(on) { if (on) this.closeTheme(0.2); else this.playBar(this.th.len - this.th.cue[0]); }
+  playPiece(skip) {
+    const th = this.th, t = this.ctx.currentTime + 0.01, at = Math.max(0, skip); if (at > th.file.duration - 0.1) return;
+    const s = th.src = this.ctx.createBufferSource(), o = th.out = this.ctx.createGain(), v = MUSIC.gain * (th.n ? MUSIC.soft : 1);
+    s.buffer = th.file; s.connect(o); o.connect(this.restG); o.gain.setValueAtTime(at ? 0 : v, t); o.gain.linearRampToValueAtTime(v, t + 0.3); s.start(t, at);
+  }
   // The bar we are in, from `skip` seconds into it.
   playBar(skip) {
+    if (this.th.file) { this.playPiece(skip); return; }
     const th = this.th, now = this.ctx.currentTime + 0.01, t0 = now + 0.09 - skip, i = th.n % THEME.bars.length, b = THEME.bars[i], first = th.n < THEME.bars.length;
     if (!th.out) { th.out = this.ctx.createGain(); th.out.gain.value = THEME.gain; th.out.connect(this.restG); th.out.connect(this.nearSend); }
     const out = th.out, k = b.k * (first ? 1 : THEME.soft);

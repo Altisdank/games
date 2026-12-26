@@ -118,13 +118,13 @@ const COMPUTED = [
 ];
 
 await part('1 files', async () => {
-  const S = await ask('the clip table', () => { const used = new Set(), add = (t) => (typeof t === 'function' ? t() : t).forEach((l) => used.add(l.clip)); for (const e of Object.values(S.EVENTS)) for (let i = 0; i < 12; i++) Array.isArray(e.takes) ? e.takes.forEach(add) : add(e.takes); return { clips: S.CLIPS, loops: Object.keys(S.LOOPS), used: [...used], failed: shared.failed, events: Object.keys(S.EVENTS) }; });
+  const S = await ask('the clip table', () => { const used = new Set(), add = (t) => (typeof t === 'function' ? t() : t).forEach((l) => used.add(l.clip)); for (const e of Object.values(S.EVENTS)) for (let i = 0; i < 12; i++) Array.isArray(e.takes) ? e.takes.forEach(add) : add(e.takes); return { clips: S.CLIPS, loops: Object.keys(S.LOOPS), music: S.MUSIC.clip, used: [...used], failed: shared.failed, events: Object.keys(S.EVENTS) }; });
   if (S) {
-    const dir = path.join(root, 'assets/audio/game'), files = fs.readdirSync(dir).map((n) => n.replace('.mp3', '')), size = fs.readdirSync(dir).reduce((s, n) => s + fs.statSync(path.join(dir, n)).size, 0), all = [...S.clips, ...S.loops];
+    const dir = path.join(root, 'assets/audio/game'), files = fs.readdirSync(dir).map((n) => n.replace('.mp3', '')), size = fs.readdirSync(dir).reduce((s, n) => s + fs.statSync(path.join(dir, n)).size, 0), all = [...S.clips, ...S.loops, S.music];
     check(!S.failed.length, `all ${all.length} files load and decode ${S.failed.join(' ')}`);
     check(files.every((n) => all.includes(n)) && all.every((n) => files.includes(n)), 'the folder holds exactly the clips in the table');
     check(S.used.every((c) => S.clips.includes(c)) && S.clips.every((c) => S.used.includes(c)), `every clip is used, and every clip used is loaded ${S.clips.filter((c) => !S.used.includes(c))}`);
-    check(size < 1.5e6, `size ${(size / 1024).toFixed(0)} kB (limit 1.5 MB)`);
+    check(size < 1.75e6, `size ${(size / 1024).toFixed(0)} kB (limit 1.75 MB, half of it the music)`);
     const missing = S.events.filter((k) => !CASES.some((c) => c[0] === k)); check(!missing.length, `every event in the table is measured ${missing}`);
   }
   // Each build by itself: the finished files and nothing else under assets/.
@@ -470,6 +470,11 @@ await part('13 the ending', async () => {
   for (const [n, t] of Object.entries(r.theme)) {
     const top = Math.max(...t.bars), jump = Math.max(...t.curve.slice(1).map((v, i) => Math.abs(v - t.curve[i])));
     console.log(`      the theme alone, ${n}, every bar: ${t.bars.map(f).join(' ')}\n      every second: ${list(t.curve)}`);
+    if (n === 'files') {   // the finished piece: quiet at first, highest before it comes home, a last note, a rest, and round again
+      check(t.loud < -15 && t.loud > -20 && t.peak < -4, `  the music box: loudest ${f(t.loud)} (laptop ${f(t.lap)}), peak ${f(t.peak)}`);
+      check(Math.max(...t.bars.slice(0, 15)) === Math.max(...t.bars.slice(5, 9)) && t.bars[0] < top - 6 && t.bars[13] < top - 6 && Math.min(...t.curve.slice(0, 52)) > -45 && t.curve[61] > -50, `  it grows, falls to rest at 58 s and begins again at 60, without holes before that (lowest ${f(Math.min(...t.curve.slice(0, 52)))})`);
+      check(t.home > 0.8, `  home when the card comes: ${(t.home * 100).toFixed(0)} % is C, E and G (${t.homeAll.join(' ')})`); continue;
+    }
     check(t.loud < -18 && t.loud > -27 && t.peak < -6, `  loudest ${f(t.loud)} (laptop ${f(t.lap)}, its first bar ${f(t.lapStart)}), peak ${f(t.peak)}`);
     check(t.bars[5] > t.bars[1] + 3 && Math.max(...t.bars.slice(0, 10)) === Math.max(...t.bars.slice(3, 7)) && t.bars[9] < top - 3 && t.bars[15] < t.bars[5] - 2, '  it grows to its fourth to seventh bar, sinks again, and is softer the second time round');
     check(Math.min(...t.curve) > -48 && jump < 7, `  no holes: never under ${f(Math.min(...t.curve))}, at most ${f(jump)} dB from one second to the next`);
@@ -482,7 +487,7 @@ await part('13 the ending', async () => {
   const [h0, h1] = r.pause.held; check(r.pause.during < -60 && h0[0] === h1[0] && Math.abs(h0[1] - h1[1]) < 0.5 && Math.min(...r.pause.after) > r.pause.before - 12, `a pause of 11 s: ${f(r.pause.before)}, ${f(r.pause.during)} while it lasts, then ${list(r.pause.after)}; bar ${h0[0] + 1} with ${h0[1].toFixed(1)} s left, after it bar ${h1[0] + 1} with ${h1[1].toFixed(1)}`);
   check(r.vol.muted < -80 && r.vol.back > r.vol.before - 5 && Math.abs(r.half + 12) < 0.5, `muted ${f(r.vol.muted)}, and back ${f(r.vol.before)} -> ${f(r.vol.back)}; half volume ${f(r.half)} dB`);
   check(r.skip > -45 && r.running && !r.maze[0] && !r.maze[1] && !r.maze[2] && r.maze[3] === 0, `skipped in the silence: the theme plays (${f(r.skip)}); a new game in the maze ends it`);
-  check(r.left.live === 0 && r.left.cues === 0 && r.left.made > 500 && r.left.rest > 0.99 && !r.left.th && !r.left.clock, `five endings: ${r.left.made} sources started, ${r.left.live} left, ${r.left.cues} timers left`);
+  check(r.left.live === 0 && r.left.cues === 0 && r.left.made > 250 && r.left.rest > 0.99 && !r.left.th && !r.left.clock, `five endings: ${r.left.made} sources started, ${r.left.live} left, ${r.left.cues} timers left`);
   check(r.cold === true, `before the sound is started: ${r.cold === true ? 'nothing happens' : r.cold}`);
   check(r.worst.peak < -1 && r.worstBare.peak < -1 && !r.worst.bad, `all of it at once: ${f(r.worst.lufs)}, peak ${f(r.worst.peak)}; no files ${f(r.worstBare.lufs)}, ${f(r.worstBare.peak)}`);
 });
@@ -500,7 +505,7 @@ await part('14 files that fail', async () => {
       // files that cannot be decoded, and files that decode to silence: quiet, and everything still answers
       const broken = new S.Sounds(); await broken.load({ decodeAudioData: () => Promise.reject(new Error('no')) });
       const silent = new S.Sounds(); await silent.load({ decodeAudioData: (data, ok) => ok(new AudioBuffer({ length: 4800, sampleRate: SR })) });
-      console.warn = say; const all = S.CLIPS.length + Object.keys(S.LOOPS).length;
+      console.warn = say; const all = S.CLIPS.length + Object.keys(S.LOOPS).length + 1;   // and the music
       out.broken = broken.failed.length === all && broken.buf.size === 0; out.silent = `${silent.failed.length} of ${all} refused, ${silent.buf.size} kept`; out.silentOk = silent.failed.length === all && silent.buf.size === 0;
       // never the same take twice in a row, over several
       const order = []; for (let i = 0; i < 60; i++) order.push(S.pick('drip')[0][0].clip); out.repeat = order.some((c, i) => c === order[i - 1]);
