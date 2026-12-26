@@ -7,13 +7,12 @@ import { MazeRun } from './mazeRun.js';
 import { CHECKPOINTS, ROWS } from './maze.js';
 import { TUNE } from './tuning.js';
 import { settings } from './settings.js';
-import { lineTime } from './hud.js';
 import { clamp, sstep, damp, angleLerp } from './util.js';
 import { tr, onLang } from './i18n.js';
 
 const $ = (id) => document.getElementById(id);
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
-const seen = new THREE.Vector3(), away = new THREE.Vector3(), gaze = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), caveFog = new THREE.Color(), black = new THREE.Color(0);
+const seen = new THREE.Vector3(), away = new THREE.Vector3(), gaze = new THREE.Vector3(), seat = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), caveFog = new THREE.Color(), black = new THREE.Color(0);
 
 // The same nudges for touch screens, where there are no keys to name.
 const TOUCH_HINTS = {
@@ -42,27 +41,30 @@ const HINTS = {
 };
 
 // The last words, each at its moment or as soon after it as the one before has been read:
-// [seconds after finish(), speaker, Swedish, English]. The moments are those of design/ending.md.
+// [seconds after finish(), speaker, Swedish, English, how it stands (hud.radio)]. The moments are those of design/ending.md.
 const ENDING = [
-  [5.8, 'VESPER', 'Den är hemma. Var stilla … den vaknar.', 'It is home. Hold still … it is waking.'],
-  [13.4, 'LAMPLIGHTER', 'En av dem klättrade med dig hela vägen upp. Nu är den borta.', 'One of them climbed all the way up with you. It is gone now.'],
-  [19, 'VESPER', 'Det finns stjärnor bakom havet. Dem hade jag glömt.', 'There are stars behind the sea. I had forgotten them.'],
-  [24, 'LAMPLIGHTER', 'Fråga henne nu, flygare. Fråga vilket år det är.', 'Ask her now, Drifter. Ask her what year it is.'],
-  [29, 'VESPER', 'Samma vinter som när du somnade. Alltid … nej. Min klocka började gå.', 'The winter you fell asleep. It is always … no. My clock just moved.'],
-  [35, 'LAMPLIGHTER', 'Klockorna stannade den vintern, och vi med dem. Du gick vidare. Nu går tiden igen.', 'The clocks stopped that winter, and so did we. You walked on. Now time runs again.'],
+  [5.8, 'VESPER', 'Den är hemma. Håll dig stilla … den vaknar.', 'It is home. Hold still … it is waking.', { secs: 4.2 }],
+  [13.4, 'LAMPLIGHTER', 'En av dem klättrade med dig hela vägen upp. Nu är den borta.', 'One of them climbed all the way up with you. It is gone now.', { secs: 3.7 }],
+  // nobody speaks while the sky opens
+  [21.2, 'VESPER', 'Det finns stjärnor bakom havet. Dem hade jag glömt.', 'There are stars behind the sea. I had forgotten them.', { secs: 4.2 }],
+  [25, 'LAMPLIGHTER', 'Fråga henne nu, flygare. Fråga vilket år det är.', 'Ask her now, Drifter. Ask her what year it is.', { secs: 4.2 }],
+  [30, 'VESPER', 'Samma vinter som du somnade. Det är alltid … nej. Nu går min klocka.', 'The winter you fell asleep. It is always … no. My clock just moved.', { secs: 5.6 }],
+  [35, 'LAMPLIGHTER', 'Klockorna stannade den vintern, och vi med dem. Bara du vaknade. Nu går tiden igen.', 'The clocks stopped that winter, and so did we. Only you woke. Now time runs again.', { secs: 6.7 }],
 ];
-// Only with all four memory beacons: what they remember.
+// Only with all four memory beacons: what they remember. The voice nobody knew gets its name.
 const BEACONS = [
-  [0, 'VESPER', 'Fyrarna minns det jag hade glömt. Året är 2480. Du har sovit i fyrtio vintrar.', 'The beacons remember what I forgot. It is 2480. You slept for forty winters.'],
-  [0, 'LAMPLIGHTER', 'De kallade mig Lykttändaren. Jag tände fyrarna och gick ner före dig. Jag kom aldrig upp.', 'They called me the Lamplighter. I lit the beacons, and went down before you. I never came up.'],
+  [0, 'VESPER', 'Fyrarna minns det jag hade glömt. Året är 2480. Du har sovit i fyrtio vintrar.', 'The beacons remember what I forgot. It is 2480. You slept for forty winters.', { secs: 6.4 }],
+  [0, 'LAMPLIGHTER', 'De kallade mig Lykttändaren. Jag tände fyrarna och gick ner före dig. Jag kom aldrig upp.', 'They called me the Lamplighter. I lit the beacons, and went down before you. I never came up.', { secs: 7.2, as: ['Lykttändaren', 'Lamplighter'] }],
 ];
+const CRY_AFTER = 0.5;         // seconds from the drop to the cry: the shape is nearest just after it
 const PAUSE = 0.4;             // seconds of quiet between two lines
 const FALL = [10.3, 13.3];     // nobody speaks while the thing in the chains falls
 const CARD_AT = 36;            // the card never comes before this, unless it is asked for
 const SKIP_AFTER = 3, SKIP_WITHIN = 3, CARD_REST = 0.8;   // CARD_REST: a press this soon after the card came was not meant for it
 const BERTH = [29, -2], EYE = [50, 8];   // metres from the Core Anchor and above its middle
 const NOSE = 3.5;              // metres from the middle of the skiff to its nose
-const LOOK_UP = 24, LOOK_DOWN = 11;   // metres the gaze leaves the middle of the anchor: up as the sky opens (the anchor stays at the foot of the picture), down after the fall
+const LOOK_UP = 24;            // metres the gaze lifts from the middle of the anchor as the sky opens (the anchor stays at the foot of the picture)
+const DRAW_BACK = { from: 33, secs: 40, out: 36, up: 7 };   // the eye draws slowly away once the sky is open, on under the card
 // The black after a catch: down to the retry, and up again (seconds).
 const BLACK = 0.7, LIFT = 1.1;
 // Seconds a line of advice asks to stay up: a moment to find it, then every word at a calm pace.
@@ -127,7 +129,7 @@ export class Story {
     this.hollow = buildHollow(this.scene);
     this.hatch = buildHatch(this.scene, this.world.relic.pos);
     this.finale = buildFinale(this.scene, { mend: (k) => this.world.mend?.(k) });
-    this.finale.onBeat = (name, i, pos) => this.beat(name, i, pos);
+    this.finale.onBeat = (name, i) => this.beat(name, i);
     this.maze = new MazeRun({ hollow: this.hollow, foot: this.foot, audio: this.audio, hud: this.hud, mobile: this.mobile });
     this.scene.add(this.foot.line);
     this.taught = new Set(); this.teachT = 0; this.teachText = '';
@@ -231,27 +233,34 @@ export class Story {
 
   finish() {
     const { G, skiff, hud, finale } = this, { goal } = finale;
-    G.won = true; if (G.mode === 'solo' && (!this.left || this.leftSaved)) clearRun();
-    this.last = { t: 0, line: 0, free: 0, hush: false, armed: -1, card: false, cardT: 0, secs: Math.floor(G.time - G.startTime) };
-    hud.queue.length = 0; hud.radioT = Math.min(hud.radioT, 1.6);   // what is being said is cut short, and then it is quiet
+    G.won = true;   // the saved run stays until the card: who loses the page before that flies up again
+    this.last = { t: 0, line: 0, free: 0, hush: false, armed: -1, card: false, cardT: 0, cry: Infinity, secs: Math.floor(G.time - G.startTime) };
+    hud.toastClear?.(); hud.queue.length = 0; hud.radioT = Math.min(hud.radioT, 1.6);   // what is being said is cut short, and then it is quiet
     // Until the card has been closed: a berth for the skiff before the anchor, on the side it came from, and a place for
-    // the eye behind it. A friend who hangs there already has the berth: the next one lies beside him.
+    // the eye behind it.
     away.subVectors(skiff.pos, goal).setY(0); if (away.length() < 4) away.set(Math.sin(skiff.yaw || 0), 0, Math.cos(skiff.yaw || 0));
-    away.normalize();
-    const out = (d, up) => goal.clone().addScaledVector(away, d).setY(goal.y + up), friends = this.friends?.() || [];
-    for (let k = 0; k < 12 && friends.some((p) => p.distanceTo(out(...BERTH)) < 9); k++) away.applyAxisAngle(UP, 0.35);
-    const berth = out(...BERTH), flown = G.phase === 'drive';
-    if (flown) this.ending = { berth, eye: out(...EYE) };
-    finale.start?.({ from: flown ? out(BERTH[0] - NOSE, BERTH[1]) : skiff.pos.clone(), calm: settings.calm });
+    const flown = G.phase === 'drive', at = { berth: new THREE.Vector3(), eye: new THREE.Vector3(), away: away.clone().normalize() };
+    this.settle(at);
+    if (flown) this.ending = at;
+    finale.start?.({ from: flown ? at.berth.clone().addScaledVector(at.away, -NOSE) : skiff.pos.clone(), calm: settings.calm });
+  }
+  // A friend who hangs at the berth has it: the next one lies beside it. Two who come side by side turn opposite ways:
+  // of any two the same one goes first on both machines (main.js).
+  settle(at) {
+    const { goal } = this.finale, friends = this.friends?.() || [], turn = friends.some((f) => f.first) ? -0.35 : 0.35;
+    const out = (v, [d, up]) => v.copy(goal).addScaledVector(at.away, d).setY(goal.y + up);
+    out(at.berth, BERTH);
+    for (let k = 0; k < 18 && friends.some((f) => f.pos.distanceTo(at.berth) < 9); k++) { at.away.applyAxisAngle(UP, turn); out(at.berth, BERTH); }
+    out(at.eye, EYE);
   }
   // One moment of the ceremony has come (finale.js): its sound, and the jolt it gives the view.
-  beat(name, i, pos) {
+  beat(name, i) {
     if (!this.last || this.last.card) return;
     const a = this.audio;
     if (name === 'leave') a.shardLeave?.();
     else if (name === 'home') a.shardHome?.();
     else if (name === 'ring') { a.ringLock?.(i); this.onJolt?.(0.35 + 0.15 * i); }
-    else if (name === 'drop') { a.endFall?.(this.panTo(pos)); this.onJolt?.(0.7); }
+    else if (name === 'drop') { this.last.cry = this.last.t + CRY_AFTER; this.onJolt?.(0.7); }
     else if (name === 'beam') a.beamLight?.();
     else if (name === 'sky') a.endTheme?.(true);
   }
@@ -264,13 +273,14 @@ export class Story {
       if ($('endcard').classList.contains('show')) return;
       this.last = this.ending = null; this.audio.endTheme?.(false); return;   // the card is closed: the skiff is the player's again, and the music of the flight, whether the theme began or not
     }
+    if (L.t >= L.cry) { L.cry = Infinity; this.audio.endFall?.(this.panTo(this.finale.look)); }
     if (!L.hush && L.t >= FALL[0]) { L.hush = true; hud.radioClear?.(FALL[1] - FALL[0]); L.free = FALL[1]; }
     if (L.t < L.free) return;
     const n = L.line - ENDING.length, line = ENDING[L.line] || (G.beacons >= 4 && BEACONS[n]);
     if (line) {
       const [at, ...words] = line; if (L.t < at) return;
-      if (n >= 0) this.told = true;
-      L.line++; hud.radio(...words); L.free = L.t + lineTime(tr(words[1], words[2])) + PAUSE;
+      if (n >= 0) { this.told = true; L.beacons ??= L.t; }
+      L.line++; hud.radio(...words); L.free = L.t + words[3].secs + PAUSE;
     } else if (L.t >= CARD_AT) this.showCard();
   }
   // Enter or a tap while the ending runs: the first one says how, the second goes to the card.
@@ -283,28 +293,38 @@ export class Story {
   }
   // Just come: a press that was on its way, or one too many, must not close it unread.
   get cardFresh() { const L = this.last; return !!L?.card && L.t - L.cardT < CARD_REST; }
-  showCard() { const L = this.last; L.card = true; L.cardT = L.t; this.cardText(); $('endcard').classList.add('show'); }
+  showCard() {
+    const L = this.last; L.card = true; L.cardT = L.t; this.cardText(); $('endcard').classList.add('show');
+    if (this.G.mode === 'solo' && (!this.left || this.leftSaved)) clearRun();
+  }
   cardText() {
-    const { G, last: { secs } } = this, dark = 4 - G.beacons;
+    const { G, last: { secs } } = this, dark = 4 - G.beacons, why = tr(' Tillsammans vet de fyra vilket år det är.', ' Together the four know what year it is.');
     $('end-time').textContent = `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`;
     $('end-caught').textContent = this.caughtCount;
     $('end-beacons').textContent = tr(`${G.beacons} av 4`, `${G.beacons} of 4`);
     $('end-dark').textContent = dark <= 0 ? tr('Alla fyra minnesfyrar lyser, och de minns.', 'All four memory beacons are lit, and they remember.')
-      : dark === 1 ? tr('En minnesfyr är fortfarande släckt.', 'One memory beacon is still dark.')
-        : tr(`${['', '', 'Två', 'Tre', 'Alla fyra'][dark]} minnesfyrar är fortfarande släckta.`, `${['', '', 'Two', 'Three', 'All four'][dark]} memory beacons are still dark.`);
+      : (dark === 1 ? tr('En minnesfyr är fortfarande släckt.', 'One memory beacon is still dark.')
+        : tr(`${['', '', 'Två', 'Tre', 'Alla fyra'][dark]} minnesfyrar är fortfarande släckta.`, `${['', '', 'Two', 'Three', 'All four'][dark]} memory beacons are still dark.`)) + why;
   }
-  // Where the eye looks while the anchor has the view: at its middle, a little down after what falls, up as the sky
-  // opens, and back before the card. Reduced motion: cuts, and nothing for the fall.
+  // Where the eye looks while the anchor has the view: at its middle, after what falls (the scene knows where that is),
+  // up as the sky opens and again while the beacons speak, and back before the card. Reduced motion: two cuts, for the sky.
   gazeAt(dt, calm) {
     const L = this.last, t = L && !L.card ? L.t : 0;
-    const up = calm ? +(t > 14.5 && t < 32) : sstep(14, 18, t) * (1 - sstep(31, 35, t)), down = calm ? 0 : sstep(10.6, 11.4, t) * (1 - sstep(12, 13.4, t));
-    const want = up * LOOK_UP - down * LOOK_DOWN;
-    if (!calm && t > 10.6 && t < 14 && this.finale.look) return gaze.copy(this.finale.look);   // the scene knows where the falling thing is
+    const up = calm ? +(t > 14.5 && t < 32) : sstep(14, 18, t) * (1 - sstep(31, 35, t)), b = !calm && t && L.beacons ? t - L.beacons : 0;
+    const want = Math.max(up, sstep(0, 4.5, b) * (1 - sstep(10, 14, b))) * LOOK_UP;
+    if (!calm && t > 10.6 && t < 14 && this.finale.look) return gaze.copy(this.finale.look);
     this.lift = calm ? want : damp(this.lift, want, 4, dt);
     return gaze.copy(this.finale.goal).setY(this.finale.goal.y + this.lift);
   }
+  // Where the eye is: its place behind the berth, drawing very slowly back at the end.
+  eyeAt(calm) {
+    const { eye, away: d } = this.ending, k = calm || !this.last ? 0 : sstep(DRAW_BACK.from, DRAW_BACK.from + DRAW_BACK.secs, this.last.t);
+    return seat.copy(eye).addScaledVector(d, DRAW_BACK.out * k).setY(eye.y + DRAW_BACK.up * k);
+  }
   // The skiff glides to its berth and stops there, its nose to the anchor.
   moor(dt) {
+    // A friend who goes first may still be on the way in: until the shard leaves, make room.
+    if (this.last?.t < 3 && this.friends?.().some((f) => f.first && f.pos.distanceTo(this.ending.berth) < 9)) this.settle(this.ending);
     const { skiff: s, ending: { berth }, finale: { goal } } = this, w = 2.2, vx = s.vel.x, vz = s.vel.z;
     s.vel.x += (w * w * (berth.x - s.pos.x) - 2 * w * vx) * dt; s.vel.z += (w * w * (berth.z - s.pos.z) - 2 * w * vz) * dt;
     s.alt = damp(s.alt, berth.y, 1.5, dt); s.yaw = angleLerp(s.yaw, Math.atan2(s.pos.x - goal.x, s.pos.z - goal.z), 1 - Math.exp(-2 * dt));
@@ -347,10 +367,14 @@ export class Story {
   context(g) {
     const { G, world, foot, skiff, mobile: m } = this;
     if (this.last) return !this.last.card && this.last.t <= this.last.armed ? (m ? tr('Tryck igen för att hoppa över', 'Tap again to skip') : tr('Tryck igen för att hoppa över', 'Press again to skip')) : '';   // the skiff flies itself: no keys to name
+    // After the end the marker leads to a beacon still dark (main.js); it is seen only when it has been scanned.
+    if (G.won && world.hiddens.some((h) => h.kind === 'beacon' && !h.revealed && !h.taken && h.mesh?.position.distanceTo(G.phase === 'foot' ? foot.pos : skiff.pos) < 60))
+      return m ? tr('En släckt fyr är nära. Tryck på <b>Skanna</b>', 'A dark beacon is near. Tap <b>Scan</b>') : tr('En släckt fyr är nära. Tryck <b>Q</b> för att skanna', 'A dark beacon is near. Press <b>Q</b> to scan');
     if (G.phase === 'cockpit') return m ? tr('Tryck på de tre tändspakarna', 'Tap the three ignition levers') : tr('Dra i tändspakarna: klicka på dem eller tryck <b>1</b> <b>2</b> <b>3</b>', 'Pull the ignition levers: click them or press <b>1</b> <b>2</b> <b>3</b>');
     if (G.phase === 'drive') {
       if (G.cam === 'cockpit') return m ? tr('För spaken framåt för att starta', 'Push the stick forward to launch') : tr('Håll in <b>W</b> för att starta', 'Hold <b>W</b> to launch');
-      if (g.key === 'flight') return m ? tr('<b>Upp</b> och <b>Ner</b> styr höjden', '<b>Up</b> and <b>Down</b> set your height') : tr('<b>WASD</b> flyg, <b>mellanslag</b> stig, <b>C</b> sjunk', '<b>WASD</b> fly, <b>space</b> climb, <b>C</b> sink');
+      // Told until the first ring of the way up: after it something hangs in the chains, just where these words stand.
+      if (g.key === 'flight') return this.way > 0 || skiff.pos.distanceTo(this.finale.goal) < 210 ? '' : m ? tr('<b>Upp</b> och <b>Ner</b> styr höjden', '<b>Up</b> and <b>Down</b> set your height') : tr('<b>WASD</b> flyg, <b>mellanslag</b> stig, <b>C</b> sjunk', '<b>WASD</b> fly, <b>space</b> climb, <b>C</b> sink');
       if (skiff.stalled && skiff.speed < 9) return m ? tr('Magnetdimman har stoppat motorn. Tryck på <b>Kliv ut</b>', 'The EM fog has stalled the drive. Tap <b>Exit</b>') : tr('Magnetdimman har stoppat motorn. Tryck <b>E</b> för att kliva ut', 'The EM fog has stalled the drive. Press <b>E</b> to step out');
       if (world.crystals.some((c) => c.alive && skiff.pos.z - c.pos.z > 0 && skiff.pos.z - c.pos.z < 70 && Math.abs(skiff.pos.x - c.pos.x) < 14))
         return m ? tr('Tryck på <b>Ljudstöt</b> för att krossa glaset', 'Tap <b>Sonic</b> to break the glass') : tr('Tryck <b>X</b> eller klicka för att krossa glaset', 'Press <b>X</b> or click to break the glass');

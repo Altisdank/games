@@ -38,9 +38,6 @@ export const RADIO_SCRIPT = {
 const KEEP = { entrance: 'maze', hollow: 'relic' };
 const STORY = new Set(Object.values(RADIO_SCRIPT).flat());
 
-// Seconds a radio line stands: a moment to find it, then a calm pace.
-export const lineTime = (text) => 2.2 + text.length * 0.055;
-
 // Writes a text only when it changed: setting the same text again still costs the browser a new layout.
 export function setText(e, t) { if (e.shownText !== t) { e.shownText = t; e.textContent = t; } }
 
@@ -57,7 +54,8 @@ export class Hud {
     this.radioT = Math.min(this.radioT, 1.6);
   }
   // A single extra line (hints); never cuts off a story beat.
-  radio(who, sv, en) { this.queue.push([who, sv, en]); }
+  // how: { secs: how long it stands, as: [Swedish, English] another name for who speaks }.
+  radio(who, sv, en, how) { this.queue.push([who, sv, en, how]); }
   // A new try: the box goes, and hints given before it with it. Story lines not yet said are kept. Nobody speaks for `secs` seconds.
   radioClear(secs = 0) {
     this.queue = [...(this.radioT > 0 ? [this.line] : []), ...this.queue].filter((l) => STORY.has(l));   // one cut off in the middle is said again
@@ -132,6 +130,7 @@ export class Hud {
   }
   // secs: a long line asks for more time.
   toast(t, secs = 4.5) { const e = $('toast'); e.textContent = t; e.style.animationDuration = secs + 's'; e.classList.remove('show'); void e.offsetWidth; e.classList.add('show'); }
+  toastClear() { $('toast').classList.remove('show'); }
   objective(t) { if (t !== this.objectiveText) { this.objectiveText = t; setText($('objective'), t); } }
 
   update(dt, s) {
@@ -143,10 +142,10 @@ export class Hud {
     if (!hush && this.radioT <= 0) {
       const next = wait ? null : this.queue.shift();
       if (next) {
-        this.line = next; const [who, sv, en] = next, sp = SPEAKERS[who], text = tr(sv, en);
+        this.line = next; const [who, sv, en, how = {}] = next, sp = SPEAKERS[who], text = tr(sv, en);
         $('radio').classList.add('show'); $('radio').style.color = sp.color;
-        setText($('radio-who'), tr(sp.sv, sp.en)); setText($('radio-text'), text);
-        this.audio.voice(who, text.length); this.radioT = lineTime(text);
+        setText($('radio-who'), tr(...(how.as || [sp.sv, sp.en]))); setText($('radio-text'), text);
+        this.audio.voice(who, text.length); this.radioT = how.secs || 2.2 + text.length * 0.055;
       } else if (this.radioT < -0.5) $('radio').classList.remove('show');
     }
     for (const id in this.cues) if ((this.cues[id] -= dt) <= 0) {
