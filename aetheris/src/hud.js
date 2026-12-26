@@ -10,9 +10,10 @@ export const SPEAKERS = {
   LAMPLIGHTER: { sv: 'Okänd röst, 4,1 kHz', en: 'Unknown voice, 4.1 kHz', color: '#9fb7ad' },
 };
 
+// Vesper's clock stopped the winter the player fell asleep: she never speaks of the years since. The ending says it.
 // Story beats. Each fires once when its condition first becomes true. [speaker, Swedish, English]
 export const RADIO_SCRIPT = {
-  wake: [['VESPER', 'Nu stiger vindarna … där är du ju. Fyrtio vintrar i dvala, och du är fortfarande täckt av frost.', 'Thermals rising … there you are. Forty winters asleep and the frost still likes you.'], ['VESPER', 'Tre spakar på panelen, från vänster till höger. Väck svävaren försiktigt.', 'Three switches on the dash. Left to right. Wake her gently.']],
+  wake: [['VESPER', 'Nu stiger vindarna … där är du ju. En enda natts sömn, och frosten har redan fått fäste.', 'Thermals rising … there you are. One night asleep, and the frost already likes you.'], ['VESPER', 'Tre spakar på panelen, från vänster till höger. Väck svävaren försiktigt.', 'Three switches on the dash. Left to right. Wake her gently.']],
   ignite: [['VESPER', 'Svävmotorn sjunger. Porten är öppen, flygare. Kanjonen har väntat på dig.', 'Hover-drive is singing. The door is open, Drifter. The canyon has been waiting for you.']],
   launch: [['VESPER', 'Titta upp. Där har du Stilla havet, eller det som är kvar av det. Stirra inte. Flyg.', 'Look up. That is the Pacific, what is left of it. Don\'t stare. Fly.']],
   gate: [['VESPER', 'Resonansportar. Flyg igenom dem så börjar svävaren sjunga. Vi kallar det flöde. Spara det tills vägen är fri.', 'Resonance gates. Thread them and the skiff starts to sing. We call that Flow. Spend it when the road opens.']],
@@ -24,7 +25,7 @@ export const RADIO_SCRIPT = {
   trench: [['LAMPLIGHTER', 'De flesta här nere har inga ögon. Men de har tålamod. De väntar under staden.', 'Most of them have no eyes down here. They have patience. They wait under the city.']],
   stall: [['VESPER', 'Magnetdimma, motorn är död. Härifrån får du gå. Ta facklan.', 'EM fog, the drive is dead. On foot from here. Take the torch.'], ['LAMPLIGHTER', 'Eld är tyst. Men den syns.', 'Fire is quiet. But it can be seen.']],
   fissure: [['LAMPLIGHTER', 'Vägen finns kvar, den syns bara inte. Skicka ut ett ljud, så svarar den.', 'The road is still there. It just forgot how to be seen. Ask it with sound.']],
-  relic: [['VESPER', 'Där är den. Ankarskärvan, den första nyckeln till kärnankaret. Ta med den hem, så …', 'That\'s it. The Anchor Shard, first key to the Core Anchor. Bring it home and …'], ['LAMPLIGHTER', 'Fråga henne vilket år hon tror att det är, flygare.', 'Ask her what year she thinks it is, Drifter.']],
+  relic: [['VESPER', 'Där är den. Ankarskärvan, biten som fattas i kärnankaret. Ta med den hem, så …', 'That\'s it. The Anchor Shard, the piece the Core Anchor is missing. Bring it home and …'], ['LAMPLIGHTER', 'Fråga henne vilket år hon tror att det är, flygare.', 'Ask her what year she thinks it is, Drifter.']],
   hollow: [['VESPER', 'Du är under staden. Håll i repet och svinga dig över. Det sitter krokar ovanför dig.', 'You are under the city. Hold the rope and swing across. I see hooks above you.']],
   entrance: [['LAMPLIGHTER', 'Stanna. Lyssna. Något här nere andas.', 'Stop. Listen. Something down here is breathing.']],
   maze: [['LAMPLIGHTER', 'Det finns två sorter här nere. De som har ögon ser din eld. De andra hör dina steg.', 'Two kinds down here. The ones with eyes see fire. The ones without hear feet.'], ['LAMPLIGHTER', 'Ljus syns. Ljud hörs. Kasta en sten, så går de dit i stället.', 'Light is seen. Noise is heard. A stone can talk for you.']],
@@ -53,7 +54,8 @@ export class Hud {
     this.radioT = Math.min(this.radioT, 1.6);
   }
   // A single extra line (hints); never cuts off a story beat.
-  radio(who, sv, en) { this.queue.push([who, sv, en]); }
+  // how: { secs: how long it stands, as: [Swedish, English] another name for who speaks }.
+  radio(who, sv, en, how) { this.queue.push([who, sv, en, how]); }
   // A new try: the box goes, and hints given before it with it. Story lines not yet said are kept. Nobody speaks for `secs` seconds.
   radioClear(secs = 0) {
     this.queue = [...(this.radioT > 0 ? [this.line] : []), ...this.queue].filter((l) => STORY.has(l));   // one cut off in the middle is said again
@@ -128,6 +130,7 @@ export class Hud {
   }
   // secs: a long line asks for more time.
   toast(t, secs = 4.5) { const e = $('toast'); e.textContent = t; e.style.animationDuration = secs + 's'; e.classList.remove('show'); void e.offsetWidth; e.classList.add('show'); }
+  toastClear() { $('toast').classList.remove('show'); }
   objective(t) { if (t !== this.objectiveText) { this.objectiveText = t; setText($('objective'), t); } }
 
   update(dt, s) {
@@ -139,10 +142,10 @@ export class Hud {
     if (!hush && this.radioT <= 0) {
       const next = wait ? null : this.queue.shift();
       if (next) {
-        this.line = next; const [who, sv, en] = next, sp = SPEAKERS[who], text = tr(sv, en);
+        this.line = next; const [who, sv, en, how = {}] = next, sp = SPEAKERS[who], text = tr(sv, en);
         $('radio').classList.add('show'); $('radio').style.color = sp.color;
-        setText($('radio-who'), tr(sp.sv, sp.en)); setText($('radio-text'), text);
-        this.audio.voice(who, text.length); this.radioT = 2.2 + text.length * 0.055;
+        setText($('radio-who'), tr(...(how.as || [sp.sv, sp.en]))); setText($('radio-text'), text);
+        this.audio.voice(who, text.length); this.radioT = how.secs || 2.2 + text.length * 0.055;
       } else if (this.radioT < -0.5) $('radio').classList.remove('show');
     }
     for (const id in this.cues) if ((this.cues[id] -= dt) <= 0) {

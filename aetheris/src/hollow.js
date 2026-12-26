@@ -579,42 +579,4 @@ export function buildHatch(scene, relicPos) {
   return { group: g, pos };
 }
 
-// The final goal: the Core Anchor, a floating stone keel in brass rings high over the canyon,
-// and the way up to it: iron hoops with pennants and a lantern on each.
-export function buildFinale(scene) {
-  const g = new THREE.Group(); g.visible = false; scene.add(g);
-  const at = (z, y) => new THREE.Vector3(centerX(z), y, z);
-  const path = [at(-300, 24), at(-230, 46), at(-165, 70)], goal = at(-90, 98);
-  const iron = patchScan(new THREE.MeshStandardMaterial({ color: 0x4a3a30, metalness: 0.6, roughness: 0.55, flatShading: true }));
-  const brass = patchScan(new THREE.MeshStandardMaterial({ color: 0xb9823f, metalness: 0.85, roughness: 0.35 }));
-  const stone = patchScan(new THREE.MeshStandardMaterial({ color: 0xd8cdb4, roughness: 0.9, flatShading: true }), { tri: { side: rockTexture(41, { size: 256 }), scale: 0.1 } });
-  const cloth = new THREE.MeshStandardMaterial({ color: 0xdcd3bc, roughness: 0.95, side: THREE.DoubleSide });
-  const wayGeo = new THREE.TorusGeometry(8, 0.45, 6, 44), pen = new THREE.PlaneGeometry(1.1, 3, 1, 3).translate(0, -1.5, 0);
-  const lamps = [], pennants = [];
-  for (const p of path) {
-    const r = new THREE.Group(); r.position.copy(p); g.add(r);
-    r.add(new THREE.Mesh(wayGeo, iron));
-    for (let k = -2; k <= 2; k++) { const a = Math.PI / 2 + k * 0.3, m = new THREE.Mesh(pen, cloth); m.position.set(Math.cos(a) * 8, Math.sin(a) * 8 - 0.3, 0); r.add(m); pennants.push(m); }
-    lamps.push({ x: p.x, y: p.y + 8.9, z: p.z, s: 2 });
-  }
-  const core = new THREE.Group(); core.position.copy(goal); g.add(core);
-  const keel = new THREE.Mesh(new THREE.OctahedronGeometry(4, 1), stone); keel.scale.set(1, 1.8, 1); core.add(keel);
-  const rings = [12, 17, 23].map((r) => { const m = new THREE.Mesh(new THREE.TorusGeometry(r, 0.7, 6, 64), brass); core.add(m); return m; });
-  const chains = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.15, 0.15, 120, 4, 1, true), iron, 4);
-  const M = new THREE.Matrix4();
-  [[6, 0], [-6, 0], [0, 6], [0, -6]].forEach(([x, z], i) => chains.setMatrixAt(i, M.makeTranslation(x, 62, z)));
-  core.add(chains);
-  for (const [x, z] of [[10, 0], [-10, 0], [0, 10], [0, -10]]) lamps.push({ x: goal.x + x, y: goal.y + 0.5, z: goal.z + z, s: 2.4 });
-  g.add(flames(lamps));
-  const beam = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 4, 400, 16, 1, true),
-    beamMaterial(0xfff0d0, 0.3));
-  core.add(beam);
-  return {
-    group: g, path, goal,
-    update(t, whole) {
-      rings.forEach((r, i) => { r.rotation.x = whole ? Math.PI / 2 : t * (0.3 + i * 0.17); r.rotation.y = whole ? 0 : t * 0.2 * (i - 1); });
-      keel.rotation.y = t * 0.15;
-      pennants.forEach((p, i) => { p.rotation.x = Math.sin(t * 2.1 + i * 1.3) * 0.4; });
-    },
-  };
-}
+export { buildFinale } from './finale.js';

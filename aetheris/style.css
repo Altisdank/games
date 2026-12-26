@@ -144,15 +144,41 @@ body.paused #hud, body.paused #touch { opacity: 0; visibility: hidden; transitio
 body.inroom #pause .inroom, body.inroom #endcard .inroom { display: block; }
 #comfort-slot #cf { margin: 0 0 8px; }
 #credits-list { margin: 0 0 14px; padding: 0; list-style: none; line-height: 1.6; }
-#endcard { opacity: 0; pointer-events: none; display: grid; place-items: center; text-align: center; padding: 20px;
-  background: radial-gradient(ellipse at 50% 50%, rgba(20, 16, 14, .35), rgba(20, 16, 14, .85) 70%); text-shadow: var(--shadow); }
+/* the end card. Dark behind the words and open at the edges: the stars stay in the picture without crossing the text. */
+#endcard { opacity: 0; pointer-events: none; display: flex; text-align: center; padding: max(20px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right)) max(20px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left));
+  background: radial-gradient(ellipse at 50% 50%, rgba(20, 16, 14, .8), rgba(20, 16, 14, .66) 45%, rgba(20, 16, 14, .3)); text-shadow: var(--shadow); transition: opacity 1.6s; }
 #endcard:not(.show) { visibility: hidden; transition: opacity 1s, visibility 0s 1s; }   /* hidden: Tab must not find Play again in play */
 #endcard.show { opacity: 1; pointer-events: auto; }
-#endcard h1 { font-size: clamp(34px, 6vw, 64px); margin: 14px 0 10px; }
-#endcard h1::after { content: ""; display: block; width: 220px; height: 8px; margin: 10px auto 0; opacity: .8;
+#endcard > div { margin: auto; text-wrap: balance; }   /* not centred by the grid: on a low screen the top must stay within reach */
+#endcard h1 { font-size: clamp(56px, min(13vw, 20vh), 132px); margin: 0; }
+#endcard h1::after { content: ""; display: block; width: 220px; height: 8px; margin: 14px auto 0; opacity: .8;
   background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='8'%3E%3Cpath d='M2 5 C60 2 160 7 218 3.5' fill='none' stroke='%23ff9a45' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E") no-repeat center / 100% 100%; }
-#endcard p { font-size: 19px; max-width: 520px; margin: 0 auto 18px; line-height: 1.5; }
-#endcard small { display: block; margin-top: 12px; font-style: italic; font-size: 15px; }
+#endcard h2 { font-size: clamp(19px, 3vw, 28px); line-height: 1.25; margin: 16px 0 14px; color: #ffe2bb; filter: none; }
+#endcard p { font-size: 18px; max-width: 520px; margin: 0 auto 14px; line-height: 1.45; }
+#end-stats { display: flex; justify-content: center; gap: 12px 44px; margin: 18px 0; }
+#end-stats dt { font-size: 15px; font-style: italic; opacity: .9; } #end-stats dd { margin: 0; font-size: 30px; line-height: 1.2; font-variant-numeric: lining-nums tabular-nums; white-space: nowrap; }
+#endcard #end-dark { font-style: italic; color: #ffc48a; margin-bottom: 20px; }
+#endcard small { display: block; margin-top: 12px; font-style: italic; font-size: 15px; opacity: .9; }
+body.touch #endcard .bykeys, body:not(.touch) #endcard .bytouch { display: none; }
+#end-thanks { margin-top: 22px; font-size: 15px; opacity: .9; }
+#end-credits { padding: 6px 4px; margin: 0; border: 0; background: none; font-style: italic; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; text-shadow: inherit; }
+@media (max-width: 480px) { #end-stats { gap: 10px 22px; } #end-stats dd { font-size: 25px; } #end-stats dt { font-size: 14px; } }
+@media (max-height: 480px) {
+  #endcard { padding-top: 8px; padding-bottom: 8px; } #endcard h1 { font-size: 48px; } #endcard h1::after { margin-top: 4px; } #endcard h2 { font-size: 19px; margin: 4px 0; }
+  #endcard p { font-size: 15px; margin-bottom: 4px; } #end-stats { margin: 6px 0; } #end-stats dd { font-size: 22px; } #end-stats dt { font-size: 13px; }
+  #endcard #end-dark { margin-bottom: 8px; } #endcard small { margin-top: 5px; font-size: 14px; } #end-thanks { margin-top: 4px; font-size: 14px; }
+}
+/* the ending (main.js puts .ending on the body, .ended while the card is up): the voices and the pause button, nothing else */
+body.ending #vitals, body.ending #top, body.ending .mk, body.ending #touch, body.ending #mic, body.ending #mute { opacity: 0; visibility: hidden; }
+body.ended #hud { opacity: 0; visibility: hidden; }
+/* the last words low in the picture, off the chains, on a strip dark enough for sunlit sand; the skip hint on the same */
+body.ending #radio { background: linear-gradient(90deg, rgba(20, 16, 14, .5), rgba(20, 16, 14, .82) 12%, rgba(20, 16, 14, .82)); }
+body.ending #prompt.show { background: rgba(20, 16, 14, .82); padding: 2px 14px; width: max-content; max-width: 90vw; }
+body.ending:not(.touch) #radio { left: 0; right: 0; margin: 0 auto; width: min(640px, 84vw); } body.ending:not(.touch) #radio-text { font-size: 20px; }
+body.ending:not(.touch) #prompt { top: auto; bottom: max(16px, env(safe-area-inset-bottom)); left: 0; right: 0; margin: 0 auto; }
+body.touch.ending[data-phase] #msgs { top: auto; bottom: max(12px, env(safe-area-inset-bottom)); left: var(--l); right: var(--r); }
+body.touch.ending #radio-text { font-size: 16px; }
+body.touch.ending #prompt:not(.show), body.touch.ending #prompt { display: block; min-height: 24px; margin: 0; }   /* its place is kept: the line above does not jump when it comes */
 
 /* ------------------------------------------------------------------ touch controls: ink rings on soot */
 #touch { display: none; }
