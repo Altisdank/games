@@ -4,16 +4,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Pick a game</title>
-<meta name="description" content="Six games to play right in the browser, on a computer or a phone: Vinga 3D, Vinga, Orbit Bloom, Aetheris, Riftline and JakriGTA.">
+<meta name="description" content="Six games to play right in the browser, on a computer or a phone: GTA - Jakriborg edition, Vinga 3D, Vinga, Orbit Bloom, Aetheris and Riftline.">
 <meta property="og:title" content="Pick a game">
-<meta property="og:description" content="Vinga 3D, Vinga, Orbit Bloom, Aetheris, Riftline and JakriGTA. Play right in the browser, on a computer or a phone.">
+<meta property="og:description" content="GTA - Jakriborg edition, Vinga 3D, Vinga, Orbit Bloom, Aetheris and Riftline. Play right in the browser, on a computer or a phone.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://altisdank.com/games/">
 <meta property="og:image" content="https://altisdank.com/games/images/share.jpg">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#120f2e">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23120f2e'/%3E%3Cpath d='M16 5l7 11-7 11-7-11z' fill='%23ffd84d'/%3E%3C/svg%3E">
-<link rel="preload" as="image" href="images/vinga-3d.webp">
+<link rel="preload" as="image" href="images/jakrigta.webp">
 <style>
   /* The page is a start menu: the names of the games are the menu, and the picture behind
      them is the game that is picked. On a narrow screen the picture sits above the names. */
@@ -65,6 +65,8 @@
   footer a { color: inherit; }
   footer a:hover { color: var(--ivory); }
 
+  /* The longest name takes two lines on a phone instead of three. */
+  @media (max-width: 59.99rem) { .game[data-game="jakrigta"] { font-size: .85em; } }
   @media (min-width: 60rem) {
     .page { display: grid; grid-template-rows: auto 1fr auto; padding-bottom: 2.25rem; }
     .stage { position: fixed; inset: 0; z-index: -1; aspect-ratio: auto; margin: 0; }
@@ -92,26 +94,38 @@
   </header>
 
   <div class="stage" aria-hidden="true">
-    <img class="is-active" data-game="vinga-3d" src="images/vinga-3d.webp" alt="" width="1600" height="900">
+    <img class="is-active" data-game="jakrigta" src="images/jakrigta.webp" alt="" width="1600" height="900">
+    <img data-game="vinga-3d" src="images/vinga-3d.webp" alt="" width="1600" height="900">
     <img data-game="vinga" src="images/vinga.webp" alt="" width="1600" height="900">
     <img data-game="orbit-bloom" src="images/orbit-bloom.webp" alt="" width="1600" height="900">
     <img data-game="aetheris" src="images/aetheris.webp" alt="" width="1600" height="900">
     <img data-game="riftline" src="images/riftline.webp" alt="" width="1600" height="900">
-    <img data-game="jakrigta" src="images/jakrigta.webp" alt="" width="1600" height="900">
   </div>
 
   <main class="menu">
     <nav class="games" aria-label="Games">
-      <a class="game is-active" data-game="vinga-3d" href="vinga-3d/" aria-describedby="about-vinga-3d">Vinga 3D</a>
+      <a class="game is-active" data-game="jakrigta" href="/GTA-Jakri-edition/" aria-describedby="about-jakrigta">GTA&nbsp;-&nbsp;Jakriborg edition</a>
+      <a class="game" data-game="vinga-3d" href="vinga-3d/" aria-describedby="about-vinga-3d">Vinga 3D</a>
       <a class="game" data-game="vinga" href="vinga/" aria-describedby="about-vinga">Vinga</a>
       <a class="game" data-game="orbit-bloom" href="orbit-bloom/" aria-describedby="about-orbit-bloom">Orbit Bloom</a>
       <a class="game" data-game="aetheris" href="aetheris/" aria-describedby="about-aetheris">Aetheris</a>
       <a class="game" data-game="riftline" href="riftline/" aria-describedby="about-riftline">Riftline</a>
-      <a class="game" data-game="jakrigta" href="/GTA-Jakri-edition/" aria-describedby="about-jakrigta">JakriGTA</a>
     </nav>
 
     <section class="details">
-      <article class="is-active" data-game="vinga-3d" id="about-vinga-3d">
+      <article class="is-active" data-game="jakrigta" id="about-jakrigta">
+        <p class="pitch">
+          <span lang="sv">Cykla, stjäl bilar och ställ till kaos i Jakriborg, byn med de spetsiga husen. Hitta nyckeln till den röda Passaten så blir den en pansarvagn.</span>
+          <span lang="en">Ride a bike, steal cars and cause chaos in Jakriborg, a real Swedish town of pointed houses. Find the key to the red Passat and it turns into a tank.</span>
+        </p>
+        <p class="keys">
+          <span lang="sv">WASD eller piltangenter, och mus för att titta och sikta. Mobil går också. Innehåller våld och tecknat blod.</span>
+          <span lang="en">WASD or arrow keys, and the mouse to look and aim. A phone works too. The game speaks Swedish. Contains violence and cartoon blood.</span>
+        </p>
+        <a class="play" href="/GTA-Jakri-edition/"><span lang="sv">Spela GTA - Jakriborg edition</span><span lang="en">Play GTA - Jakriborg edition</span></a>
+      </article>
+
+      <article data-game="vinga-3d" id="about-vinga-3d">
         <p class="pitch">
           <span lang="sv">Spring, slå med vingarna och glid mellan öar i skyn. Fem banor, från gryning till åskväder.</span>
           <span lang="en">Run, beat your wings and glide between islands in the sky. Five levels, from dawn to thunderstorm.</span>
@@ -169,18 +183,6 @@
           <span lang="en">Mouse or touch. Invite a friend with a link, or play the computer. A phone works too.</span>
         </p>
         <a class="play" href="riftline/"><span lang="sv">Spela Riftline</span><span lang="en">Play Riftline</span></a>
-      </article>
-
-      <article data-game="jakrigta" id="about-jakrigta">
-        <p class="pitch">
-          <span lang="sv">Cykla, stjäl bilar och ställ till kaos i Jakriborg, byn med de spetsiga husen. Hitta nyckeln till den röda Passaten så blir den en pansarvagn.</span>
-          <span lang="en">Ride a bike, steal cars and cause chaos in Jakriborg, a real Swedish town of pointed houses. Find the key to the red Passat and it turns into a tank.</span>
-        </p>
-        <p class="keys">
-          <span lang="sv">WASD eller piltangenter, och mus för att titta och sikta. Mobil går också. Innehåller våld och tecknat blod.</span>
-          <span lang="en">WASD or arrow keys, and the mouse to look and aim. A phone works too. The game speaks Swedish. Contains violence and cartoon blood.</span>
-        </p>
-        <a class="play" href="/GTA-Jakri-edition/"><span lang="sv">Spela JakriGTA</span><span lang="en">Play JakriGTA</span></a>
       </article>
     </section>
   </main>

@@ -5,12 +5,12 @@ Six games to play right in the browser, on a computer or a phone:
 
 | Game | What it is | Direct link |
 |------|------------|-------------|
+| GTA - Jakriborg edition | Bikes, stolen cars and a tank in Jakriborg, a real Swedish town. In Swedish. | https://altisdank.com/GTA-Jakri-edition/ |
 | Vinga 3D | Run, beat your wings and glide between islands in the sky. Five levels. | https://altisdank.com/games/vinga-3d/ |
 | Vinga | The same hero, seen from the side. Six levels. | https://altisdank.com/games/vinga/ |
 | Orbit Bloom | A seed hops from world to world. One button. | https://altisdank.com/games/orbit-bloom/ |
 | Aetheris | Drift a hovercraft beneath the ocean in the sky, step out with a torch and play with a friend. | https://altisdank.com/games/aetheris/ |
 | Riftline | Tower defense on floating islands, against a friend or the computer. | https://altisdank.com/games/riftline/ |
-| JakriGTA | Bikes, stolen cars and a tank in Jakriborg, a real Swedish town. In Swedish. | https://altisdank.com/GTA-Jakri-edition/ |
 
 Everything is built in code: every shape is drawn and every sound is calculated. This repository holds
 only the finished web versions. Vinga and Vinga 3D are made in Godot 4.7, Orbit Bloom in plain JavaScript

@@ -11,7 +11,7 @@ This repository is the website at https://altisdank.github.io/games/. GitHub Pag
 | `orbit-bloom/` | A copy of the Orbit Bloom browser game (plain JavaScript) |
 | `riftline/` | Built copy of Riftline (Three.js + PeerJS, from `npm run build`). Source lives in the private repo `Altisdank/riftline` |
 | `aetheris/` | A copy of the Aetheris browser game (JavaScript, Three.js r187 and PeerJS bundled in `aetheris/vendor/`). Its source, tests and Electron/Capacitor setup live on the `aetheris-source` branch |
-| JakriGTA | Only linked from the start page (`images/jakrigta.webp` is its picture). The game lives in the public repo `Altisdank/GTA-Jakri-edition`, served at `/GTA-Jakri-edition/`, so updates there need no change here |
+| GTA - Jakriborg edition (JakriGTA) | Only linked from the start page (`images/jakrigta.webp` is its picture). The game lives in the public repo `Altisdank/GTA-Jakri-edition`, served at `/GTA-Jakri-edition/`, so updates there need no change here |
 | `brawlkin/` | A build of Brawlkin, an auto-battler (TypeScript + Vite, PeerJS bundled). Source in the private repository `Altisdank/brawlkin`; rebuild with `npm run build` there and copy `dist/` here. Not on the start page yet (test version) |
 | `jakten-pa-kinesen/` | Jakten på Kinesen, the Eddie K chase game. **Not a game of this page:** the owner wants it playable only on eddiek.se, so never link it here. The files stay for now because eddiek.se loads the game (iframe), `preview.mp4` and `preview.jpg` from this address; removing them breaks the shop. The script at the top of its `index.html` sends every visit that does not come from eddiek.se to the shop |
 | `.nojekyll` | Tells GitHub Pages to serve the files as they are |
