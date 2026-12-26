@@ -15,6 +15,7 @@ The second cloud session took over at commit `7d5d167`. What it has done is push
 | Two new picture prompts for the owner; the first (the maze corridor) was given to him in the chat | `design/chatgpt-prompts.md` |
 
 | Every builder's package merged, on top of the rooms: maze, sound, core, screen and keys, tests, creatures, and the maze's new look (the cellars of a drowned city) | `design/build-2026-12-25/fix-*.md`, `art-maze.md` |
+| The ending, finished (2026-12-26): the shard set in its crack, rings that lock, what followed you up and falls past you, the sea drawn apart over stars, a theme, six or eight lines, a skip, a card that says The end. Two reviewers who had built nothing; what they found is mended. NOT on the public page yet: that needs the owner's yes. Nobody has listened to it | `design/ending.md`, `design/build-2026-12-25/ending-*.md`, `tests/finale.mjs`, `tests/ending-shots.mjs` |
 | Three second looks by agents that had built nothing (bridge rooms, core and screen, maze with sound and art) and their findings mended | `design/bridge.md` (last section), the commit messages |
 
 | A first-time player's walk through the whole game by an agent that had built nothing, and its findings mended in five packages: the maze's looks (round 3), the drowned city as a street with a story, help and ending, the title plate, the close-ups and the hand with the stone | `design/build-2026-12-25/art-maze.md`, `world-looks.md`, `flow.md`, `close-ups.md` |

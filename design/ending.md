@@ -48,3 +48,9 @@ and flying off afterwards all still work. After the card the world stays mended:
 **Sound** (`src/audio.js`, `src/sounds.js`, `tests/sound.mjs`): `chainCreak(pan, vol)`, `shardLeave()`, `shardHome()`, `ringLock(i)`, `beamLight()`, `endTheme(on)` (loops softly until told to stop),
 `endFall(pan)` (the cry close by). All safe to call before the sound is started, after a skip and while muted. Only recordings already in `assets/audio/game/`, and synthesis.
 Callers use `audio.name?.()`, the scene is called with `?.` too, so each part runs before the others are in.
+
+## As built, and where it differs
+- The follower lets go quickly and falls slowest where it is near: large from about 11.6 to 12.7 s, gone by 13. Its cry starts at 11.1 s.
+- 3.5 s without words while the sky opens (17.6 to 21.2 s). The card comes at 43.6 s, at 58 s with all four beacons.
+- From 33 s a very slow pull back; with four beacons the view rises to the stars again. The save is cleared when the card comes, not before.
+- After the end a mark leads to the nearest beacon that is still dark. The year is not told before the ending any more.
