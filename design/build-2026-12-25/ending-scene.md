@@ -53,3 +53,27 @@ All on top of the flow branch. `hollow.js` passes `buildFinale` on, so its impor
 3. `tests/run.mjs`, the list `own`:
    - old: `'world', 'flow',`
    - new: `'world', 'finale', 'flow',`
+
+# Second round, after the review
+
+## built
+- **The fall**: quick out of the chains, slow where it is near, quick again below. Large in view from about 11.6 to 12.7 s, and gone from the picture by 13. `look` follows it down from about 11.8, furthest (27 degrees down) at 12.7, and is back on the anchor before 14. With reduced motion as before.
+- **The beam**: nearly six times as strong by day, down to its old level between 15 and 19 s.
+- **The ring of light**: fades out over its whole height above and below, lower, over at 15 s.
+- **The sea**: foam, ink line and torn edge have cut edges from the first second of the opening. The dark smudge was the sun's soft glint on the water; it goes out as the sea opens.
+- **The rings**: while the shard crosses, each leans straight toward the eye or away from it, so the middle is open. They are steered there gently from 0 to 4 s.
+- **The follower**: its shaded side is hatched like everything else out there. One more shader, built while loading.
+
+## checked
+- `node tests/run.mjs finale flow world rules movement bodies`: 389 checks, 0 failed. `sky shaders`: 58 checks, 0 failed. `finale` now also checks that at least 95 % of the follower is in view until 12.6 s on three screen shapes, and that no ring passes in front of the shard from 4 to 6.4 s, from six different starts, without a jump.
+- Frozen pictures of the real game with its own camera, 1280x720, 390x844 and 844x390: the fall (every 0.1 s from 12 to 12.8, every 0.2 s from 11), the shard, the beam, the sky; and with reduced motion. The head is whole at 12.6 on all three.
+- `node tests/ending-shots.mjs wide,calm,close,after`: no shader built in play, the same 6 lights, no page errors.
+- Chapter 1 against the pictures from before the ending: mean difference 0.08 to 0.10 %, as between two runs of the same code.
+
+## notVerified
+- The fall was judged from frozen pictures, not watched as it runs, so how the slowing near the eye feels is open.
+- Not run in this round: `ui`, `coop`, `sound`.
+
+## for the others
+- **Sound**: `endFall` should begin about 0.5 s later, at 11.1. It is loudest 0.55 to 0.7 s in and has crossed to the other ear after 1 s, while the shape is now nearest from 12.2 to 12.7. It would then end at 12.5 and still leave half a second of silence before the beam.
+- **Screen**: on an upright phone "Turn the phone sideways to see more." lies over the picture during the ending (seen at 4.8, 6.2 and 11 s).

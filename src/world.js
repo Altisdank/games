@@ -221,15 +221,16 @@ function buildSky(scene, sunDir) {
         // swell lines drawn in ink, foam in bone where the sea turns away
         float lines = 1.0 - smoothstep(0.0, 0.06, abs(fract(sw * 7.0 + vW.y * 0.02) - 0.5) - 0.42);
         c *= 1.0 - 0.3 * lines;
-        float foam = smoothstep(0.55, 0.8, fr + (sn(vW.xz * 0.05 + uT * 0.1) - 0.5) * 0.4);
+        float turned = fr + (sn(vW.xz * 0.05 + uT * 0.1) - 0.5) * 0.4, tw = fwidth(turned) + 1e-5, foam = smoothstep(0.55, 0.8, turned);
+        if (uMend > 0.0) foam = mix(foam, smoothstep(0.66 - tw, 0.66 + tw, turned), min(uMend * 40.0, 1.0));   // by day a wash; beside the torn shore a cut edge
         c = mix(c, lin(vec3(0.86, 0.83, 0.74)), foam * 0.85);
-        c += lin(vec3(1.0, 0.92, 0.78)) * pow(max(dot(reflect(-V, N), uSun), 0.0), 60.0) * 0.6;
+        c += lin(vec3(1.0, 0.92, 0.78)) * pow(max(dot(reflect(-V, N), uSun), 0.0), 60.0) * 0.6 * (1.0 - min(uMend * 40.0, 1.0));
         float a = mix(0.92, 1.0, fr);
+        float shore = distance(vW.xz, ${MEND_AT}) + (sn(vW.xz * 0.011) - 0.5) * 190.0 + (sn(vW.xz * 0.05 + 3.0) - 0.5) * 50.0 - (uMend * 860.0 - 130.0), wide = fwidth(shore) + 0.01;
         if (uMend > 0.0) {   // the rent: a torn shore of foam that runs outward, an ink line behind it, and nothing left inside
-          float shore = distance(vW.xz, ${MEND_AT}) + (sn(vW.xz * 0.011) - 0.5) * 190.0 + (sn(vW.xz * 0.05 + 3.0) - 0.5) * 50.0 - (uMend * 860.0 - 130.0);
-          c = mix(c, lin(vec3(0.86, 0.83, 0.74)), (1.0 - smoothstep(16.0, 24.0, shore)) * 0.9);
-          c *= 1.0 - 0.7 * smoothstep(16.0, 22.0, shore) * (1.0 - smoothstep(28.0, 36.0, shore));
-          c *= mix(vec3(1.0), vec3(0.4, 0.38, 0.5), uMend); a *= smoothstep(0.0, 5.0, shore);
+          c = mix(c, lin(vec3(0.86, 0.83, 0.74)), (1.0 - smoothstep(20.0 - wide, 20.0 + wide, shore)) * 0.9);
+          c *= 1.0 - 0.7 * smoothstep(20.0 - wide, 20.0 + wide, shore) * (1.0 - smoothstep(31.0 - wide, 31.0 + wide, shore));
+          c *= mix(vec3(1.0), vec3(0.4, 0.38, 0.5), uMend); a *= smoothstep(0.0, 2.0 * wide, shore);
         }
         gl_FragColor = vec4(c * uDim, a); }`,
   });

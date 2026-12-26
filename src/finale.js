@@ -117,10 +117,16 @@ function hangingGeometry() {
 // clings, with a head of its own that turns, and a few that fall, shown in turn like its own twelve steps a second.
 const PALE = new THREE.Color(11, 10.3, 8.8), LIT = new THREE.Color(7.6, 7.1, 6.1);   // times the maze's skin: up here it has only the shade of the yoke to be seen in; LIT: falling, in the sun
 const BIG = 1.95, SKIP = ['palate', 'hinge', 'eye', 'lid'];
+// The maze's skin hides its hatching from the torch. Up here, in the sun, the side in shade is drawn like everything else.
+function inkedSkin(skin) {
+  const m = skin.clone(), weak = 'h = max(h * 0.4, k1 * 0.16 * uInkOn);';
+  m.onBeforeCompile = (sh, r) => { skin.onBeforeCompile(sh, r); sh.fragmentShader = sh.fragmentShader.replace(weak, 'h = max(k1 * (1.0 - smoothstep(0.1, 0.34, lum)) + 0.8 * k2 * (1.0 - smoothstep(0.03, 0.13, lum)), k1 * 0.16) * uInkOn;'); };
+  m.customProgramCacheKey = () => skin.customProgramCacheKey() + 'sun'; return m;
+}
 function follower() {
   const body = stareBody(5);
   if (!body.getObjectByName('torso')) return { group: body, cling() {}, fall() {}, hide() {} };   // a test's stand-in for the body: nothing to cast
-  const skin = body.getObjectByName('torso').material, skull = body.getObjectByName('skull').parent, hollow = V(0, 0, 0);
+  const skin = body.getObjectByName('torso').material, inked = inkedSkin(skin), skull = body.getObjectByName('skull').parent, hollow = V(0, 0, 0);
   const pose = (more, stride, n) => {
     const e = { pos: V(0, 0, 0), yaw: 0, state: 'chase', sus: 1, sees: true, hears: false, close: false, stride, reach: 0, howl: 0, fury: 0, lunge: 0, ...more };
     const eye = V(-1.5, -1, -9);
@@ -140,7 +146,7 @@ function follower() {
     return join(parts);
   };
   const inHead = (o) => { for (let p = o; p; p = p.parent) if (p === skull) return true; return false; };
-  const g = new THREE.Group(), glows = [], made = (geo) => { const m = new THREE.Mesh(geo, skin); m.receiveShadow = true; m.visible = false; g.add(m); return m; };
+  const g = new THREE.Group(), glows = [], made = (geo) => { const m = new THREE.Mesh(geo, inked); m.receiveShadow = true; m.visible = false; g.add(m); return m; };
   body.traverse((o) => { if (o.name === 'glow') glows.push(o); });
   const sockets = glows.map((o) => o.parent.position.clone());
   // clinging: the bent back stands upright along the chain, so arms and feet reach forward round it
@@ -247,13 +253,24 @@ export function buildFinale(scene, { mend = null } = {}) {
   const inner = new THREE.PlaneGeometry(3.4, 11).translate(0, 0.4, 3), lit2 = inner.attributes.uv; for (let i = 0; i < lit2.count; i++) lit2.setXY(i, lit2.getX(i) + 2, lit2.getY(i) + 2);
   const seam = add(rays(new THREE.PlaneGeometry(34, 34).translate(0, 0, 6.6), inner), seamMaterial(), keel); seam.position.y = PIT.y; seam.renderOrder = 3;
   const beam = add(new THREE.CylinderGeometry(1.6, 4, 900, 20, 1, true), beamMaterial(0xfff0d0, 0)); beam.position.y = 340; beam.renderOrder = 2;
-  const wave = add(new THREE.CylinderGeometry(1, 1, 1, 72, 1, true), beamMaterial(0xfff0d0, 0)); wave.frustumCulled = false; wave.renderOrder = 2;
+  const hoop = new THREE.CylinderGeometry(1, 1, 1, 72, 8, true), soft = hoop.attributes.uv;   // the shader fades the lowest eighth and the top third: here the fade is spread over the whole height, so it has no edge
+  for (let i = 0; i < soft.count; i++) { const v = soft.getY(i); soft.setY(i, v <= 0.5 ? v * 0.24 : 0.4 + 0.6 * v); }
+  const wave = add(hoop, beamMaterial(0xfff0d0, 0)); wave.frustumCulled = false; wave.renderOrder = 2;
+
+  const BEAM_DAY = 2, WAVE = 2;   // BEAM_DAY: what the beam needs beyond its light at dusk to be seen against a day sky. WAVE: seconds
 
   // The one that followed: on the chain furthest from the sun, under the yoke.
   const thing = follower(), chain = V(Math.SQRT1_2, 0, Math.SQRT1_2), perch = chain.clone().multiplyScalar(chainAt(24, a1).x + 2.3).setY(24).add(goal);
   g.add(thing.group);
 
   const list = ORDER, M = new THREE.Matrix4(), P = V(0, 0, 0), S = V(0, 0, 0), look = goal.clone();
+  // While the shard crosses, every ring leans straight toward the eye or away from it, so its near side passes under or
+  // over the crack. aside: how much further than of itself each must have turned by then.
+  const SWING = [0.23, -0.32, 0.41], LEAN = [0.86, -0.7, 0.55], aside = [0, 0, 0];
+  const steerAside = () => LEAN.forEach((l, i) => {
+    const low = Math.atan2(-away.z, away.x) + (l > 0 ? Math.PI : 0), is = (zero + 5.2) * SWING[i], d = angleLerp(0, low - is, 1);
+    aside[i] = i === 0 || Math.abs(d) <= Math.PI / 2 ? d : d - Math.sign(d) * Math.PI;   // the first is the next to drop, and must come from below
+  });
   let T = -1, next = 0, zero = 0, last = 0, calm = false, turn = Math.PI;
   const from = V(0, 0, 0), nose = V(0, 0, 0), away = V(0, 0, 1), side = V(1, 0, 0);
   const faceTo = (p) => { away.subVectors(p, goal).setY(0); if (away.lengthSq() < 1) away.set(0, 0, -1); away.normalize(); side.crossVectors(UP, away); if (side.dot(chain) < 0) side.negate(); };
@@ -262,6 +279,13 @@ export function buildFinale(scene, { mend = null } = {}) {
   // The fall: thrown off the chain by the last ring, over the skiff and down behind it, between it and the eye.
   // Reduced motion: it only drops, far off on the other side of the skiff. u: seconds since it let go.
   const REACH = 1.45, GRAV = 16;
+  // How far into the fall it is, by the clock: quick out of the chains, slow where it is near, quick again below.
+  const PACE = [[0, 0, 1.7], [0.8, 1.2, 0.95], [2.05, 1.76, 0.5], [2.5, 2.4, 1.9]];
+  const pace = (u) => {
+    const i = PACE.findIndex((p) => u < p[0]); if (i < 1) return i ? 2.4 + (u - 2.5) * 1.9 : u;
+    const [u0, s0, m0] = PACE[i - 1], [u1, s1, m1] = PACE[i], h = u1 - u0, k = (u - u0) / h, j = 1 - k;
+    return j * j * (1 + 2 * k) * s0 + j * j * k * h * m0 + k * k * (3 - 2 * k) * s1 - k * k * j * h * m1;
+  };
   function fallAt(u, out) {
     const f = u / REACH, out0 = a1.subVectors(perch, goal).dot(away), lat0 = a1.dot(side), out1 = calm ? 8 : 39, lat1 = calm ? 17 : 1.6, lat = calm ? 12 : 11;
     const bend = (p0, p1, p2) => (f < 1 ? (1 - f) * (1 - f) * p0 + 2 * f * (1 - f) * p1 + f * f * p2 : p2 + 2 * (f - 1) * (p2 - p1) * 0.35);
@@ -295,9 +319,9 @@ export function buildFinale(scene, { mend = null } = {}) {
 
     // the rings lean and turn like a gyroscope's, never so far that they would meet the chains; then each drops level and stops dead
     rings.forEach((r, i) => {
-      const u = T < 0 ? -9 : since(BEATS.ring[i]), run = u < 0 ? t : zero + BEATS.ring[i], free = 1 - clamp((u + 1.5) / 1.5, 0, 1) ** 2.4;
-      const tilt = [0.86, -0.7, 0.55][i] * free + shake(u, 0.07);
-      r.quaternion.setFromEuler(e1.set(0, run * (0.23 + 0.09 * i) * (i % 2 ? -1 : 1), tilt, 'YXZ')).multiply(q1.setFromAxisAngle(UP, run * (0.5 - 0.12 * i)));
+      const u = T < 0 ? -9 : since(BEATS.ring[i]), run = u < 0 ? t : zero + BEATS.ring[i], free = 1 - clamp((u + 1.5) / 1.5, 0, 1) ** 2.4, steer = T < 0 ? 0 : aside[i] * sstep(0, 4, T);
+      const tilt = LEAN[i] * free + shake(u, 0.07);
+      r.quaternion.setFromEuler(e1.set(0, run * SWING[i] + steer, tilt, 'YXZ')).multiply(q1.setFromAxisAngle(UP, run * (0.5 - 0.12 * i)));
       r.position.y = shake(u, -0.5);
       const shot = u < 0 ? 0 : sstep(0.02, 0.22, u), r0 = [12, 17, 23][i] - 0.4, len = [5.6, 4, 5][i];
       for (let c = 0; c < 4; c++) { const a = goalTurn + Math.PI / 4 + c * Math.PI / 2 + i * 0.4; bars.setMatrixAt(i * 4 + c, M.compose(P.set(Math.sin(a) * r0, 0, Math.cos(a) * r0), q1.setFromAxisAngle(UP, a + Math.PI), S.set(1, 1, len * shot).multiplyScalar(shot ? 1 : 0))); }
@@ -309,9 +333,9 @@ export function buildFinale(scene, { mend = null } = {}) {
     bars.visible = T >= BEATS.ring[0]; hand.visible = grow > 0; hand.scale.setScalar(Math.max(1e-3, grow)); seam.visible = shut > 0;
 
     // the one in the chains
-    const u = since(BEATS.drop), to = skiff ? skiff.pos : a2.copy(goal).addScaledVector(away, 40).clone(), far = T < 0 && skiff && skiff.pos.distanceTo(goal) > 175;
+    const gone = since(BEATS.drop), u = calm || gone < 0 ? gone : pace(gone), to = skiff ? skiff.pos : a2.copy(goal).addScaledVector(away, 40).clone(), far = T < 0 && skiff && skiff.pos.distanceTo(goal) > 175;
     look.copy(goal);
-    if (far || u > 3.7) thing.hide();
+    if (far || u > (calm ? 3.7 : 3)) thing.hide();
     else if (u < 0) {
       let slip = 0, jolt = 0; if (T >= 0) for (const b of BEATS.ring) { slip += 0.55 * sstep(0, 0.35, since(b)); jolt += shake(since(b), 0.35); }
       thing.group.position.copy(perch); thing.group.position.y -= slip; thing.group.position.x += jolt;
@@ -321,14 +345,14 @@ export function buildFinale(scene, { mend = null } = {}) {
       fallAt(u, thing.group.position);
       thing.group.rotation.set(calm ? 0.3 : -0.35 - 0.75 * sstep(0.3, 1.4, u) + 0.9 * sstep(1.6, 2.6, u), Math.atan2(away.x, away.z) + Math.PI + (calm ? 0 : 0.35 - u * 0.3), calm ? 0 : 0.35 * Math.sin(u * 2.2), 'YXZ');
       thing.fall(t, 14);
-      if (!calm) look.lerp(thing.group.position, 0.4 * sstep(0, 0.5, u) * (1 - sstep(1.5, 2.6, u)));
+      if (!calm) look.lerp(fallAt(Math.min(u, 1.8), a2), lerp(0.4, 0.82, sstep(1.2, 2, gone)) * sstep(0, 0.4, gone) * (1 - sstep(1.95, 3.1, gone)));
     }
 
     // the beam, and the ring of light that runs out from it over the desert
     const lit = since(BEATS.beam), k = lit < 0 ? 0 : sstep(0, 0.9, lit);
-    beam.visible = lit >= 0; beam.scale.set(k || 1e-3, 1, k || 1e-3); beam.material.uniforms.uS.value = 0.42 * k + (calm ? 0 : 0.5 * Math.exp(-lit * 1.6) * k);
-    wave.visible = lit >= 0 && lit < 8;
-    if (wave.visible) { const f = 1 - (1 - lit / 8) ** 2; wave.scale.set(8 + 900 * f, 14 + 60 * f, 8 + 900 * f); wave.material.uniforms.uS.value = 0.55 * sstep(0, 0.4, lit) * (1 - f) ** 0.8; }
+    beam.visible = lit >= 0; beam.scale.set(k || 1e-3, 1, k || 1e-3); beam.material.uniforms.uS.value = k * (0.42 + BEAM_DAY * (1 - sstep(BEATS.sky + 1, BEATS.sky + 5, T)));
+    wave.visible = lit >= 0 && lit < WAVE;
+    if (wave.visible) { const f = 1 - (1 - lit / WAVE) ** 2; wave.scale.set(8 + 420 * f, 16 + 26 * f, 8 + 420 * f); wave.position.y = 4 - 6 * f; wave.material.uniforms.uS.value = 0.42 * sstep(0, 0.3, lit) * (1 - f) ** 0.7; }
     look.y += 16 * sstep(BEATS.sky, BEATS.sky + 5, T) * (done ? 1 - 0.6 * sstep(BEATS.done, BEATS.done + 6, T) : 1);
     mend?.(dusk(T));
   }
@@ -340,7 +364,7 @@ export function buildFinale(scene, { mend = null } = {}) {
     start(o = {}) {
       calm = !!o.calm; T = 0; next = 0; zero = last; turn = keel.rotation.y;
       if (o.from) from.copy(o.from); else from.copy(goal).addScaledVector(away, 25);
-      nose.copy(from); faceTo(from);
+      nose.copy(from); faceTo(from); steerAside();
     },
     end() { T = Math.max(T, BEATS.done); next = list.length; },
     reset() { T = -1; next = 0; faceTo(path[2]); mend?.(0); },

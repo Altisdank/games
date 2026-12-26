@@ -82,12 +82,28 @@ for (const [name, turn, calm] of [['', Math.PI, false], [' from the east', Math.
     for (const p of pts) { least = Math.min(least, p.distanceTo(B.skiff.pos)); const q = p.clone().project(view); if (q.z < 1 && Math.abs(q.x) < 1 && Math.abs(q.y) < 1) { lo = Math.min(lo, q.y); hi = Math.max(hi, q.y); } }
     if (t > BEATS.drop + 0.4) for (const p of pts) if (Math.abs(p.y - f.goal.y) < 11) keel = Math.min(keel, Math.hypot(p.x - f.goal.x, p.z - f.goal.z));
     most = Math.max(most, (hi - lo) / 2);
-    if (t > BEATS.drop + 0.4 && t < 12.25) { view.lookAt(f.look); view.updateMatrixWorld(); held = Math.min(held, pts.filter((p) => { const q = p.clone().project(view); return q.z < 1 && Math.abs(q.x) < 1 && Math.abs(q.y) < 1; }).length / pts.length); }
+    if (t > BEATS.drop + 0.4 && t < 12.61) for (const [fov, wide] of [[62, 16 / 9], [75, 390 / 844], [62, 844 / 390]]) { view.fov = fov; view.aspect = wide; view.updateProjectionMatrix(); view.lookAt(f.look); view.updateMatrixWorld(); held = Math.min(held, pts.filter((p) => { const q = p.clone().project(view); return q.z < 1 && Math.abs(q.x) < 1 && Math.abs(q.y) < 1; }).length / pts.length); }
   });
   if (calm) assert(least > 14 && most < 0.33, `the fall${name}: far off, never closer than ${least.toFixed(1)} m, at most ${(most * 100).toFixed(0)} % of the view`);
-  if (!calm) assert(held > 0.95, `an eye that follows finale.look keeps it in the picture until it is past the skiff (${(held * 100).toFixed(0)} % of it)`);
+  if (!calm) assert(held > 0.95, `an eye that follows finale.look keeps it in the picture until 12.6 s, on a wide screen and on a phone held either way (${(held * 100).toFixed(0)} % of it)`);
   if (!calm) assert(least > 5 && least < 11 && most > 0.33, `the fall${name}: past the skiff at ${least.toFixed(1)} m (its hull reaches 4), filling ${(most * 100).toFixed(0)} % of the view's height`);
-  assert(keel > 6 && step < 1.3 && gone < BEATS.drop + 4.2, `  clear of the keel (${keel.toFixed(1)} m), no jump in its path (${step.toFixed(2)} m a frame), gone after ${(gone - BEATS.drop).toFixed(1)} s`);
+  assert(keel > 6 && step < 1.7 && gone < BEATS.drop + 4.2, `  clear of the keel (${keel.toFixed(1)} m), no jump in its path (${step.toFixed(2)} m a frame), gone after ${(gone - BEATS.drop).toFixed(1)} s`);
+}
+
+// ---- the rings leave the shard in sight, whatever way they happened to turn when it began
+{
+  const hoops = parts.filter((o) => o.receiveShadow && o.material.metalness === 0.55 && o.material.vertexColors), before4 = [], q = new THREE.Quaternion(); let near = 1e9, turned = 0;
+  for (const [n, turn] of [Math.PI, 0.4, 2, -1.2, Math.PI, 5].entries()) {
+    clock += 3.7 * n; const B = berth(turn), view = new THREE.PerspectiveCamera(62, 16 / 9, 0.1, 999), at = f.goal.clone().addScaledVector(B.d, 4).setY(f.goal.y + 2.9); f.reset(); run(60, 0.05, B); start(B);
+    view.position.copy(B.eye); view.lookAt(f.goal); view.updateMatrixWorld(); const mid = at.clone().project(view); before4.length = 0;
+    run(60, 6.4, B, false, (t) => {
+      hoops.forEach((o, i) => { o.getWorldQuaternion(q); if (before4[i]) turned = Math.max(turned, before4[i].angleTo(q)); before4[i] = q.clone(); });
+      if (t < 4) return; f.group.updateMatrixWorld(true);
+      for (const p of hoops.flatMap(reach)) if (p.distanceTo(B.eye) < at.distanceTo(B.eye)) { p.project(view); near = Math.min(near, Math.hypot((p.x - mid.x) * view.aspect, p.y - mid.y)); }
+    });
+  }
+  assert(near > 0.12, `from 4 to 6.4 s no ring passes in front of the shard (nearest ${(near * 50).toFixed(0)} % of the view's height from its middle, 6 starts)`);
+  assert(turned < 0.05, `and none jumps to get out of the way (at most ${(turned * 60).toFixed(1)} radians a second)`);
 }
 
 // ---- the shard is the relic's
