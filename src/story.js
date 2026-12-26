@@ -315,6 +315,7 @@ export class Story {
     const { G, world, foot, skiff, mobile } = this;
     if (G.phase === 'cockpit') return { key: 'cockpit', text: tr('Väck svävaren', 'Wake the Aether-Skiff') };
     if (G.chapter === 3) {
+      if (G.won && this.ending && !(this.finale.t >= 10)) return { key: 'end', text: tr('Flyg upp till kärnankaret', 'Fly up to the Core Anchor') };   // not whole until the rings have locked
       if (G.won) return { key: 'end', text: tr('Kärnankaret är helt. Utforska fritt.', 'The Core Anchor is whole. Explore freely.') };
       if (G.phase === 'foot') {
         if (skiff.summon || foot.pos.distanceTo(skiff.pos) < 14) return { key: 'board', text: tr('Gå ombord på svävaren', 'Board your skiff'), target: skiff.pos };
