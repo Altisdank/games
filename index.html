@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Pick a game</title>
-<meta name="description" content="Four games to play right in the browser, on a computer or a phone: Vinga 3D, Vinga, Orbit Bloom and Aetheris.">
+<meta name="description" content="Six games to play right in the browser, on a computer or a phone: Vinga 3D, Vinga, Orbit Bloom, Aetheris, Riftline and JakriGTA.">
 <meta property="og:title" content="Pick a game">
-<meta property="og:description" content="Vinga 3D, Vinga, Orbit Bloom and Aetheris. Play right in the browser, on a computer or a phone.">
+<meta property="og:description" content="Vinga 3D, Vinga, Orbit Bloom, Aetheris, Riftline and JakriGTA. Play right in the browser, on a computer or a phone.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://altisdank.com/games/">
 <meta property="og:image" content="https://altisdank.com/games/images/share.jpg">
@@ -73,8 +73,8 @@
       linear-gradient(90deg, rgba(18, 15, 46, .95) 0%, rgba(18, 15, 46, .82) 30%, rgba(18, 15, 46, .3) 62%, rgba(18, 15, 46, 0) 86%),
       linear-gradient(0deg, rgba(18, 15, 46, .6), rgba(18, 15, 46, 0) 32%); }
     .menu { align-self: end; }
-    /* Four names have to fit above the text on one screen, so the size follows the height as well as the width. */
-    .games { margin: 0 0 1.75rem; font-size: clamp(3rem, min(8.2vw, (100svh - 30rem) / 4.56), 8.5rem); }
+    /* Six names have to fit above the text on one screen, so the size follows the height as well as the width. */
+    .games { margin: 0 0 1.75rem; font-size: clamp(2.5rem, min(8.2vw, (100svh - 30rem) / 6.84), 8.5rem); }
     footer { margin-top: 2.5rem; }
   }
 
@@ -97,6 +97,7 @@
     <img data-game="orbit-bloom" src="images/orbit-bloom.webp" alt="" width="1600" height="900">
     <img data-game="aetheris" src="images/aetheris.webp" alt="" width="1600" height="900">
     <img data-game="riftline" src="images/riftline.webp" alt="" width="1600" height="900">
+    <img data-game="jakrigta" src="images/jakrigta.webp" alt="" width="1600" height="900">
   </div>
 
   <main class="menu">
@@ -106,6 +107,7 @@
       <a class="game" data-game="orbit-bloom" href="orbit-bloom/" aria-describedby="about-orbit-bloom">Orbit Bloom</a>
       <a class="game" data-game="aetheris" href="aetheris/" aria-describedby="about-aetheris">Aetheris</a>
       <a class="game" data-game="riftline" href="riftline/" aria-describedby="about-riftline">Riftline</a>
+      <a class="game" data-game="jakrigta" href="/GTA-Jakri-edition/" aria-describedby="about-jakrigta">JakriGTA</a>
     </nav>
 
     <section class="details">
@@ -167,6 +169,18 @@
           <span lang="en">Mouse or touch. Invite a friend with a link, or play the computer. A phone works too.</span>
         </p>
         <a class="play" href="riftline/"><span lang="sv">Spela Riftline</span><span lang="en">Play Riftline</span></a>
+      </article>
+
+      <article data-game="jakrigta" id="about-jakrigta">
+        <p class="pitch">
+          <span lang="sv">Cykla, stjäl bilar och ställ till kaos i Jakriborg, byn med de spetsiga husen. Hitta nyckeln till den röda Passaten så blir den en pansarvagn.</span>
+          <span lang="en">Ride a bike, steal cars and cause chaos in Jakriborg, a real Swedish town of pointed houses. Find the key to the red Passat and it turns into a tank.</span>
+        </p>
+        <p class="keys">
+          <span lang="sv">WASD eller piltangenter, och mus för att titta och sikta. Mobil går också. Innehåller våld och tecknat blod.</span>
+          <span lang="en">WASD or arrow keys, and the mouse to look and aim. A phone works too. The game speaks Swedish. Contains violence and cartoon blood.</span>
+        </p>
+        <a class="play" href="/GTA-Jakri-edition/"><span lang="sv">Spela JakriGTA</span><span lang="en">Play JakriGTA</span></a>
       </article>
     </section>
   </main>

@@ -1,6 +1,6 @@
 # Games
 
-Four games to play right in the browser, on a computer or a phone:
+Six games to play right in the browser, on a computer or a phone:
 **https://altisdank.com/games/**
 
 | Game | What it is | Direct link |
@@ -9,6 +9,8 @@ Four games to play right in the browser, on a computer or a phone:
 | Vinga | The same hero, seen from the side. Six levels. | https://altisdank.com/games/vinga/ |
 | Orbit Bloom | A seed hops from world to world. One button. | https://altisdank.com/games/orbit-bloom/ |
 | Aetheris | Drift a hovercraft beneath the ocean in the sky, step out with a torch and play with a friend. | https://altisdank.com/games/aetheris/ |
+| Riftline | Tower defense on floating islands, against a friend or the computer. | https://altisdank.com/games/riftline/ |
+| JakriGTA | Bikes, stolen cars and a tank in Jakriborg, a real Swedish town. In Swedish. | https://altisdank.com/GTA-Jakri-edition/ |
 
 Everything is built in code: every shape is drawn and every sound is calculated. This repository holds
 only the finished web versions. Vinga and Vinga 3D are made in Godot 4.7, Orbit Bloom in plain JavaScript
@@ -21,7 +23,7 @@ and Aetheris in JavaScript with Three.js.
 - **Orbit Bloom:** space, a click or a tap on the screen.
 - **Aetheris:** WASD to fly, space drifts, shift gives speed, Q scans, a click or X fires a sound pulse, E steps out and back in. Create a room and send the code to a friend to play together.
 
-A gamepad works in the Vinga games, and all four can be played on a phone.
+A gamepad works in the Vinga games, and all of them can be played on a phone.
 
 ## Language
 
