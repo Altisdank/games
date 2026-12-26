@@ -99,7 +99,7 @@ const hud = new Hud(audio);
 const mic = new Mic(audio);
 const micUI = initMicUI(mic, { onOpen: () => { if (G.phase !== 'lobby') { setPaused(true); if (document.pointerLockElement) document.exitPointerLock(); } } });
 // A press that skipped the ending, or came a moment late, does not close the card it brought (nor press a button on it).
-for (const type of ['keydown', 'click']) addEventListener(type, (e) => { if (story.cardFresh && (type === 'click' || /^(Enter|NumpadEnter|Escape|Space)$/.test(e.code))) { e.stopImmediatePropagation(); e.preventDefault(); } }, true);
+for (const type of ['keydown', 'click']) addEventListener(type, (e) => { if (!paused && story.cardFresh && (type === 'click' || /^(Enter|NumpadEnter|Escape|Space)$/.test(e.code))) { e.stopImmediatePropagation(); e.preventDefault(); } }, true);
 const comfort = initComfort({ audio, hud });   // settings, credits, the end card's keys
 const myColor = Math.floor(Math.random() * SKIFF_COLORS.length);
 const skiff = new Skiff(world, SKIFF_COLORS[myColor]);
@@ -140,7 +140,9 @@ let shake = 0, netT = 0, lastHit = 0, throwHeld = false, tunnel = TUNE.maze.tunn
 let calm = settings.calm; settings.onChange((s) => { calm = s.calm; audio.setVolume?.(s.volume); });
 const HANDS_OFF = { x: 0, y: 0, boost: false, drift: false, crouch: false };   // the ending flies the skiff
 story.onJolt = (k) => { shake = Math.max(shake, k); };
-story.friends = () => [...remotes.map.values()].filter((r) => r.last && r.last.m === 0).map((r) => r.skiff.position);
+// first: that friend goes before me (the host before all, then by id), so that both machines agree on who makes room.
+const rank = (id, host) => (host ? '' : id);
+story.friends = () => [...remotes.map.values()].filter((r) => r.last && r.last.m === 0).map((r) => ({ pos: r.skiff.position, first: rank(r.id, net.fromHost(r.id)) < rank(net.id, net.isHost) }));
 let gaze = 0;   // 0..1: how far the view has turned from the skiff's nose to the Core Anchor
 let settle = 0, lastPlace = '', lastCaught = 0, lobbyFrames = 0;
 
@@ -160,7 +162,7 @@ muteLabel();
 $('langbtn').onclick = () => { setLang(getLang() === 'sv' ? 'en' : 'sv'); muteLabel(); micUI.refresh(); };
 
 const myName = () => ($('name').value || 'Drifter').slice(0, 14);
-const turnHint = () => { if (mobile && innerHeight > innerWidth) hud.toast(tr('Vrid telefonen på sidan så ser du mer.', 'Turn the phone sideways to see more.')); };
+const turnHint = () => { if (mobile && !story.last && innerHeight > innerWidth) hud.toast(tr('Vrid telefonen på sidan så ser du mer.', 'Turn the phone sideways to see more.')); };
 function begin() {
   if (G.phase !== 'lobby') return;
   document.activeElement?.blur();   // or Enter would press the start button again and lock you in the cockpit
@@ -228,7 +230,7 @@ const heard = (p) => Math.max(0, 1 - camera.position.distanceTo(p) / 150);
 // What only counts if the friend stood there: the shard and the beacons. His scan, pulse and stone start where he
 // is too (he says where he is in the same breath: sendFrom).
 const near = (id, p) => { const at = remotes.where(id); return !!at && p.distanceTo(v3.fromArray(at)) < 15; };
-const countBeacons = () => { G.beacons = world.hiddens.filter((h) => h.kind === 'beacon' && h.taken).length; };
+const countBeacons = () => { G.beacons = world.hiddens.filter((h) => h.kind === 'beacon' && h.taken).length; if (story.last?.card) story.cardText(); };
 // News of a friend, never while something is close to you: it would break the dread and cover a warning.
 const news = (t) => { if (!(story.inMaze && (story.maze.threat > 0.15 || story.maze.shot.e))) hud.toast(t); };
 const greeted = new Set(), takenAt = new Map();
@@ -558,7 +560,8 @@ function frame() {
     v1.copy(skiff.pos).addScaledVector(f, -(8.5 + skiff.speed * 0.05)); v1.y += 3.1;
     const end = story.ending;
     gaze = calm ? +!!end : clamp(gaze + dt / (end ? 2.2 : -1.2), 0, 1);   // reduced motion: one cut
-    if (end && calm) camPos.copy(end.eye); else camPos.lerp(end ? end.eye : v1, 1 - Math.exp(-dt * (end ? 1.5 : 5.5)));
+    const eye = end ? story.eyeAt(calm) : v1;
+    if (end && calm) camPos.copy(eye); else camPos.lerp(eye, 1 - Math.exp(-dt * (end ? 1.5 : 5.5)));
     camPos.y = Math.max(camPos.y, world.terrainHeight(camPos.x, camPos.z) + 1.2);
     camera.position.copy(camPos);
     const sk = calm ? 0 : shake * 0.35 + skiff.boostT * 0.04;
@@ -618,11 +621,12 @@ function frame() {
   // The ending: only the voices are left on the screen (once the last line of the flight has gone), and under the card nothing.
   document.body.classList.toggle('ending', !!story.last && story.last.t > 2.2); document.body.classList.toggle('ended', !!story.last?.card);
   document.body.classList.toggle('notools', story.inMaze && tools.scanCd <= 0 && tools.sonicCd <= 0);
-  // A second, smaller marker on the nearest revealed beacon still to be picked up.
-  let beacon = null, near = 90;
-  if (G.chapter === 1 && G.phase === 'foot') for (const h of world.hiddens) {
-    if (h.kind !== 'beacon' || !h.revealed || h.taken) continue;
-    const d = h.mesh.position.distanceTo(foot.pos); if (d < near) { near = d; beacon = h.mesh.position; }
+  // A second, smaller marker on the nearest revealed beacon still to be picked up. After the end, which asks for them,
+  // on the nearest dark one wherever it is.
+  let beacon = null, near = G.won ? Infinity : 90;
+  if (G.won || (G.chapter === 1 && G.phase === 'foot')) for (const h of world.hiddens) {
+    if (h.kind !== 'beacon' || !(h.revealed || G.won) || h.taken) continue;
+    const d = h.mesh.position.distanceTo(me); if (d < near) { near = d; beacon = h.mesh.position; }
   }
   hud.mark('marker2', beacon, camera);
   // The nearest friend, with his name. Never in the maze: not knowing where he is belongs there. And never through

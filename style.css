@@ -159,6 +159,7 @@ body.inroom #pause .inroom, body.inroom #endcard .inroom { display: block; }
 #end-stats dt { font-size: 15px; font-style: italic; opacity: .9; } #end-stats dd { margin: 0; font-size: 30px; line-height: 1.2; font-variant-numeric: lining-nums tabular-nums; white-space: nowrap; }
 #endcard #end-dark { font-style: italic; color: #ffc48a; margin-bottom: 20px; }
 #endcard small { display: block; margin-top: 12px; font-style: italic; font-size: 15px; opacity: .9; }
+body.touch #endcard .bykeys, body:not(.touch) #endcard .bytouch { display: none; }
 #end-thanks { margin-top: 22px; font-size: 15px; opacity: .9; }
 #end-credits { padding: 6px 4px; margin: 0; border: 0; background: none; font-style: italic; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; text-shadow: inherit; }
 @media (max-width: 480px) { #end-stats { gap: 10px 22px; } #end-stats dd { font-size: 25px; } #end-stats dt { font-size: 14px; } }
@@ -170,7 +171,14 @@ body.inroom #pause .inroom, body.inroom #endcard .inroom { display: block; }
 /* the ending (main.js puts .ending on the body, .ended while the card is up): the voices and the pause button, nothing else */
 body.ending #vitals, body.ending #top, body.ending .mk, body.ending #touch, body.ending #mic, body.ending #mute { opacity: 0; visibility: hidden; }
 body.ended #hud { opacity: 0; visibility: hidden; }
+/* the last words low in the picture, off the chains, on a strip dark enough for sunlit sand; the skip hint on the same */
+body.ending #radio { background: linear-gradient(90deg, rgba(20, 16, 14, .5), rgba(20, 16, 14, .82) 12%, rgba(20, 16, 14, .82)); }
+body.ending #prompt.show { background: rgba(20, 16, 14, .82); padding: 2px 14px; width: max-content; max-width: 90vw; }
 body.ending:not(.touch) #radio { left: 0; right: 0; margin: 0 auto; width: min(640px, 84vw); } body.ending:not(.touch) #radio-text { font-size: 20px; }
+body.ending:not(.touch) #prompt { top: auto; bottom: max(16px, env(safe-area-inset-bottom)); left: 0; right: 0; margin: 0 auto; }
+body.touch.ending[data-phase] #msgs { top: auto; bottom: max(12px, env(safe-area-inset-bottom)); left: var(--l); right: var(--r); }
+body.touch.ending #radio-text { font-size: 16px; }
+body.touch.ending #prompt:not(.show), body.touch.ending #prompt { display: block; min-height: 24px; margin: 0; }   /* its place is kept: the line above does not jump when it comes */
 
 /* ------------------------------------------------------------------ touch controls: ink rings on soot */
 #touch { display: none; }

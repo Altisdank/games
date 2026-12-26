@@ -1,6 +1,6 @@
 # AETHERIS: The Chrono-Drift
 
-Game 1 of a trilogy. Year 2480: **The Sundering** lifted Earth's oceans into the sky and dropped its cities into fog-choked trenches. You wake in a frost-covered cockpit in a hanging cliff-station, pull three levers, and launch.
+Game 1 of a trilogy. **The Sundering** lifted Earth's oceans into the sky and dropped its cities into fog-choked trenches. You wake in a frost-covered cockpit in a hanging cliff-station, pull three levers, and launch.
 
 Three chapters: fly the canyon and rope-swing through the drowned city to the Anchor Shard; drop into the Hollow Below and cross its walled maze, where Watchers see your torch and the Blind hear your steps; climb out, call your skiff and fly the shard up to the Core Anchor. The maze is a horror game: sudden scares, shaking and flashing (the settings can turn most of that down).
 

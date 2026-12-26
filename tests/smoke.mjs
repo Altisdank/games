@@ -403,6 +403,14 @@ section('climb', async () => {
 });
 
 section('sky', async () => {
+  { // an upright phone is asked to be turned, but not in the ending
+    const m = await open('?touch', { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }); await m.tap('#solo'); await W(m, 300);
+    const hint = () => ev(m, () => { const t = document.getElementById('toast'); return t.classList.contains('show') && /sideways/.test(t.textContent) && getComputedStyle(t).visibility === 'visible' && getComputedStyle(t).display !== 'none'; });
+    const asked = await hint();
+    await ev(m, () => { const a = __aetheris, g = a.story.finale.goal; a.story.enterHollow(); a.story.enterSky(); a.foot.leave(); a.skiff.occupied = true; a.G.phase = 'drive'; a.G.cam = 'chase'; a.story.boarded(); a.skiff.pos.set(g.x, g.y - 4, g.z - 30); a.skiff.alt = g.y - 4; a.skiff.vel.set(0, 0, 25); });
+    await until(m, () => __aetheris.G.won, null, 5, 'raf'); await W(m, 100);
+    check(asked && !(await hint()), `"Turn the phone sideways" is said at the start and gone in the ending`); await m.context().close();
+  }
   const page = await hollow(); await ev(page, () => { __aetheris.story.enterSky(); __aetheris.story.teachT = 0; }); await W(page, 500);   // the cave's rope lesson stays below
   await page.keyboard.press('v'); await W(page, 3200);
   check(await ev(page, () => __aetheris.skiff.pos.distanceTo(__aetheris.foot.pos)) < 8, 'the skiff flies to you');
@@ -438,11 +446,15 @@ section('sky', async () => {
     const a = __aetheris, card = document.getElementById('endcard'), line = document.getElementById('radio-text'), box = document.getElementById('radio').classList, lines = window.__lines;
     return __frames(() => {
       if (line.textContent && box.contains('show')) lines.add(line.textContent);
+      if (card.classList.contains('show')) dispatchEvent(new Event('blur'));   // the window loses the player the moment the card comes
       if (card.classList.contains('show') || a.G.time - window.__t0 > 60) return { won: a.G.won, card: card.classList.contains('show'), secs: +(a.G.time - window.__t0).toFixed(1), lines: [...lines] };
     });
   });
   const last = ['It is home', 'climbed all the way up', 'stars behind the sea', 'what year it is', 'My clock just moved', 'Now time runs again'].filter((t) => end.lines.some((l) => l.includes(t)));
   check(end.won && end.card && end.secs >= 36 && end.secs <= 45.5 && last.length === 6, `reached the Core Anchor: the last words, then the card (${last.length} of 6 lines heard, card after ${end.secs} s)`);
+  const lost = await isPaused(page); await page.click('#resume'); await page.waitForTimeout(300);
+  check(lost && !(await isPaused(page)) && await ev(page, () => document.getElementById('endcard').classList.contains('show')), 'a pause the moment the card comes lets go again, and the card stays');
+  if (await isPaused(page)) await ev(page, () => { __aetheris.story.last.cardT = -9; document.getElementById('resume').click(); });
   await W(page, 1800);
   await shot(page, '24-ending');
   console.log('  ending:', (await text(page, 'end-stats')).replace(/\s+/g, ' '));
@@ -455,6 +467,8 @@ section('sky', async () => {
   const on = await ev(page, () => ({ kmh: Math.round(__aetheris.skiff.speed * 3.6), left: document.body.classList.contains('ending') || document.body.classList.contains('ended') || !!__aetheris.story.last, vitals: getComputedStyle(document.getElementById('vitals')).visibility, whole: document.getElementById('objective').textContent }));
   check(on.kmh > 20 && !on.left && on.vitals === 'visible' && /whole/.test(on.whole), `and you fly on (${JSON.stringify(on)})`);
   await W(page, 1500); await shot(page, '24-after');
+  const lead = () => ev(page, () => { const a = __aetheris, m = document.getElementById('marker2'), near = Math.min(...a.world.hiddens.filter((h) => h.kind === 'beacon' && !h.taken).map((h) => h.mesh.position.distanceTo(a.camera.position))); return { seen: getComputedStyle(m).display !== 'none' && getComputedStyle(m).visibility === 'visible', says: m.textContent, near: Math.round(near) }; });
+  const mark = await lead(); check(mark.seen && Math.abs(parseInt(mark.says.replace(/\D/g, ''), 10) - mark.near) <= 3, `a mark leads to the nearest beacon still dark (${JSON.stringify(mark)})`);
 });
 
 // The rooms of design/bridge.md. The rules asserted here are the ones agreed there.
