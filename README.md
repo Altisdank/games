@@ -5,7 +5,7 @@ Six games to play right in the browser, on a computer or a phone:
 
 | Game | What it is | Direct link |
 |------|------------|-------------|
-| GTA - Jakriborg edition | Bikes, stolen cars and a tank in Jakriborg, a real Swedish town. In Swedish. | https://altisdank.com/GTA-Jakri-edition/ |
+| TAF - Jakriborg edition | Bikes, stolen cars and a tank in Jakriborg, a real Swedish town. In Swedish. | https://altisdank.com/TAF-Jakri-edition/ |
 | Vinga 3D | Run, beat your wings and glide between islands in the sky. Five levels. | https://altisdank.com/games/vinga-3d/ |
 | Vinga | The same hero, seen from the side. Six levels. | https://altisdank.com/games/vinga/ |
 | Orbit Bloom | A seed hops from world to world. One button. | https://altisdank.com/games/orbit-bloom/ |
